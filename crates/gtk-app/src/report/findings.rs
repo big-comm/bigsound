@@ -360,7 +360,7 @@ mod tests {
     }
 
     /// The level judged against the card's base level, the fix putting it
-    /// there. Oracle: the Sound Centre's thresholds, 60% and 125% of the
+    /// there. Oracle: the Sound Center's thresholds, 60% and 125% of the
     /// base.
     #[test]
     fn microphone_level_judged() {

@@ -109,7 +109,7 @@ pub enum Part {
     /// The look-ahead limiter of the microphone's chain.
     MicrophoneLimiter,
     /// GTCRN, which module-echo-cancel loads.
-    EchoCanceller,
+    EchoCanceler,
     /// BigDeEsser, which only the microphone's chain holds.
     DeEsser,
 }
@@ -123,7 +123,7 @@ impl Part {
                 Some(Self::NoiseFilter)
             }
             "biglinuxlookaheadlimitermono" => Some(Self::MicrophoneLimiter),
-            "spaaecgtcrn" => Some(Self::EchoCanceller),
+            "spaaecgtcrn" => Some(Self::EchoCanceler),
             "bigdeesser" => Some(Self::DeEsser),
             _ => None,
         }
@@ -134,7 +134,7 @@ impl Part {
         match self {
             Self::NoiseFilter => "the noise filter",
             Self::MicrophoneLimiter => "the microphone limiter",
-            Self::EchoCanceller => "the echo canceller",
+            Self::EchoCanceler => "the echo canceler",
             Self::DeEsser => "the de-esser",
         }
     }
@@ -230,7 +230,7 @@ mod tests {
     fn microphone_plugins_named() {
         assert_eq!(
             describe("spa_aec_gtcrn"),
-            "fault: spa_aec_gtcrn (the echo canceller) failed and passes its audio through \
+            "fault: spa_aec_gtcrn (the echo canceler) failed and passes its audio through \
              unprocessed; no graph loads it until `bigsound reset-faults`"
         );
         assert_eq!(Part::of("dpdfnetnative48hr"), Some(Part::NoiseFilter));

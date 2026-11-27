@@ -68,8 +68,8 @@ DEESSER_THRESHOLD, DEESSER_RATIO = 'deesser:threshold_db', 'deesser:ratio'
 MARK = f'fault.{DFN3_LABEL}'
 # The microphone app's filter source before its filter ran inside each microphone.
 RETIRED_SOURCE = 'mic-biglinux'
-CANCELLER = 'echo-cancel-source'
-CANCELLER_CAPTURE, CANCELLER_REFERENCE = 'echo-cancel-capture', 'echo-cancel-sink'
+CANCELER = 'echo-cancel-source'
+CANCELER_CAPTURE, CANCELER_REFERENCE = 'echo-cancel-capture', 'echo-cancel-sink'
 CARD_SINK = 'alsa_output.fake_internal.analog-stereo'
 ECHO_CANCEL = 'echo-cancel'
 GTCRN_LABEL = 'spa_aec_gtcrn'
@@ -105,7 +105,7 @@ class Session(routing.AudioSession):
         (dropins / '50-test-libs.conf').write_text(
             'context.spa-libs = { audiotestsrc = audiotestsrc/libspa-audiotestsrc }\n', encoding='utf-8')
         (tmp / 'silence.wav').write_bytes(silence_wav(600))
-        # The microphone app's policy: the echo canceller's capture and links.
+        # The microphone app's policy: the echo canceler's capture and links.
         share = root / 'crates/biglinux-microphone/data/wireplumber'
         for conf in (share / 'wireplumber.conf.d').glob('*.conf'):
             shutil.copy(conf, self.config / 'wireplumber/wireplumber.conf.d')
@@ -454,11 +454,11 @@ def check_default_user(s):
     every microphone plays the DFN3 graph with the whole chain (oracle: its
     Props), the noise floor of a recording drops, no mic-biglinux node
     exists, a default microphone still naming it is forgotten, and echo
-    cancellation is automatic: no canceller on headphones."""
+    cancellation is automatic: no canceler on headphones."""
     assert not (s.config / 'biglinux-microphone/settings.json').exists()
-    # Headphones: a canceller run here leaves the microphones' unloaded
+    # Headphones: a canceler run here leaves the microphones' unloaded
     # graphs reporting their controls (PipeWire), which check_settings_publish
-    # reads. check_canceller_auto loads it on speakers.
+    # reads. check_canceler_auto loads it on speakers.
     s.run('pactl', 'set-default-sink', CARD_SINK)
     s.run('pactl', 'set-sink-port', CARD_SINK, 'analog-output-headphones')
     s.run('pw-metadata', '-n', 'default', '0', 'default.configured.audio.source',
@@ -481,10 +481,10 @@ def check_default_user(s):
           f'{RETIRED_SOURCE} forgotten as the default')
     assert floor < NOISE_DB - 20 and abs(voice - VOICE_DB) < 6, (floor, voice)
     assert as_json(s.metadata(DEVICES).get(ECHO_CANCEL))['mode'] == 'auto'
-    told_canceller(s, False, 'headphones', 'no canceller for a default user on headphones')
-    # The checks up to check_canceller run each graph in its microphone.
+    told_canceler(s, False, 'headphones', 'no canceler for a default user on headphones')
+    # The checks up to check_canceler run each graph in its microphone.
     assert microphone_cli(s, 'set', 'echo', 'off').returncode == 0
-    told_canceller(s, False, 'off', 'the canceller off')
+    told_canceler(s, False, 'off', 'the canceler off')
     s.run('pactl', 'set-sink-port', CARD_SINK, 'analog-output-speaker')
 
 
@@ -494,21 +494,21 @@ def short_sources(s):
     return [line.split('\t')[1] for line in lines if not line.split('\t')[1].endswith('.monitor')]
 
 
-def canceller(s):
-    """What processing.lua tells of the echo canceller."""
+def canceler(s):
+    """What processing.lua tells of the echo canceler."""
     return s.metadata().get('canceller')
 
 
-def canceller_serial(s):
-    """The object.serial of the canceller's source; None while it is not loaded."""
-    props = s.props_of(CANCELLER)
+def canceler_serial(s):
+    """The object.serial of the canceler's source; None while it is not loaded."""
+    props = s.props_of(CANCELER)
     return props and props['object.serial']
 
 
-def told_canceller(s, loaded, reason, what):
+def told_canceler(s, loaded, reason, what):
     """Wait until processing.lua tells `loaded` for `reason`, and the graph agrees."""
-    wait_for(lambda: (canceller(s) or {}).get('loaded') == loaded and canceller(s).get('reason') == reason
-             and bool(s.props_of(CANCELLER)) == loaded, what)
+    wait_for(lambda: (canceler(s) or {}).get('loaded') == loaded and canceler(s).get('reason') == reason
+             and bool(s.props_of(CANCELER)) == loaded, what)
 
 
 def links_into(s, name):
@@ -522,12 +522,12 @@ def links_into(s, name):
             and o['info']['input-node-id'] == target}
 
 
-def check_canceller(s):
-    """Echo cancellation on: WirePlumber loads the canceller in its own
+def check_canceler(s):
+    """Echo cancellation on: WirePlumber loads the canceler in its own
     process as the smart filter of the default microphone. pactl lists
-    exactly one source more, the microphone's graph runs in the canceller's
+    exactly one source more, the microphone's graph runs in the canceler's
     converter and not in the microphone's (oracle: their Props), with the
-    gate the entry asks for after a canceller; the canceller records the
+    gate the entry asks for after a canceler; the canceler records the
     microphone and the output in use's monitor. Off, it goes and the graph
     goes back."""
     s.run('pactl', 'set-default-source', MONO_MIC)
@@ -536,76 +536,76 @@ def check_canceller(s):
     assert microphone_cli(s, 'set', 'echo', 'on').returncode == 0
     assert as_json(s.metadata(DEVICES).get(ECHO_CANCEL))['mode'] == 'on'
     assert shown_every(s)['echo'] == 'on'
-    told_canceller(s, True, 'on', 'the canceller loaded')
+    told_canceler(s, True, 'on', 'the canceler loaded')
     s.assert_no_alsa_path()
-    props = s.props_of(CANCELLER)
+    props = s.props_of(CANCELER)
     assert json.loads(props['filter.smart.target']) == {'node.name': MONO_MIC}, props
     host = next(o['info']['props'] for o in json.loads(s.run('pw-dump', timeout=3))
                 if o.get('type') == 'PipeWire:Interface:Client' and o['id'] == int(props['client.id']))
     assert host.get('application.process.binary') == 'wireplumber', host
-    for name in (CANCELLER, CANCELLER_CAPTURE):
+    for name in (CANCELER, CANCELER_CAPTURE):
         assert int(s.props_of(name)['node.force-quantum']) == 768, s.props_of(name)
     after = short_sources(s)
-    print(f'Canceller: pactl lists {len(before)} sources without it, {len(after)} with it')
-    assert sorted(after) == sorted(before + [CANCELLER]), (before, after)
-    wait_for(lambda: s.controls(CANCELLER).get(ATTENUATION) == 30, 'the graph in the canceller')
-    assert s.controls(CANCELLER)[SNR_GATE] == -20, s.controls(CANCELLER)
+    print(f'Canceler: pactl lists {len(before)} sources without it, {len(after)} with it')
+    assert sorted(after) == sorted(before + [CANCELER]), (before, after)
+    wait_for(lambda: s.controls(CANCELER).get(ATTENUATION) == 30, 'the graph in the canceler')
+    assert s.controls(CANCELER)[SNR_GATE] == -20, s.controls(CANCELER)
     wait_for(lambda: s.node_state(MONO_MIC) == 'running' and not any(
         c.startswith('voice:') for c in s.controls(MONO_MIC)), 'no graph in the captured microphone')
     assert s.capturing()[MONO_MIC] == {'graph': 'voice', 'model': 'dfn3', 'canceller': True}, s.capturing()
     assert s.controls(STEREO_MIC).get(SNR_GATE) == -10, 'another microphone keeps its own graph and gate'
-    wait_for(lambda: links_into(s, CANCELLER_CAPTURE) == {MONO_MIC}, 'the canceller recording the microphone')
-    wait_for(lambda: links_into(s, CANCELLER_REFERENCE) == {CARD_SINK}, "the reference on the output's monitor")
+    wait_for(lambda: links_into(s, CANCELER_CAPTURE) == {MONO_MIC}, 'the canceler recording the microphone')
+    wait_for(lambda: links_into(s, CANCELER_REFERENCE) == {CARD_SINK}, "the reference on the output's monitor")
     status = json.loads(microphone_cli(s, 'status').stdout)
     assert status['aec_running'] is True, status
     assert status['canceller'] == {'loaded': True, 'reason': 'on', 'fault': None}, status
     assert '[ok ] echo-cancel-source node visible' in microphone_cli(s, 'doctor').stdout
     assert microphone_cli(s, 'set', 'echo', 'off').returncode == 0
-    told_canceller(s, False, 'off', 'the canceller gone')
+    told_canceler(s, False, 'off', 'the canceler gone')
     assert '[skip] echo-cancel: not loaded (off)' in microphone_cli(s, 'doctor').stdout
     wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 30, 'the graph back in the microphone')
     assert s.controls(MONO_MIC)[SNR_GATE] == -10, s.controls(MONO_MIC)
     assert short_sources(s) == before
-    print('Canceller: hosted by WirePlumber, the graph moves into echo-cancel-source while it runs and back after')
+    print('Canceler: hosted by WirePlumber, the graph moves into echo-cancel-source while it runs and back after')
 
 
 def check_reference_physical(s):
     """A virtual sink made the default output, as the Voz filter's
-    output-biglinux could be: the canceller's reference stays on a
+    output-biglinux could be: the canceler's reference stays on a
     physical output's monitor, the one the automatic mode judges."""
     s.create(**{'factory.name': 'support.null-audio-sink', 'node.name': VOICE_SINK, 'media.class': 'Audio/Sink',
                 'node.virtual': True, 'audio.position': '[ FL FR ]', 'priority.session': 3000})
     s.run('pactl', 'set-default-sink', CARD_SINK)
     assert microphone_cli(s, 'set', 'echo', 'on').returncode == 0
-    told_canceller(s, True, 'on', 'the canceller loaded')
-    wait_for(lambda: links_into(s, CANCELLER_REFERENCE) == {CARD_SINK}, 'the reference on the card')
+    told_canceler(s, True, 'on', 'the canceler loaded')
+    wait_for(lambda: links_into(s, CANCELER_REFERENCE) == {CARD_SINK}, 'the reference on the card')
     s.run('pactl', 'set-default-sink', VOICE_SINK)
     time.sleep(2)
-    told_canceller(s, True, 'on', 'the canceller loaded with a virtual default')
-    reference = wait_for(lambda: (now := links_into(s, CANCELLER_REFERENCE)) and now, 'the reference linked')
+    told_canceler(s, True, 'on', 'the canceler loaded with a virtual default')
+    reference = wait_for(lambda: (now := links_into(s, CANCELER_REFERENCE)) and now, 'the reference linked')
     print(f'Reference: {sorted(reference)} with {VOICE_SINK} as the default output')
     assert reference in ({CARD_SINK}, {OUTPUT}), reference
     s.run('pw-cli', 'destroy', str(s.props_of(VOICE_SINK)['object.id']))
     s.run('pactl', 'set-default-sink', CARD_SINK)
 
 
-def check_canceller_auto(s):
-    """Automatic: the canceller loads while the default output plays
+def check_canceler_auto(s):
+    """Automatic: the canceler loads while the default output plays
     through its speakers and unloads on its headphones; the reference
     follows a virtual default sink to the physical output of the highest
     priority."""
     s.run('pactl', 'set-default-sink', CARD_SINK)
     assert microphone_cli(s, 'set', 'echo', 'auto').returncode == 0
-    told_canceller(s, True, 'speakers', 'automatic on the speakers')
+    told_canceler(s, True, 'speakers', 'automatic on the speakers')
     s.run('pactl', 'set-sink-port', CARD_SINK, 'analog-output-headphones')
-    told_canceller(s, False, 'headphones', 'automatic off on the headphones')
+    told_canceler(s, False, 'headphones', 'automatic off on the headphones')
     s.run('pactl', 'set-sink-port', CARD_SINK, 'analog-output-speaker')
-    told_canceller(s, True, 'speakers', 'automatic on the speakers again')
+    told_canceler(s, True, 'speakers', 'automatic on the speakers again')
     print('Automatic: loaded on the speakers, unloaded on the headphones')
 
 
 def reloads_while(s, action):
-    """How many canceller sources PipeWire adds while `action` runs and the canceller settles."""
+    """How many canceler sources PipeWire adds while `action` runs and the canceler settles."""
     monitor = subprocess.Popen(['pw-dump', '--monitor', '--no-colors'], env=s.env, stdout=subprocess.PIPE,
                                stderr=subprocess.DEVNULL, text=True)
     time.sleep(1)
@@ -618,61 +618,61 @@ def reloads_while(s, action):
         batch, index = decoder.raw_decode(text, index)
         for o in batch:
             props = (o.get('info') or {}).get('props') or {}
-            if o.get('type') == 'PipeWire:Interface:Node' and props.get('node.name') == CANCELLER:
+            if o.get('type') == 'PipeWire:Interface:Node' and props.get('node.name') == CANCELER:
                 serials.add(props['object.serial'])
     return len(serials)
 
 
-def check_canceller_reprime(s):
+def check_canceler_reprime(s):
     """A burst of changes of the output in use, ending on another output
-    the microphone hears, reloads the canceller once, for the new path."""
+    the microphone hears, reloads the canceler once, for the new path."""
     s.run('pactl', 'set-default-sink', CARD_SINK)
-    told_canceller(s, True, 'speakers', 'the canceller on the speakers')
-    first = canceller_serial(s)
+    told_canceler(s, True, 'speakers', 'the canceler on the speakers')
+    first = canceler_serial(s)
 
     def burst():
         for sink in (OUTPUT, CARD_SINK, OUTPUT):
             s.run('pactl', 'set-default-sink', sink)
     reloads = reloads_while(s, burst)
     print(f'Re-prime: {reloads} reload for 3 changes of the default output')
-    assert reloads == 1 and canceller_serial(s) != first, (reloads, first, canceller_serial(s))
-    wait_for(lambda: links_into(s, CANCELLER_REFERENCE) == {OUTPUT}, 'the reference on the new output')
+    assert reloads == 1 and canceler_serial(s) != first, (reloads, first, canceler_serial(s))
+    wait_for(lambda: links_into(s, CANCELER_REFERENCE) == {OUTPUT}, 'the reference on the new output')
     s.run('pactl', 'set-default-sink', CARD_SINK)
-    told_canceller(s, True, 'speakers', 'the canceller back on the card')
+    told_canceler(s, True, 'speakers', 'the canceler back on the card')
 
 
-def check_canceller_refuses_text(s):
+def check_canceler_refuses_text(s):
     """The mirror is text from a file: a mode that is no word of the three
     loads nothing, an entry that is no object neither, and a switch that is
-    not `true` is off (oracle: a canceller of the same switches is not
+    not `true` is off (oracle: a canceler of the same switches is not
     reloaded, one of other switches is)."""
     request = as_json(s.metadata(DEVICES).get(ECHO_CANCEL))
     for hostile in ({'mode': 'on" } library.name = "aec/libspa-aec-null'}, 'on', [1]):
         s.set_entry(ECHO_CANCEL, hostile)
-        told_canceller(s, False, 'off', f'no canceller for {hostile!r}')
+        told_canceler(s, False, 'off', f'no canceler for {hostile!r}')
     s.set_entry(ECHO_CANCEL, request)
-    told_canceller(s, True, 'speakers', 'the canceller for the saved request')
-    serial = canceller_serial(s)
+    told_canceler(s, True, 'speakers', 'the canceler for the saved request')
+    serial = canceler_serial(s)
     s.set_entry(ECHO_CANCEL, dict(request, track_delay='true } library.name = x'))
     time.sleep(2)
-    assert canceller_serial(s) == serial, 'a switch that is text reloaded the canceller'
+    assert canceler_serial(s) == serial, 'a switch that is text reloaded the canceler'
     s.set_entry(ECHO_CANCEL, dict(request, track_delay=True))
-    wait_for(lambda: canceller_serial(s) not in (None, serial), 'reloaded for a switch on')
+    wait_for(lambda: canceler_serial(s) not in (None, serial), 'reloaded for a switch on')
     s.set_entry(ECHO_CANCEL, request)
-    print('Refused text: no canceller for a mode or entry it does not know, a switch only for true')
+    print('Refused text: no canceler for a mode or entry it does not know, a switch only for true')
 
 
-def check_canceller_fault(s):
-    """A mark of GTCRN: the canceller unloads and stays out, the microphone
-    keeps its graph, the canceller says why; reset-faults brings it back."""
-    told_canceller(s, True, 'speakers', 'the canceller loaded')
+def check_canceler_fault(s):
+    """A mark of GTCRN: the canceler unloads and stays out, the microphone
+    keeps its graph, the canceler says why; reset-faults brings it back."""
+    told_canceler(s, True, 'speakers', 'the canceler loaded')
     s.set_entry(GTCRN_MARK, 1)
-    wait_for(lambda: canceller(s) == {'loaded': False, 'reason': 'fault', 'fault': GTCRN_LABEL}
-             and not s.props_of(CANCELLER), 'the canceller refused')
+    wait_for(lambda: canceler(s) == {'loaded': False, 'reason': 'fault', 'fault': GTCRN_LABEL}
+             and not s.props_of(CANCELER), 'the canceler refused')
     wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 30, 'the graph back in the microphone')
     assert s.cli('reset-faults') == GTCRN_LABEL
-    told_canceller(s, True, 'speakers', 'the canceller back after reset-faults')
-    print('Faults: a mark of spa_aec_gtcrn keeps the canceller out, canceller says why, reset-faults ends it')
+    told_canceler(s, True, 'speakers', 'the canceler back after reset-faults')
+    print('Faults: a mark of spa_aec_gtcrn keeps the canceler out, canceler says why, reset-faults ends it')
 
 
 def check_filtered_from_capturing(s):
@@ -1076,7 +1076,7 @@ def check_calibration_named(s):
     s.run('pactl', 'set-source-volume', MONO_MIC, '40%')
     before = calibrations(s)
     silent = microphone_cli(s, 'calibrate', 'quick', MONO_MIC)
-    # After the canceller checks WirePlumber can take longer than the pass
+    # After the canceler checks WirePlumber can take longer than the pass
     # to link the meter's stream; a pass that got no audio fails as such.
     assert silent.returncode == 1, (silent.stdout, silent.stderr)
     if 'the microphone sent no audio' not in silent.stderr:
@@ -1290,11 +1290,11 @@ def mirror_saved(s):
             and entries.get(SWITCH) == '1')
 
 
-def check_canceller_canary(s):
-    """Two loads of the canceller ended by WirePlumber dying before they
+def check_canceler_canary(s):
+    """Two loads of the canceler ended by WirePlumber dying before they
     ran 5 s mark GTCRN failed at the third; the microphone keeps its graph
-    and the canceller tells why."""
-    told_canceller(s, True, 'speakers', 'the canceller loaded')
+    and the canceler tells why."""
+    told_canceler(s, True, 'speakers', 'the canceler loaded')
     wait_for(lambda: GTCRN_LABEL not in s.canary_counts(), 'a load that ran cleanly uncounted')
     wait_for(lambda: mirror_saved(s), 'the mirror saved')
     for count in (1, 2):
@@ -1302,20 +1302,20 @@ def check_canceller_canary(s):
         wait_for(lambda count=count: s.canary_counts().get(GTCRN_LABEL) == count, f'load {count} counted')
     s.kill_wireplumber()
     refused = {'loaded': False, 'reason': 'fault', 'fault': GTCRN_LABEL}
-    wait_for(lambda: canceller(s) == refused, 'the canary marks GTCRN')
-    assert str(s.metadata(DEVICES).get(GTCRN_MARK)) == '1' and not s.props_of(CANCELLER)
+    wait_for(lambda: canceler(s) == refused, 'the canary marks GTCRN')
+    assert str(s.metadata(DEVICES).get(GTCRN_MARK)) == '1' and not s.props_of(CANCELER)
     wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 30, 'the graph in the microphone')
     assert GTCRN_LABEL not in s.canary_counts(), s.canary_counts()
     marks = [key for key in s.metadata(DEVICES) if key.startswith('fault.')]
     assert marks == [GTCRN_MARK], marks
     assert s.cli('reset-faults') == GTCRN_LABEL
-    told_canceller(s, True, 'speakers', 'the canceller back after reset-faults')
+    told_canceler(s, True, 'speakers', 'the canceler back after reset-faults')
     assert microphone_cli(s, 'set', 'echo', 'off').returncode == 0
-    told_canceller(s, False, 'off', 'the canceller off')
+    told_canceler(s, False, 'off', 'the canceler off')
     wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 30, 'the graph back in the microphone')
     # The microphone's graph started again in this run of WirePlumber.
     wait_for(lambda: not s.canary_counts(), 'every start counted clean')
-    print('Canary: two WirePlumber crashes within 5 s of the canceller loading mark GTCRN at the next load; '
+    print('Canary: two WirePlumber crashes within 5 s of the canceler loading mark GTCRN at the next load; '
           'reset-faults brings it back')
 
 
@@ -1377,13 +1377,13 @@ def scenario(s):
     check_every_preset(s)
     check_deesser(s)
     check_deesser_fault(s)
-    check_canceller(s)
+    check_canceler(s)
     check_reference_physical(s)
-    check_canceller_auto(s)
-    check_canceller_reprime(s)
-    check_canceller_refuses_text(s)
-    check_canceller_fault(s)
-    check_canceller_canary(s)
+    check_canceler_auto(s)
+    check_canceler_reprime(s)
+    check_canceler_refuses_text(s)
+    check_canceler_fault(s)
+    check_canceler_canary(s)
     check_filtered_from_capturing(s)
     check_calibration_named(s)
     check_level_range_named(s)

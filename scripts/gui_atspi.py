@@ -93,7 +93,7 @@ def eis_input():
 
 def click(node):
     """Click the middle of `node` with the real pointer, for a control
-    that offers a screen reader no action. The compositor centres the
+    that offers a screen reader no action. The compositor centers the
     window."""
     frame = next(accessibles(None, 'frame')).get_extents(Atspi.CoordType.WINDOW)
     box = node.get_extents(Atspi.CoordType.WINDOW)

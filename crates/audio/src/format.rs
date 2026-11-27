@@ -91,7 +91,7 @@ mod tests {
             id: spa::sys::SPA_PARAM_Format,
             properties,
         }))
-        .expect("a format serialises")
+        .expect("a format serializes")
     }
 
     const RAW: u32 = spa::sys::SPA_MEDIA_SUBTYPE_raw;

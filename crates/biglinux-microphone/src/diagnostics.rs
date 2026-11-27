@@ -2,7 +2,7 @@
 //!
 //! `doctor` probes every layer the GUI toggle relies on (LADSPA
 //! plugins on disk, PipeWire daemon, WirePlumber, what BigSound's script
-//! tells of the microphone, the echo canceller and the Voice filter) and
+//! tells of the microphone, the echo canceler and the Voice filter) and
 //! prints a numbered report.
 //! Exit code = number of failed checks (0 = all green) so scripts can
 //! branch on it.
@@ -19,7 +19,7 @@ use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 use crate::config::{AppSettings, NoiseModel};
 use crate::pipeline;
 use crate::services::pipewire::has_capture_consumer;
-use bigsound_core::metadata::{CANCELLER, CLEANING, ECHO_CANCEL, Hosted, VOICE_FILTER};
+use bigsound_core::metadata::{CANCELER, CLEANING, ECHO_CANCEL, Hosted, VOICE_FILTER};
 
 const EC_NODE_TAG: &str = "\"echo-cancel-source\"";
 const WP_PACKAGED_LUA: &str = "/usr/share/wireplumber/scripts/biglinux/echo-cancel-routing.lua";
@@ -143,16 +143,16 @@ fn check_hosted(
     Some(told.loaded)
 }
 
-/// Judge the canceller by what BigSound's WirePlumber script tells in
-/// `canceller`: left out by the mode or the output is no failure.
+/// Judge the canceler by what BigSound's WirePlumber script tells in
+/// `canceler`: left out by the mode or the output is no failure.
 fn check_echo_cancel(report: &mut Report) {
     let module = (
-        "echo canceller",
+        "echo canceler",
         ECHO_CANCEL,
         "libpipewire-module-echo-cancel",
     );
-    if check_hosted(report, CANCELLER, module) == Some(true) {
-        check_loaded_canceller(report);
+    if check_hosted(report, CANCELER, module) == Some(true) {
+        check_loaded_canceler(report);
     }
 }
 
@@ -167,7 +167,7 @@ fn check_voice_filter(report: &mut Report) {
     check_hosted(report, CLEANING, module);
 }
 
-fn check_loaded_canceller(report: &mut Report) {
+fn check_loaded_canceler(report: &mut Report) {
     let graph_dump = crate::services::pipewire::graph_nodes_dump();
     report.check(
         "echo-cancel-source node visible",
@@ -208,7 +208,7 @@ fn check_loaded_canceller(report: &mut Report) {
     }
 }
 
-/// What the graph says about the canceller's reference signal.
+/// What the graph says about the canceler's reference signal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AecReference {
     /// A physical sink's monitor feeds `echo-cancel-sink`.
@@ -248,7 +248,7 @@ fn aec_reference_state(link_dump: &str) -> AecReference {
         return AecReference::Linked;
     }
     // A running playback stream shows up as a link into the sink's own
-    // playback ports; without one there is nothing for the canceller to hear.
+    // playback ports; without one there is nothing for the canceler to hear.
     let playback_running = lines
         .iter()
         .any(|line| line.contains("alsa_output.") && line.contains(":playback_"));

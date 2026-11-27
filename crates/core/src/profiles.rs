@@ -222,10 +222,10 @@ pub(crate) fn valid_display_name(name: &str) -> bool {
 /// list, and reject keys that obviously look hostile (control chars,
 /// excessively long). Loaded profiles can come from anywhere on disk,
 /// validating them up front means a malformed or malicious file just
-/// becomes a no-op instead of triggering odd behaviour later in the
+/// becomes a no-op instead of triggering odd behavior later in the
 /// chain. Drops are logged so the user sees why a key was ignored, and
 /// returned.
-pub(crate) fn sanitise_profile(profile: &mut Profile, source: &std::path::Path) -> Vec<String> {
+pub(crate) fn sanitize_profile(profile: &mut Profile, source: &std::path::Path) -> Vec<String> {
     let mut dropped = Vec::new();
     profile.params.retain(|k, v| {
         let value = (!k.is_empty() && k.len() <= 64 && k.chars().all(|c| c.is_ascii_graphic()))
@@ -283,7 +283,7 @@ pub fn load_profiles() -> HashMap<String, Profile> {
             } else {
                 p.version = PROFILE_VERSION;
             }
-            sanitise_profile(&mut p, &path);
+            sanitize_profile(&mut p, &path);
             p.hrtf.model = p.hrtf.model.or_default(&path);
             map.insert(p.name.clone(), p);
         }
@@ -684,7 +684,7 @@ mod tests {
                 ("bigloud:mix", f64::NAN),
             ],
         );
-        let dropped = sanitise_profile(&mut profile, std::path::Path::new("fixture.json"));
+        let dropped = sanitize_profile(&mut profile, std::path::Path::new("fixture.json"));
         assert_eq!(profile.params.len(), 1);
         assert_eq!(profile.params["bigbass:mix"], 0.2);
         assert_eq!(dropped, ["bigcross:amount", "bigloud:mix", "unknown"]);

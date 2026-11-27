@@ -1,9 +1,9 @@
 //! BigClarity: treble exciter.
 //!
-//! Adds "air" and "presence" by synthesising the 2nd harmonic of the
+//! Adds "air" and "presence" by synthesizing the 2nd harmonic of the
 //! high-mid band, as classic exciters do. The band above `target_freq` is
 //! band-limited to a quarter of the sample rate, so its 2nd harmonic stays
-//! below Nyquist and nothing aliases. The band is normalised by its peak
+//! below Nyquist and nothing aliases. The band is normalized by its peak
 //! envelope, `u = band / env`, and the Chebyshev polynomial `T2(u) = 2u² - 1`
 //! turns a full-scale sine `u = cos(θ)` into `cos(2θ)`: `env * T2(u)` is a
 //! clean octave whose level follows the band level. A high-pass at
@@ -36,7 +36,7 @@ pub struct ClarityParams {
     pub target_freq: f32,
     /// Level of the 2nd harmonic relative to the band.
     pub drive: f32,
-    /// Mix amount of synthesised harmonics into the dry signal. Subtle
+    /// Mix amount of synthesized harmonics into the dry signal. Subtle
     /// defaults; too much sounds harsh.
     pub mix: f32,
     /// Pass-through.
@@ -44,10 +44,10 @@ pub struct ClarityParams {
 }
 
 impl ClarityParams {
-    fn sanitised(mut self) -> Self {
-        self.target_freq = TARGET_FREQ.sanitise(self.target_freq);
-        self.drive = DRIVE.sanitise(self.drive);
-        self.mix = MIX.sanitise(self.mix);
+    fn sanitized(mut self) -> Self {
+        self.target_freq = TARGET_FREQ.sanitize(self.target_freq);
+        self.drive = DRIVE.sanitize(self.drive);
+        self.mix = MIX.sanitize(self.mix);
         self
     }
 }
@@ -160,7 +160,7 @@ impl ClarityProcessor {
 
     /// Controls ramp to the new values over ~20 ms.
     pub fn set_params(&mut self, params: ClarityParams) {
-        let p = params.sanitised();
+        let p = params.sanitized();
         self.bypass = p.bypass;
         self.target_freq.set(p.target_freq);
         self.gain.set(p.mix * p.drive);

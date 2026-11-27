@@ -333,7 +333,7 @@ fn dump_settings() -> ExitCode {
             println!("{json}");
             ExitCode::SUCCESS
         }
-        Err(e) => exit_with_error(&format!("serialise settings: {e}")),
+        Err(e) => exit_with_error(&format!("serialize settings: {e}")),
     }
 }
 
@@ -714,7 +714,7 @@ fn show_shared() -> ExitCode {
             println!("{json}");
             ExitCode::SUCCESS
         }
-        Err(e) => exit_with_error(&format!("serialise the settings: {e}")),
+        Err(e) => exit_with_error(&format!("serialize the settings: {e}")),
     }
 }
 
@@ -829,7 +829,7 @@ fn show_chains(keys: &[String]) -> ExitCode {
             println!("{json}");
             ExitCode::SUCCESS
         }
-        Err(e) => exit_with_error(&format!("serialise the chains: {e}")),
+        Err(e) => exit_with_error(&format!("serialize the chains: {e}")),
     }
 }
 

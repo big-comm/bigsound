@@ -18,7 +18,7 @@ pub const BANDS: usize = 16;
 /// The kind of a band as a control: 0 off, 1 peaking, 2 low shelf, 3 high
 /// shelf.
 pub const KIND: Control = Control::new(0.0, 3.0, 0.0);
-/// A peak's centre, a shelf's corner.
+/// A peak's center, a shelf's corner.
 pub const FREQ_HZ: Control = Control::new(10.0, 20000.0, 1000.0);
 /// A peak's bandwidth or a shelf's slope, as the cookbook's Q.
 pub const Q: Control = Control::new(0.1, 10.0, 0.707);
@@ -64,7 +64,7 @@ impl Kind {
     /// The kind a control value names, rounded; off for one outside
     /// [`KIND`] or not finite.
     pub fn from_control(value: f32) -> Self {
-        let value = KIND.sanitise(value).round();
+        let value = KIND.sanitize(value).round();
         if value == 1.0 {
             Self::Peaking
         } else if value == 2.0 {
@@ -102,12 +102,12 @@ impl Band {
         gain_db: GAIN_DB.default as f32,
     };
 
-    fn sanitised(self) -> Self {
+    fn sanitized(self) -> Self {
         Self {
             kind: self.kind,
-            freq_hz: FREQ_HZ.sanitise(self.freq_hz),
-            q: Q.sanitise(self.q),
-            gain_db: GAIN_DB.sanitise(self.gain_db),
+            freq_hz: FREQ_HZ.sanitize(self.freq_hz),
+            q: Q.sanitize(self.q),
+            gain_db: GAIN_DB.sanitize(self.gain_db),
         }
     }
 
@@ -142,12 +142,12 @@ pub fn response_db(sample_rate: f32, preamp_db: f32, bands: &[Band], freq: f32) 
     let filters: f64 = bands
         .iter()
         .map(|band| {
-            let band = band.sanitised();
+            let band = band.sanitized();
             band.coeffs(sample_rate, band.settled_gain())
                 .db_at(sample_rate, freq)
         })
         .sum();
-    f64::from(PREAMP_DB.sanitise(preamp_db)) + filters
+    f64::from(PREAMP_DB.sanitize(preamp_db)) + filters
 }
 
 fn db_to_gain(db: f32) -> f32 {
@@ -244,9 +244,9 @@ impl CorrectionProcessor {
     /// The preamp and the bands, each value clamped to its control's range;
     /// they ramp over ~20 ms.
     pub fn set(&mut self, preamp_db: f32, bands: &[Band; BANDS]) {
-        self.preamp.set(db_to_gain(PREAMP_DB.sanitise(preamp_db)));
+        self.preamp.set(db_to_gain(PREAMP_DB.sanitize(preamp_db)));
         for (state, band) in self.bands.iter_mut().zip(bands) {
-            state.target = band.sanitised();
+            state.target = band.sanitized();
             state.aim(self.sample_rate);
         }
         self.flat = false;

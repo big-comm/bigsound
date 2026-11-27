@@ -13,7 +13,7 @@ post_install() {
 # reconciler starts and for units no package ships any more. Each such link
 # goes, as do links to the microphone's own loader and the loopback that
 # recorded from it, which the filter inside each microphone replaced, and to
-# the loaders of the echo canceller and the output filter and the canceller's
+# the loaders of the echo canceler and the output filter and the canceler's
 # route watcher, whose work WirePlumber does now. Succeeds
 # when the reconcile unit had one, so its caller enables it again where it
 # belongs now.

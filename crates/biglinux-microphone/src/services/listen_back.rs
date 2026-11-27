@@ -6,7 +6,7 @@
 //! starts with silence: `target.delay.sec` in PipeWire 1.6.8 played
 //! uninitialised history while it started.
 //!
-//! The microphone's filters and the echo canceller capture it passively, so
+//! The microphone's filters and the echo canceler capture it passively, so
 //! the microphone runs only while a reader with no driver of its own pulls
 //! on it; the delay's playback makes the output the driver, which would let
 //! the microphone fall silent. A second reader, routed like the delay's

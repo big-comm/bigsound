@@ -680,7 +680,7 @@ fn player_unpinned(audio: &AudioConnection, player: u32, hdmi: u32) -> Graph {
 fn recorder_named(audio: &AudioConnection, graph: &Graph) -> (Daemon, u32, u32) {
     // The fixtures are loopbacks, so their own capture sides carry a
     // `node.link-group` and must not be counted: that is the same exclusion that
-    // stops an echo canceller from claiming to be a recorder.
+    // stops an echo canceler from claiming to be a recorder.
     assert!(
         graph.recordings(&TESTED).is_empty(),
         "a loopback's own input is the graph being wired, not somebody recording"

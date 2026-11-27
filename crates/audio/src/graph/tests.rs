@@ -79,7 +79,7 @@ fn sink_in_use_while_playing() {
 }
 
 /// **The default install of this desktop.** BigLinux ships JamesDSP, so a
-/// programme's sound reaches the card through a filter chain rather than by a
+/// program's sound reaches the card through a filter chain rather than by a
 /// direct link: `vem de jamesdsp_filter ← JamesDSP Sink ← Google Chrome`.
 /// Asking for a stream wired straight in would answer "not in use", so the output
 /// the person is listening to would show no level, say nothing about playing,
@@ -102,13 +102,13 @@ fn filtered_sink_is_in_use() {
             input_port: id * 10 + 1,
         });
     }
-    assert!(graph.is_in_use(2), "the sink the programme plays into");
+    assert!(graph.is_in_use(2), "the sink the program plays into");
     assert!(
         graph.is_in_use(4),
         "and the card at the far end of the chain, which is what a person hears"
     );
 
-    // With the programme gone, both go quiet: the walk must not call a chain
+    // With the program gone, both go quiet: the walk must not call a chain
     // in use just for existing.
     graph.remove(1);
     assert!(!graph.is_in_use(2));

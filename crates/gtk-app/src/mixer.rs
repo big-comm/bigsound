@@ -567,7 +567,7 @@ impl Strip {
         &self.name
     }
 
-    /// Show a word-labelled tool's word only when the window has the room.
+    /// Show a word-labeled tool's word only when the window has the room.
     pub fn add_word(&self, word: &gtk::Label) {
         self.words.borrow_mut().push(word.clone());
     }

@@ -240,7 +240,7 @@ fn echo_policy_targets_physical_sources() {
 
     assert!(script.contains("local EC_CAPTURE_NODE_NAME = \"echo-cancel-capture\""));
     assert!(!script.contains("mic-biglinux"));
-    // The canceller records the microphone it is the smart filter of.
+    // The canceler records the microphone it is the smart filter of.
     assert!(script.contains("filter.smart.target"));
     assert!(script.contains("[\"echo-cancel-source\"] = true"));
     assert!(script.contains("default.configured.audio.source"));
@@ -273,7 +273,7 @@ fn aec_reference_pinned_to_physical_sink() {
 
 #[test]
 fn jamesdsp_sink_appearance_triggers_rescan() {
-    // When jamesdsp_sink materialises after WP has already linked
+    // When jamesdsp_sink materializes after WP has already linked
     // echo-cancel-sink, we need a rescan to re-run the sink-target
     // hook; otherwise the AEC reference can stay on the wrong node
     // until an unrelated event happens.
@@ -305,10 +305,10 @@ fn default_metadata_change_triggers_rescan() {
 
 #[test]
 fn aec_module_downmixes_to_mono() {
-    // The mic is mono and the canceller expects ref and capture
+    // The mic is mono and the canceler expects ref and capture
     // channel counts to match. Keeping the AEC mono lets PipeWire's
     // audioconvert downmix the stereo physical sink monitor (FL+FR)
-    // before it reaches the canceller, so both speaker channels are
+    // before it reaches the canceler, so both speaker channels are
     // averaged into the reference instead of one side being dropped.
     let conf = read_to_string("../../configs/wireplumber/80-bigsound.conf.in").unwrap();
     let conf = conf.split_once("\nbigsound.echo-cancel = {").unwrap().1;

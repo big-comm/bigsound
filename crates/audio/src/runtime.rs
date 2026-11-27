@@ -356,7 +356,7 @@ pub enum AudioCommand {
 /// Linux runs.
 const NO_SUCH_OBJECT: i32 = 2;
 
-/// How long to wait before dialling a server that is not there, the first time.
+/// How long to wait before dialing a server that is not there, the first time.
 ///
 /// PipeWire is socket-activated and restarts in well under a second, so the
 /// first retry is soon. Each failure after it doubles the wait up to
@@ -376,7 +376,7 @@ const SOCKET_SWITCHES_IN: Duration = Duration::from_secs(10);
 /// long is not going to.
 const LEAVING_AT_MOST: Duration = Duration::from_secs(1);
 
-/// One `pw_init` per process. `libpipewire` counts its initialisations, so the
+/// One `pw_init` per process. `libpipewire` counts its initializations, so the
 /// preview's copy of this and ours can both run.
 pub(crate) fn init_once() {
     static INIT: std::sync::Once = std::sync::Once::new();
@@ -980,7 +980,7 @@ fn with_metadata(building: &Building, name: &str, write: impl FnOnce(&pw::metada
 ///
 /// A program using the old ALSA interface never speaks to the sound server itself: a
 /// compatibility layer does, and it announces its own name with the program's in
-/// brackets. So every surface that names a programme would say "ALSA plug-in
+/// brackets. So every surface that names a program would say "ALSA plug-in
 /// [VBoxHeadless]" where every other row says what a person launched, and
 /// the words in front of the bracket are identical on every such row, which makes them
 /// the one part that cannot tell two of them apart.

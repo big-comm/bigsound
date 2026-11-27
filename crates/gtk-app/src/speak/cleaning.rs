@@ -8,7 +8,7 @@
 //! switches are never on together: turning one on plays its model in the
 //! other's place.
 use super::voice_print::{self, Choice, Standing};
-use super::{MicrophoneChain, Writer, canceller_note, echo_off, switch_word};
+use super::{MicrophoneChain, Writer, canceler_note, echo_off, switch_word};
 use crate::controls::{Slider, Spec, Unit, titled_slider};
 use crate::home::{advice, feature_line, text};
 use crate::programs::experimental;
@@ -572,7 +572,7 @@ impl Cleaning {
         let note = match shared {
             None => tr("Reading the settings"),
             Some(shared) if shared.echo == ECHO_OFF => echo_off(),
-            Some(shared) => canceller_note(shared, state.canceller.as_ref()),
+            Some(shared) => canceler_note(shared, state.canceler.as_ref()),
         };
         self.echo_note.set_text(&note);
         self.echo

@@ -14,9 +14,9 @@ ear and channel 2 and 3 the right ear. PipeWire's convolver resamples them to
 the graph rate. With --check it writes nothing and fails unless every file
 it would write is already there, byte for byte.
 
-Natural is the speaker pair equalised for a neutral centre, scaled to 0 dB
+Natural is the speaker pair equalized for a neutral center, scaled to 0 dB
 mono at 1 kHz. Intense is the pair with its mono (L=R) and side (L=-R)
-responses equalised to MONO_DB and SIDE_DB. Every set is then moved so that
+responses equalized to MONO_DB and SIDE_DB. Every set is then moved so that
 a dry path delayed by DRY_DELAY samples blends with it without combing (see
 `blend_delay`), which lets one fixed delay serve the whole grid.
 
@@ -75,7 +75,7 @@ POINTS = (50, 100, 200, 400, 700, 1000, 2000, 3000, 5000, 8000, 12000, 16000)
 
 
 def band_mean(power, octaves):
-    """Mean power over the band `octaves` wide centred on each FFT bin."""
+    """Mean power over the band `octaves` wide centered on each FFT bin."""
     freqs = np.fft.rfftfreq(FFT, 1 / RATE)
     cumulative = np.concatenate(([0.0], np.cumsum(power)))
     step = freqs[1]
@@ -123,8 +123,8 @@ def faded(x, taps):
     return out
 
 
-def centre_equaliser(paths):
-    """Regularised inverse of the smoothed mono response, ±6 dB, 100 Hz–16 kHz.
+def center_equalizer(paths):
+    """Regularized inverse of the smoothed mono response, ±6 dB, 100 Hz–16 kHz.
 
     Below 100 Hz the head is acoustically transparent and the mono excess is
     constant, so the 100 Hz correction holds down to DC; above 16 kHz the
@@ -133,7 +133,7 @@ def centre_equaliser(paths):
     freqs = np.fft.rfftfreq(FFT, 1 / RATE)
     mono = third_octave(mono_side(paths)[0])
     mono /= mono[np.argmin(abs(freqs - 1000))]
-    # Kirkeby regularisation, 30 dB below the 1 kHz level.
+    # Kirkeby regularization, 30 dB below the 1 kHz level.
     inverse = np.sqrt(mono) / (mono + 1e-3)
     correction = np.clip(20 * np.log10(inverse), -6, 6)
     correction[freqs < 100] = correction[np.argmin(abs(freqs - 100))]
@@ -145,14 +145,14 @@ def centre_equaliser(paths):
 def target_power(levels_db):
     """1/3-octave levels interpolated over the FFT bins, flat beyond the ends."""
     freqs = np.fft.rfftfreq(FFT, 1 / RATE)
-    centres = np.log2(1000 * 2 ** (np.arange(-17, 14) / 3))
-    return 10 ** (np.interp(np.log2(np.maximum(freqs, 1)), centres, levels_db) / 10)
+    centers = np.log2(1000 * 2 ** (np.arange(-17, 14) / 3))
+    return 10 ** (np.interp(np.log2(np.maximum(freqs, 1)), centers, levels_db) / 10)
 
 
 def natural(measured):
-    """The centre-equalised pair, before it is cut to NATURAL_TAPS."""
-    equaliser = centre_equaliser(measured)
-    return tuple(np.convolve(x, equaliser) for x in measured)
+    """The center-equalized pair, before it is cut to NATURAL_TAPS."""
+    equalizer = center_equalizer(measured)
+    return tuple(np.convolve(x, equalizer) for x in measured)
 
 
 def voiced(paths):
@@ -198,7 +198,7 @@ def voiced(paths):
     return (direct, cross, cross, direct)
 
 
-def normalised(paths):
+def normalized(paths):
     gain = 10 ** (-band_db(mono_side(paths)[0], 1000) / 20)
     return tuple(x * gain for x in paths)
 
@@ -242,7 +242,7 @@ def finished(full, taps, scaled):
 
     def cut(samples):
         paths = tuple(faded(shifted(x, samples), taps) for x in full)
-        return normalised(paths) if scaled else paths
+        return normalized(paths) if scaled else paths
 
     move = DRY_DELAY - blend_delay(cut(0))
     return cut(move), move
@@ -251,7 +251,7 @@ def finished(full, taps, scaled):
 def itd_us(paths):
     """Lag of the cross path behind the direct path below 1.5 kHz, both speakers averaged.
 
-    The search covers 0 to 1 ms, the lags a head allows: an equalised set's
+    The search covers 0 to 1 ms, the lags a head allows: an equalized set's
     band-limited correlation repeats every millisecond or so, and its
     highest lobe can fall on a lag no head has."""
     freqs = np.fft.rfftfreq(FFT, 1 / RATE)

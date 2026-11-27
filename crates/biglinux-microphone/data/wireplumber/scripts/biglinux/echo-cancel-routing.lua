@@ -3,8 +3,8 @@
 -- Keep libpipewire-module-echo-cancel's capture stream connected to the
 -- physical microphone its `echo-cancel-source` is the smart filter of
 -- (its filter.smart.target, which BigSound's processing.lua gives the
--- canceller it loads), else the
--- currently selected one. The canceller's own source must not be taken as
+-- canceler it loads), else the
+-- currently selected one. The canceler's own source must not be taken as
 -- an upstream target here, otherwise the AEC captures itself and the echo
 -- path is never subtracted.
 
@@ -70,7 +70,7 @@ end
 -- 1.6.6: with the module linked and the speaker monitor busy, a
 -- suspended mic wakes and the WebRTC APM processes even though no app
 -- records. The gate below keeps both AEC streams *unlinked* until at
--- least one real recording stream exists, so the mic and the canceller
+-- least one real recording stream exists, so the mic and the canceler
 -- idle at zero cost; a rescan relinks them the moment recording starts.
 
 local function is_real_capture_stream (props)
@@ -190,7 +190,7 @@ local function is_physical_sink (si)
     return false
   end
   -- Bluetooth speakers are physical devices too: without them here a
-  -- BT default sink gets no AEC reference retarget and the canceller
+  -- BT default sink gets no AEC reference retarget and the canceler
   -- subtracts a virtual sink's pre-effect mix, so echo leaks for BT
   -- speaker users.
   local name = props ["node.name"] or ""
@@ -287,8 +287,8 @@ end
 -- The physical microphone `echo-cancel-source` is the smart filter of; nil
 -- while it names none.
 local function smart_target_source (om)
-  local canceller = lookup_node_by_name (om, EC_SOURCE_NAME)
-  local text = canceller and canceller.properties ["filter.smart.target"]
+  local canceler = lookup_node_by_name (om, EC_SOURCE_NAME)
+  local text = canceler and canceler.properties ["filter.smart.target"]
   if text == nil then
     return nil
   end
@@ -302,7 +302,7 @@ local function smart_target_source (om)
 end
 
 local function selected_real_source (source, om)
-  -- The canceller records the microphone whose recorders it takes.
+  -- The canceler records the microphone whose recorders it takes.
   local target = smart_target_source (om)
   if target then
     return target
@@ -381,7 +381,7 @@ SimpleEventHook {
     end
 
     -- Prevent `linking/get-filter-from-target` from replacing this
-    -- physical source with the smart filter of it, the canceller itself.
+    -- physical source with the smart filter of it, the canceler itself.
     si_flags.has_defined_target = true
     si_flags.has_node_defined_target = false
     si_flags.can_passthrough = can_passthrough
@@ -397,7 +397,7 @@ SimpleEventHook {
 -- internal capture stream (`echo-cancel-sink`) follows the default
 -- sink, which can be a virtual processor (JamesDSP) rather than the
 -- device. Any post-default-sink processor shifts the speaker signal
--- away from that monitor, so the canceller subtracts the wrong
+-- away from that monitor, so the canceler subtracts the wrong
 -- reference and echo bleeds through.
 --
 -- Targeting the ALSA sink monitor instead means the reference is
@@ -581,7 +581,7 @@ SimpleEventHook {
     if name ~= JAMESDSP_SINK_NAME then
       return
     end
-    -- When `jamesdsp_sink` materialises after WirePlumber has already
+    -- When `jamesdsp_sink` materializes after WirePlumber has already
     -- linked `echo-cancel-sink` to a stale target, the AEC reference
     -- stays wrong until the next unrelated rescan; rescan now.
     local source = event:get_source ()

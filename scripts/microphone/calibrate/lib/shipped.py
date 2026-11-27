@@ -25,13 +25,13 @@ from pathlib import Path
 
 import numpy as np
 
-#: Where the catalogue comes from. Overridable for a build tree.
+#: Where the catalog comes from. Overridable for a build tree.
 CLI = "biglinux-microphone-cli"
 
 
 @dataclass(frozen=True)
 class ShippedModel:
-    """One entry of the catalogue the application exposes."""
+    """One entry of the catalog the application exposes."""
 
     id: int
     label: str
@@ -47,7 +47,7 @@ class ShippedModel:
 
 
 @lru_cache(maxsize=1)
-def catalogue(cli: str = CLI) -> tuple[ShippedModel, ...]:
+def catalog(cli: str = CLI) -> tuple[ShippedModel, ...]:
     """Every model the application can select, as it describes itself."""
     out = subprocess.run(
         [cli, "models"], capture_output=True, text=True, check=True, timeout=30
@@ -95,7 +95,7 @@ def process_filter(
     `ffmpeg_filter` is a complete ffmpeg `ladspa=...` expression. The same
     resample-in/resample-out wrapping as `process`, so a 16 kHz plugin pays
     its conversion cost. Used by the comparative benchmark to score any
-    installed `.so`, not only the app's own catalogue.
+    installed `.so`, not only the app's own catalog.
     """
     chain = f"aresample={model_sample_rate},{ffmpeg_filter},aresample={sr}"
     command = [

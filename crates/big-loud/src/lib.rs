@@ -276,23 +276,23 @@ impl LoudnessProcessor {
     /// Controls ramp to the new values over ~20 ms; the limiter release
     /// changes the recovery rate from the current gain.
     pub fn set_params(&mut self, p: LoudnessParams) {
-        let amount = AMOUNT.sanitise(p.amount);
-        let ceiling_db = CEILING_DB.sanitise(p.ceiling_db);
+        let amount = AMOUNT.sanitize(p.amount);
+        let ceiling_db = CEILING_DB.sanitize(p.ceiling_db);
         self.bypass = p.bypass;
-        self.mix.set(MIX.sanitise(p.mix));
+        self.mix.set(MIX.sanitize(p.mix));
         self.compressor.set_amount(amount, ceiling_db);
         self.limiter.set_ceiling_db(ceiling_db);
         self.limiter.set_enabled(p.limiter);
         self.limiter
-            .set_release_ms(RELEASE_MS.sanitise(p.release_ms));
+            .set_release_ms(RELEASE_MS.sanitize(p.release_ms));
     }
 
     /// Linear per-channel volume ([`VOLUME`]), applied after the compressor and
     /// before the limiter, so the ceiling holds at any volume. Ramps like
     /// the other controls.
     pub fn set_volume(&mut self, left: f32, right: f32) {
-        self.volume_l.set(VOLUME.sanitise(left));
-        self.volume_r.set(VOLUME.sanitise(right));
+        self.volume_l.set(VOLUME.sanitize(left));
+        self.volume_r.set(VOLUME.sanitize(right));
     }
 
     /// Clears the audio state and lands every control on its target.
@@ -311,7 +311,7 @@ impl LoudnessProcessor {
 
     #[inline]
     pub fn process_stereo(&mut self, l: f32, r: f32) -> (f32, f32) {
-        // Sanitise NaN/Inf at the audio boundary. Without this, a single
+        // Sanitize NaN/Inf at the audio boundary. Without this, a single
         // upstream glitch poisons `Compressor::gain_db` and the limiter gain
         // permanently: every subsequent sample would come out NaN until
         // `reset()` is called. The D-Bus boundary

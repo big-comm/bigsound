@@ -2,7 +2,7 @@
 //! keys of BigSound's `bigsound-devices` mirror that `processing.lua` reads:
 //! the `microphone` switch, the `capture` entry every microphone without
 //! an entry of its own plays, the `echo-cancel` entry of what the echo
-//! canceller `processing.lua` loads is asked, and the `voice-filter` entry
+//! canceler `processing.lua` loads is asked, and the `voice-filter` entry
 //! of the Voice filter (see [`super::voice_filter`]). The keys and the graph are described where
 //! they are read: the head of `configs/wireplumber/scripts/bigsound/
 //! processing.lua` and `bigsound.capture-graphs` in
@@ -84,7 +84,7 @@ pub fn filter_wanted(settings: &AppSettings) -> bool {
 }
 
 /// Whether `settings` ask for any microphone processing: a filter of the
-/// graph, or the echo canceller in any mode but off.
+/// graph, or the echo canceler in any mode but off.
 #[must_use]
 pub fn mic_chain_wanted(settings: &AppSettings) -> bool {
     filter_wanted(settings)
@@ -116,10 +116,10 @@ const VOICE_GATE_IDLE_DB: f64 = 0.01;
 /// the noise.
 const MIN_SNR_GATE: &str = "voice:Min SNR gate (dB)";
 
-/// The most [`MIN_SNR_GATE`] holds while the echo canceller runs upstream,
+/// The most [`MIN_SNR_GATE`] holds while the echo canceler runs upstream,
 /// where a harder gate only over-suppresses double-talk (review AEC-01 /
 /// VOICE-01).
-const MIN_SNR_GATE_AFTER_CANCELLER_DB: f64 = -20.0;
+const MIN_SNR_GATE_AFTER_CANCELER_DB: f64 = -20.0;
 
 /// The selected denoiser's controls; off, it attenuates by 0 dB with its
 /// voice gate open, which passes the input through.
@@ -163,8 +163,8 @@ fn playable(
 
 /// The entry every microphone without one of its own plays: `original`
 /// while the settings ask for nothing, else the voice graph of the chosen
-/// model with every control of [`params`], and in `canceller` the controls
-/// that take other values while the graph runs after the echo canceller.
+/// model with every control of [`params`], and in `canceler` the controls
+/// that take other values while the graph runs after the echo canceler.
 /// VoxLock chosen while it lacks `missing` plays DFN3, and the entry's
 /// [`FALLBACK`] tells which (see [`Missing::word`]).
 #[must_use]
@@ -174,16 +174,16 @@ pub fn every_microphone(settings: &AppSettings, missing: Option<Missing>) -> Val
     }
     let (settings, fallback) = playable(settings, missing);
     let params = params(&settings);
-    let canceller: BTreeMap<&str, f64> = params
+    let canceler: BTreeMap<&str, f64> = params
         .get(MIN_SNR_GATE)
-        .map(|gate| (MIN_SNR_GATE, gate.min(MIN_SNR_GATE_AFTER_CANCELLER_DB)))
+        .map(|gate| (MIN_SNR_GATE, gate.min(MIN_SNR_GATE_AFTER_CANCELER_DB)))
         .into_iter()
         .collect();
     let mut entry = json!({
         "graph": VOICE_GRAPH,
         "model": settings.noise_reduction.model.word(),
         "params": params,
-        "canceller": canceller,
+        "canceller": canceler,
     });
     if let Some(missing) = fallback {
         entry[FALLBACK] = missing.word().into();
@@ -191,7 +191,7 @@ pub fn every_microphone(settings: &AppSettings, missing: Option<Missing>) -> Val
     entry
 }
 
-/// What the echo canceller is asked: its mode, `off` while the
+/// What the echo canceler is asked: its mode, `off` while the
 /// microphone's master switch is off, and the experimental GTCRN switches.
 #[must_use]
 pub fn echo_request(settings: &AppSettings) -> Value {

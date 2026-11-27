@@ -110,7 +110,7 @@ fn malformed_controls_keep_output_finite() {
 }
 
 #[test]
-fn mono_content_remains_centred_with_every_profile() {
+fn mono_content_remains_centered_with_every_profile() {
     let mut chain = Chain::new(48000.0);
     for (_, params) in bundled_profiles() {
         chain.reset();

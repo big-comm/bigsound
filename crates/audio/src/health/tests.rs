@@ -26,7 +26,7 @@ fn cycle(driver: Block, followers: Vec<Block>, xruns: u32) -> Cycle {
 }
 
 fn health_of(cycles: &[Cycle]) -> Health {
-    summarise(cycles, Duration::from_secs(5), &Names::default())
+    summarize(cycles, Duration::from_secs(5), &Names::default())
 }
 
 /// A block's nine fields as `spa/param/profiler.h` declares them.
@@ -149,7 +149,7 @@ fn readable_name_wins() {
         words: HashMap::from([(1, String::from("Redução de ruído"))]),
         bluetooth: HashSet::new(),
     };
-    let health = summarise(
+    let health = summarize(
         &[cycle(block(1, 100, 200, 300, 0), vec![], 0)],
         Duration::from_secs(1),
         &names,
@@ -210,7 +210,7 @@ fn late_driver_blames_device() {
         bluetooth: HashSet::from([1]),
     };
     assert!(matches!(
-        cause_of(&summarise(&late, Duration::from_secs(5), &names), None),
+        cause_of(&summarize(&late, Duration::from_secs(5), &names), None),
         Cause::Bluetooth { xruns: 5, .. }
     ));
 }

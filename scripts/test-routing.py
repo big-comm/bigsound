@@ -20,7 +20,7 @@ Every check waits for the whole state and requires it to hold for a second,
 long enough for processing.lua to settle: the application plays on the
 default device, the profile for that kind of device is active, no BigSound
 sink exists, and the devices' graphs hold each device's own controls. A
-stream recording a device's monitor as an echo canceller's reference does
+stream recording a device's monitor as an echo canceler's reference does
 must hold that device's controls.
 
 A second session checks Voice: processing.lua loads the filter's sink,
@@ -508,7 +508,7 @@ class Machine(AudioSession):
         return None
 
     def expect_reference(self, why):
-        """The canceller reference holds the controls of the device it captures.
+        """The canceler reference holds the controls of the device it captures.
 
         Its own target picks the laptop; the microphone app's policy, when
         the host has it installed, picks a device itself."""
@@ -645,7 +645,7 @@ class Machine(AudioSession):
 
 
 def check_default_device(m):
-    """Processing on by default, the echo canceller's reference and the
+    """Processing on by default, the echo canceler's reference and the
     device volume; returns the processed level of the tone."""
     m.boot([LAPTOP])
     m.expect(LAPTOP, 'processing on by default: the app plays on the laptop speakers with their profile')
@@ -662,7 +662,7 @@ def check_default_device(m):
     print('ok - the graph shows live once it plays again, with no later event')
     assert m.processing_entry() is True
 
-    # An echo canceller's reference, as the microphone app's loader names it,
+    # An echo canceler's reference, as the microphone app's loader names it,
     # capturing the laptop's monitor. The app's WirePlumber policy, when it
     # is installed on the host, links the reference only while a program
     # records.
@@ -672,7 +672,7 @@ def check_default_device(m):
     m.start(['pw-record', '--target', LAPTOP, '--channels', '1', '-P',
              '{ node.name = echo-cancel-sink node.link-group = echo-cancel-test '
              'stream.capture.sink = true stream.monitor = true }', str(m.tmp / 'reference.wav')], 'reference')
-    m.expect_reference('the canceller reference runs the BigSound graph with the controls of the device it captures')
+    m.expect_reference('the canceler reference runs the BigSound graph with the controls of the device it captures')
     m.cli('set', 'bigclarity:mix', '0.3')
     m.expect_reference('a control changed live reaches the reference')
     m.cli('profile', 'apply', PROFILE[LAPTOP])
@@ -1184,7 +1184,7 @@ def main(target):
                 machine.close()
     print('Routing: the default device processed; sound-menu choices, Bluetooth and USB devices, '
           'live on/off, per-device profiles and adjusted controls, the echo '
-          'canceller reference, voice cleanup per tab and per program, several outputs at once OK')
+          'canceler reference, voice cleanup per tab and per program, several outputs at once OK')
 
 
 if __name__ == '__main__':

@@ -27,7 +27,7 @@
 //! 1.0; when widening is intended to dominate (speaker profiles),
 //! disable crossfeed.
 //!
-//! This integration test pins the documented behaviour as a
+//! This integration test pins the documented behavior as a
 //! regression guard: chain order must not affect the right-channel
 //! signature, and increasing width must visibly degrade the
 //! crossfeed-as-correlation effect.

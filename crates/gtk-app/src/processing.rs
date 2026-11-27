@@ -167,7 +167,7 @@ fn off_note() -> adw::PreferencesGroup {
     let note = info_note(&tr(
         "Turn on Improve the sound to choose the optimization and the other settings.",
     ));
-    // A hidden group keeps no room between its neighbours.
+    // A hidden group keeps no room between its neighbors.
     let group = adw::PreferencesGroup::builder().visible(false).build();
     group.add(&note);
     group

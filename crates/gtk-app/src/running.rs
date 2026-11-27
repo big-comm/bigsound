@@ -139,7 +139,7 @@ pub fn modules_failure(modules: &[String]) -> String {
                 "The microphone's clipping protection stopped working: the microphone records without protection.",
             );
         }
-        Some(Part::EchoCanceller) => {
+        Some(Part::EchoCanceler) => {
             return tr("Echo removal stopped working: the microphone records with its echo.");
         }
         Some(Part::DeEsser) => {
@@ -189,7 +189,7 @@ fn module_name(label: &str) -> String {
     match Part::of(label) {
         Some(Part::NoiseFilter) => return tr("Noise filter"),
         Some(Part::MicrophoneLimiter) => return tr("Microphone's clipping protection"),
-        Some(Part::EchoCanceller) => return tr("Echo removal"),
+        Some(Part::EchoCanceler) => return tr("Echo removal"),
         Some(Part::DeEsser) => return tr("Soften harsh S sounds"),
         None => {}
     }

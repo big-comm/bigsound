@@ -484,13 +484,13 @@ pub(crate) fn band_name(hz: u32) -> String {
 }
 
 /// What the microphone's graph does now, when it is not simply its
-/// filters: a fault keeps them out, the echo canceller runs them, or it
+/// filters: a fault keeps them out, the echo canceler runs them, or it
 /// records without them.
 fn live_note(told: &Capturing) -> Option<String> {
     if let Some(fault) = &told.fault {
         return Some(crate::running::microphone_fault(fault));
     }
-    if told.canceller {
+    if told.canceler {
         return Some(tr("The filters run after echo cancellation"));
     }
     (told.graph == ORIGINAL_GRAPH).then(|| tr("Records without filters"))
@@ -503,12 +503,12 @@ mod tests {
     /// Oracle: the owner's words for each state the script tells.
     #[test]
     fn live_note_says_the_graph() {
-        let told = |graph: &str, fault: Option<&str>, canceller| Capturing {
+        let told = |graph: &str, fault: Option<&str>, canceler| Capturing {
             fallback: None,
             graph: graph.into(),
             model: None,
             fault: fault.map(str::to_owned),
-            canceller,
+            canceler,
         };
         assert_eq!(live_note(&told("voice", None, false)), None);
         assert_eq!(

@@ -276,7 +276,7 @@ mod tests {
 
     /// Each program is its own line into the device, in the direction the
     /// sound travels, a stereo connection once and a filter named in the
-    /// middle. Oracle: the Sound Centre's paths of the same graphs.
+    /// middle. Oracle: the Sound Center's paths of the same graphs.
     #[test]
     fn paths_in_words() {
         let fan_in = graph_of(

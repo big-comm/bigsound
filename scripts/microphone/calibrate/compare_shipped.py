@@ -93,7 +93,7 @@ def main() -> int:
     if not DNSMOS_MODEL.exists():
         raise SystemExit(f"missing {DNSMOS_MODEL}; run ./setup.sh first")
 
-    models = [m for m in shipped.catalogue() if m.loadable]
+    models = [m for m in shipped.catalog() if m.loadable]
     print(f"{len(takes)} takes, {len(models)} models, one run\n")
 
     rows: list[dict] = []

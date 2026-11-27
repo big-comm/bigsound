@@ -22,7 +22,7 @@ depends=(
     'swh-plugins'
     'libpipewire'
     # speech-enhancement-native ships the microphone filter's denoisers and
-    # the echo canceller. The voice gate needs the plugins with port 19.
+    # the echo canceler. The voice gate needs the plugins with port 19.
     'deepfilternet3-native>=26.10.06'
     'dpdfnet-native'
     'gtcrn-aec-native'
@@ -146,14 +146,14 @@ package() {
     # The microphones' own data loop, from PipeWire's next start.
     install -Dm644 -t "${pkgdir}/usr/share/pipewire/pipewire.conf.d" \
         configs/pipewire/60-bigsound-capture-loop.conf
-    # The microphone filter's policy: the echo canceller's links, and its
+    # The microphone filter's policy: the echo canceler's links, and its
     # output filter sink never made the default.
     install -Dm644 -t "${pkgdir}/usr/share/wireplumber/scripts/biglinux" \
         crates/biglinux-microphone/data/wireplumber/scripts/biglinux/*.lua
     install -Dm644 -t "${pkgdir}/usr/share/wireplumber/wireplumber.conf.d" \
         crates/biglinux-microphone/data/wireplumber/wireplumber.conf.d/*.conf
 
-    # HRTF impulse responses for the graph's convolvers, with their licence.
+    # HRTF impulse responses for the graph's convolvers, with their license.
     for f in data/hrir/*.wav data/hrir/NOTICE data/hrir/LICENSE; do
         install -Dm644 "$f" "${pkgdir}/usr/share/bigsound/hrir/$(basename "$f")"
     done

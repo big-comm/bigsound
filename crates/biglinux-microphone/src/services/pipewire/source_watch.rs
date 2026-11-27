@@ -222,7 +222,7 @@ impl SourceWatch {
         self.actuated().is_some_and(|s| source.same_generation(&s))
     }
     /// The node to meter `hardware` through: itself, of the same generation,
-    /// as its graph runs in its converter (or the canceller's that takes its
+    /// as its graph runs in its converter (or the canceler's that takes its
     /// recorders).
     pub(crate) fn meter_source(&self, hardware: &Source) -> Option<Source> {
         let state = self.shared.state.lock().ok()?;

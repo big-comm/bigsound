@@ -47,7 +47,7 @@ impl FilterKind {
     }
 }
 
-/// One filter: a peak's centre or a shelf's corner, its Q and its gain.
+/// One filter: a peak's center or a shelf's corner, its Q and its gain.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Filter {
     /// Its shape.
@@ -129,7 +129,7 @@ pub const THRESHOLD_DB: big_bass::control::Control =
     big_bass::control::Control::new(-80.0, -20.0, -80.0);
 
 /// The width of each band of a hearing correction: one octave, so that
-/// neighbouring bands meet at their half gain.
+/// neighboring bands meet at their half gain.
 const HEARING_Q: f64 = std::f64::consts::SQRT_2;
 
 /// The most a hearing correction boosts one band, in dB.
@@ -187,7 +187,7 @@ impl Hearing {
     }
 
     /// How far the preamp of both ears drops so that nothing clips: the
-    /// highest gain either ear's bands reach at any frequency. Neighbouring
+    /// highest gain either ear's bands reach at any frequency. Neighboring
     /// bells add up, so it can pass the largest boost; one cut for both
     /// ears keeps their balance.
     pub fn headroom_db(&self) -> f64 {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The FFI adapter onto PipeWire's Profiler, which `pipewire-rs` does not
 //! wrap: one short connection per window, on the caller's worker thread,
-//! with the registry read beside it for the names a person recognises. The
+//! with the registry read beside it for the names a person recognizes. The
 //! `unsafe` stays here; what leaves is plain data.
 
 use std::ffi::{CStr, c_char, c_void};
@@ -112,7 +112,7 @@ pub fn watch(window: Duration, stop: StopSignal) -> Result<Health, String> {
     if state.profiler.is_null() {
         return Err(String::from("this sound server is not reporting timings"));
     }
-    Ok(super::summarise(&state.cycles, window, &state.names))
+    Ok(super::summarize(&state.cycles, window, &state.names))
 }
 
 /// Ask `core` for its registry and hear its globals into `state`.

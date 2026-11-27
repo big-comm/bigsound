@@ -599,7 +599,7 @@ fn props_object(volume: &Volume) -> Value {
 /// The bytes that set a node's own level: streams, loopbacks, filter outputs.
 ///
 /// # Errors
-/// Only if the level cannot be serialised, which would be a bug here rather
+/// Only if the level cannot be serialized, which would be a bug here rather
 /// than anything the server did.
 pub fn props_pod(volume: &Volume) -> Result<Vec<u8>, String> {
     serialize(&props_object(volume))

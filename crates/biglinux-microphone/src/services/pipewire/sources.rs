@@ -47,7 +47,7 @@ impl Source {
 
 /// Our own nodes link to each other whether or not anybody is listening, so
 /// membership here is what separates "the chain is wired up" from "somebody is
-/// actually recording". The AGC's own analyser belongs in this list for a
+/// actually recording". The AGC's own analyzer belongs in this list for a
 /// sharper reason: if it counted as a consumer it would be its own justification
 /// for staying open, and the microphone would never be released.
 pub(super) const CHAIN_NODES: [&str; 3] = [EC_CAPTURE_NODE_NAME, EC_SOURCE_NAME, METER_NODE_NAME];
@@ -73,7 +73,7 @@ pub fn link_dump() -> String {
 /// Is an application recording from a microphone?
 ///
 /// A consumer is a link *out* of a microphone's ports (an ALSA or Bluetooth
-/// source, as WirePlumber names them, or the echo canceller's) into a node
+/// source, as WirePlumber names them, or the echo canceler's) into a node
 /// that is not itself part of the chain. Decided from a `pw-link -l` dump
 /// alone, so the rule can be tested without a graph.
 #[must_use]
@@ -459,8 +459,8 @@ mod tests {
         }
     }
 
-    /// `pw-link -l` with the canceller loaded and nothing recording: the
-    /// microphone feeds the canceller's capture side, and the canceller's
+    /// `pw-link -l` with the canceler loaded and nothing recording: the
+    /// microphone feeds the canceler's capture side, and the canceler's
     /// source has no outgoing link at all.
     const IDLE_GRAPH: &str = "\
 alsa_input.usb-AKG_C44-USB_Microphone-00.analog-stereo:capture_FL

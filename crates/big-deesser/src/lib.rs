@@ -98,8 +98,8 @@ impl DeEsser {
     /// [`RATIO`]. The band's gain moves to the new curve over the attack
     /// or release time.
     pub fn set(&mut self, threshold_db: f32, ratio: f32) {
-        self.threshold_db = THRESHOLD_DB.sanitise(threshold_db);
-        self.slope = 1.0 - 1.0 / RATIO.sanitise(ratio);
+        self.threshold_db = THRESHOLD_DB.sanitize(threshold_db);
+        self.slope = 1.0 - 1.0 / RATIO.sanitize(ratio);
         self.knee_start = ((self.threshold_db - KNEE_DB * 0.5) * DB_TO_LN).exp();
         self.flat = false;
     }

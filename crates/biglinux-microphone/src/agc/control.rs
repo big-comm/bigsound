@@ -60,7 +60,7 @@ pub(super) struct SourceController {
     applied_volume: f32,
     target_dbfs: f64,
     noise_ceiling_dbfs: Option<f64>,
-    /// The daemon's licence: no write may leave this window. `None` is a
+    /// The daemon's license: no write may leave this window. `None` is a
     /// calibration pass, where the person is speaking on purpose and the whole
     /// 0..300% range is theirs.
     window: Option<(f32, f32)>,
@@ -127,10 +127,10 @@ impl SourceController {
 
     /// Confine every future write to the window a calibration drew.
     ///
-    /// This is the daemon's whole licence. Speaking close and far established how
+    /// This is the daemon's whole license. Speaking close and far established how
     /// loud this microphone gets in this room; outside those two volumes there is
     /// no evidence, and a controller acting without evidence is what turned a
-    /// neighbour's television into a volume change.
+    /// neighbor's television into a volume change.
     pub(super) fn set_window(&mut self, low: f32, high: f32) -> bool {
         // wpctl readback/setter use hundredths. Round both bounds inward;
         // no automatic write may turn a positive microphone into zero/mute.
@@ -188,7 +188,7 @@ impl SourceController {
     ///
     /// Whether it also takes the wheel away depends on where the new volume
     /// landed. Inside the calibrated window it does not: that window is the
-    /// daemon's whole licence, a calibration pass writes a volume into it by
+    /// daemon's whole license, a calibration pass writes a volume into it by
     /// design, and latching there left the controller dead. Measured here, one
     /// pass put the level at 19.1 dB and the daemon then sat in `manual_hold`
     /// for every frame that followed, so the gain never came down again until
@@ -369,7 +369,7 @@ impl SourceController {
         let at_limit = (target_db - lower).abs() < 1e-8 || (target_db - upper).abs() < 1e-8;
         let tracking = matches!(decision.state, "tracking_speech" | "peak_safety")
             && ((target_db - self.applied_db).abs() >= WRITE_THRESHOLD_DB || at_limit);
-        // A volume outside the window is not a gain decision, it is a licence
+        // A volume outside the window is not a gain decision, it is a license
         // being broken, and fixing it needs no evidence at all: the person drew
         // a range and the level is not in it. Waiting for trusted speech meant a
         // range set by hand did nothing until somebody talked, which reads, and

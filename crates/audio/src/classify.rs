@@ -9,7 +9,7 @@
 //! privacy and the other is not.
 //!
 //! **Filters are on the path, never at the end of it.** Noise reduction, echo
-//! cancellation and equalisers publish a source of their own, so a walk that
+//! cancellation and equalizers publish a source of their own, so a walk that
 //! stopped at the first thing calling itself a source would report "Fonte
 //! virtual" on every machine that has one, including this one,, three times
 //! over. The walk goes through them and names them in passing, which is how the
@@ -38,7 +38,7 @@ pub enum Origin {
     /// Another program's sound, arriving through the graph rather than through
     /// a device.
     Program(String),
-    /// A source with nothing recognisable behind it. Said as what it is rather
+    /// A source with nothing recognizable behind it. Said as what it is rather
     /// than guessed at: the technical page can show the whole path.
     Virtual(String),
     /// Connected to nothing. A stream that has opened and not been wired yet,
@@ -115,7 +115,7 @@ impl Graph {
                     // input, whatever it calls itself and whatever client
                     // created it. This is the same "the graph is wired this way"
                     // case as having no client at all, and it is the one that
-                    // matters on this machine: the echo canceller's input is a
+                    // matters on this machine: the echo canceler's input is a
                     // `Stream/Input/Audio` with a client, and counting it lit
                     // the indicator for the whole session.
                     && node.link_group.is_none()
@@ -167,7 +167,7 @@ impl Graph {
     ///
     /// **Every input is followed, and a microphone behind any of them wins.** A
     /// mix has several legs, and this desktop makes mixes: following a recorder
-    /// that hears a programme and the microphone down the programme's leg alone
+    /// that hears a program and the microphone down the program's leg alone
     /// would leave the microphone indicator dark while the microphone is being
     /// recorded. Otherwise the first leg answers, in the
     /// order below. `visited` is shared by every branch, so the walk stays linear
@@ -210,7 +210,7 @@ impl Graph {
                         Some(node.id),
                     ),
                     // One application receiving another is not a microphone of
-                    // ours. A playback stream in a link group is not a programme
+                    // ours. A playback stream in a link group is not a program
                     // but a loopback's far side (each leg of a loopback mix
                     // is one), and the walk goes on through it to what feeds it.
                     NodeKind::PlaybackStream if node.link_group.is_none() => {
@@ -239,7 +239,7 @@ impl Graph {
 
     /// The links into any node of `family`, in the order the walk tries them.
     ///
-    /// **A monitor leg is a reference, not the subject.** An echo canceller has
+    /// **A monitor leg is a reference, not the subject.** An echo canceler has
     /// two inputs: the microphone it is cleaning, and the monitor of an output so
     /// it can subtract what the room is hearing. Node ids say nothing about which
     /// is which: the monitor can have the lower id, so a walk ordered by id alone
@@ -365,7 +365,7 @@ mod tests {
         assert_eq!(recordings[0].chain, vec!["Microfone USB", "Discord"]);
     }
 
-    /// A mix of a programme and the microphone, built from loopbacks for a
+    /// A mix of a program and the microphone, built from loopbacks for a
     /// recorder: the microphone is being recorded, whichever leg comes first.
     #[test]
     fn mixed_microphone_is_a_microphone() {
@@ -418,7 +418,7 @@ mod tests {
             ]
         );
 
-        // Without the microphone the programme is the origin, named as itself
+        // Without the microphone the program is the origin, named as itself
         // rather than as the leg that carries it.
         graph.remove(4);
         assert_eq!(
@@ -585,14 +585,14 @@ mod tests {
     }
 
     /// **This machine, as `pw-dump` reports it.** BigLinux ships an echo
-    /// canceller: it reads the AKG on one node and publishes "BigLinux
+    /// canceler: it reads the AKG on one node and publishes "BigLinux
     /// Echo-Cancelled Mic" on another, the two joined by `node.link-group` and
     /// by nothing else: there is no link between them for a walk to follow.
     ///
     /// Both halves of the answer are here. Without the group bridge the walk
     /// stops at the published source and reports a virtual source, so the
     /// indicator goes dark for somebody who IS being recorded; without the group
-    /// exclusion the canceller's own input counts as a recorder, so it lights up
+    /// exclusion the canceler's own input counts as a recorder, so it lights up
     /// for a whole session in which nobody recorded anything. The default
     /// install of this desktop gets both wrong at once.
     #[test]
@@ -617,7 +617,7 @@ mod tests {
         assert_eq!(
             recordings.len(),
             1,
-            "the canceller is not a second recorder: {:?}",
+            "the canceler is not a second recorder: {:?}",
             recordings
                 .iter()
                 .map(|found| &found.who)
@@ -644,7 +644,7 @@ mod tests {
 
     /// **The default install of this desktop.**
     ///
-    /// BigLinux's echo canceller takes two inputs: the microphone it is cleaning,
+    /// BigLinux's echo canceler takes two inputs: the microphone it is cleaning,
     /// on a normal port, and the monitor of an output so it can subtract what the
     /// room is hearing. The monitor can have the lower node id, and a walk ordered
     /// by id alone would reach it first and answer `Monitor`: a program recording

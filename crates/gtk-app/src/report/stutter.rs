@@ -342,7 +342,7 @@ mod tests {
     use super::*;
 
     /// Every ending has both sentences, its placeholders filled, and claims
-    /// an overrun only when the numbers show one. Oracle: the Sound Centre's
+    /// an overrun only when the numbers show one. Oracle: the Sound Center's
     /// wording.
     #[test]
     fn every_ending_said() {

@@ -1,5 +1,5 @@
 //! What the settings render for BigSound's WirePlumber script: the
-//! microphones' graphs and the echo canceller's request (`capture`) and
+//! microphones' graphs and the echo canceler's request (`capture`) and
 //! the Voice filter's (`voice_filter`); and the retirement of what older
 //! releases left in the account.
 
@@ -117,8 +117,8 @@ fn purge_legacy_services() {
 
 /// Units no release ships: the microphone's own filter chain, which runs
 /// inside each microphone now, the opt-in loopback that recorded from it,
-/// and the loaders of the echo canceller and the output filter and the
-/// canceller's route watcher, whose work WirePlumber does now.
+/// and the loaders of the echo canceler and the output filter and the
+/// canceler's route watcher, whose work WirePlumber does now.
 const RETIRED_USER_UNITS: &[&str] = &[
     "biglinux-microphone-mic.service",
     "biglinux-microphone-call-source.service",

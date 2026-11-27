@@ -1,6 +1,6 @@
 //! Filesystem paths and version constants.
 //!
-//! Centralising these here keeps hard-coded paths out of the rest of the
+//! Centralizing these here keeps hard-coded paths out of the rest of the
 //! codebase. Tests that need a synthetic config root override via
 //! `AppSettings::load_from` / `save_to`.
 

@@ -315,7 +315,7 @@ The controls appear in the order the sound passes through them:
 
 1. Bass boost: **Bass frequency** and **Filter original bass**.
 2. Clarity.
-3. Stereo: **Stereo width** and **Bass centre**.
+3. Stereo: **Stereo width** and **Bass center**.
 4. Depth: head model, **Amount**, **Speaker angle** and **Speaker height**.
 5. Equalizer, which opens the Equalizer page.
 6. Volume and protection: **Input gain**, **Clipping protection**,

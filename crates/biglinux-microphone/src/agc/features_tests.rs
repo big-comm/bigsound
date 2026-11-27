@@ -19,7 +19,7 @@ fn voice_over_floor_heard_quickly() {
     // would never authorize anything here.
     let mut fx = FeatureExtractor::new();
     background(&mut fx, -37.0);
-    // Rhythm has to be heard before it can be recognised: the detector needs
+    // Rhythm has to be heard before it can be recognized: the detector needs
     // about three quarters of a second of syllables before it will authorize
     // anything, which is why the count below starts at the second half of the
     // first second rather than at the first frame. The second count asserts

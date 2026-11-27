@@ -6,7 +6,7 @@ use crate::head_model::HeadModel;
 use crate::heads;
 use crate::profiles::{
     DIRECTORY_LIMIT, PROFILE_FILE_LIMIT, PROFILE_VERSION, Profile, Target, migrate_saved_profile,
-    sanitise_profile,
+    sanitize_profile,
 };
 use big_os_kit::file_io::{BigBoundedReadError, open_regular, read_bounded_from};
 use std::collections::HashMap;
@@ -249,7 +249,7 @@ fn embedded_sofa(model: &HeadModel, base64: Option<String>) -> Result<Option<Vec
 /// Refuse an imported preset whose controls are unknown, out of range or
 /// missing.
 fn check_controls(profile: &mut Profile) -> Result<(), String> {
-    let dropped = sanitise_profile(profile, std::path::Path::new("the imported preset"));
+    let dropped = sanitize_profile(profile, std::path::Path::new("the imported preset"));
     if !dropped.is_empty() {
         return Err(format!(
             "unknown controls or values out of range: {}",

@@ -8,7 +8,7 @@ use std::ptr::NonNull;
 
 /// The longest measurement accepted, in samples at the file's rate.
 const TAPS_LIMIT: u32 = 1 << 16;
-/// Directions accepted; libmysofa's neighbourhood search grows with them.
+/// Directions accepted; libmysofa's neighborhood search grows with them.
 const MEASUREMENTS_LIMIT: u32 = 100_000;
 const RATES: std::ops::RangeInclusive<f32> = 8000.0..=384_000.0;
 /// The longest delay accepted, in seconds.

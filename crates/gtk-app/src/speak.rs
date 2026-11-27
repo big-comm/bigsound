@@ -106,7 +106,7 @@ fn echo_off() -> String {
 
 /// What echo removal does now, as `processing.lua` tells in `told`, for
 /// the settings `shared`.
-fn canceller_note(shared: &SharedView, told: Option<&Hosted>) -> String {
+fn canceler_note(shared: &SharedView, told: Option<&Hosted>) -> String {
     if !shared.mic {
         return tr("Off while the microphone filters are off");
     }
@@ -365,10 +365,10 @@ mod tests {
     use super::*;
     use bigsound_core::microphone_chains::SharedView;
 
-    /// Oracle: the reasons `processing.lua` gives in `canceller`, each with
+    /// Oracle: the reasons `processing.lua` gives in `canceler`, each with
     /// the owner's words for it.
     #[test]
-    fn canceller_note_says_the_outcome() {
+    fn canceler_note_says_the_outcome() {
         let on = SharedView {
             mic: true,
             ..SharedView::default()
@@ -397,14 +397,14 @@ mod tests {
         ];
         for (loaded, reason, said) in rows {
             assert_eq!(
-                canceller_note(&on, Some(&told(loaded, reason))),
+                canceler_note(&on, Some(&told(loaded, reason))),
                 said,
                 "{reason}"
             );
         }
-        assert_eq!(canceller_note(&on, None), "Checking");
+        assert_eq!(canceler_note(&on, None), "Checking");
         assert_eq!(
-            canceller_note(&SharedView::default(), Some(&told(true, "on"))),
+            canceler_note(&SharedView::default(), Some(&told(true, "on"))),
             "Off while the microphone filters are off"
         );
     }

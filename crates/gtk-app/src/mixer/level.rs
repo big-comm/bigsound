@@ -102,12 +102,12 @@ impl Band {
             FRAC_PI_2,
         );
         cr.close_path();
-        let colour = area.color();
+        let color = area.color();
         cr.set_source_rgba(
-            f64::from(colour.red()),
-            f64::from(colour.green()),
-            f64::from(colour.blue()),
-            f64::from(colour.alpha()),
+            f64::from(color.red()),
+            f64::from(color.green()),
+            f64::from(color.blue()),
+            f64::from(color.alpha()),
         );
         let _ = cr.fill();
     }

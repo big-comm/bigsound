@@ -10,7 +10,7 @@ The point is not a leaderboard: it is to see where our own W8A16 ports lose —
 against the f32 DeepFilterNet upstream (quantization gap), against DPDFNet, and
 where RTF/latency hurt. Every number here is measured on this machine, this run;
 `published_*` values from `systems.toml` are never mixed in — the report keeps
-them in a separate column labelled "upstream reported".
+them in a separate column labeled "upstream reported".
 
     python compare_systems.py --limit 20 --json results/mvp.json
 """

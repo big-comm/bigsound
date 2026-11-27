@@ -11,7 +11,7 @@ use crate::controls::{DEPTH, depth, with_defaults};
 use crate::correction::{Headphone, Hearing};
 use crate::head_model::{Bundled, HeadModel};
 use crate::metadata::{
-    CANCELLER, CLEANING, Caps, Capturing, Entries, Hosted, Listening, ORIGINAL_GRAPH, choice_entry,
+    CANCELER, CLEANING, Caps, Capturing, Entries, Hosted, Listening, ORIGINAL_GRAPH, choice_entry,
     entry_key,
 };
 use crate::microphone_chains::{self, ChainView, SharedView};
@@ -237,9 +237,9 @@ pub struct State {
     pub levels: BTreeMap<String, Leveling>,
     /// Why the levelings could not be read.
     pub levels_error: Option<String>,
-    /// What `processing.lua` tells of the echo canceller; `None` before it
+    /// What `processing.lua` tells of the echo canceler; `None` before it
     /// tells.
-    pub canceller: Option<Hosted>,
+    pub canceler: Option<Hosted>,
     /// What `processing.lua` tells of the Voice filter; `None` before it
     /// tells.
     pub voice_filter: Option<Hosted>,
@@ -360,10 +360,10 @@ impl State {
             shared_error: reading.shared.clone().err(),
             levels: reading.levels.clone().unwrap_or_default(),
             levels_error: reading.levels.clone().err(),
-            canceller: reading
+            canceler: reading
                 .runtime
                 .as_ref()
-                .and_then(|runtime| Hosted::told(runtime, CANCELLER)),
+                .and_then(|runtime| Hosted::told(runtime, CANCELER)),
             voice_filter: reading
                 .runtime
                 .as_ref()

@@ -75,8 +75,8 @@ fn summary(hearing: &Hearing) -> String {
         )
 }
 
-/// A label of the dialog, wrapped and centred, with style `classes`.
-fn centred(classes: &[&str]) -> gtk::Label {
+/// A label of the dialog, wrapped and centered, with style `classes`.
+fn centered(classes: &[&str]) -> gtk::Label {
     gtk::Label::builder()
         .wrap(true)
         .justify(gtk::Justification::Center)
@@ -91,7 +91,7 @@ fn centred(classes: &[&str]) -> gtk::Label {
 
 /// What to do before the first tone, and the button that plays it.
 fn intro_page() -> (gtk::Box, gtk::Button) {
-    let intro = centred(&[]);
+    let intro = centered(&[]);
     intro.set_label(&tr("Put on the headphones and pause other sound. Keep the volume, the output and its socket as they are: changing them stops the test. Each tone starts quiet; raise it until you just hear it."));
     let begin = gtk::Button::builder()
         .label(tr("Start the test"))
@@ -121,7 +121,7 @@ struct TonePage {
 }
 
 fn tone_page() -> TonePage {
-    let loudest = centred(&["caption"]);
+    let loudest = centered(&["caption"]);
     loudest.set_label(&tr(
         "This is the loudest the test plays. If you do not hear it, cancel the test.",
     ));
@@ -136,9 +136,9 @@ fn tone_page() -> TonePage {
             .orientation(gtk::Orientation::Vertical)
             .spacing(12)
             .build(),
-        heading: centred(&["title-2"]),
-        progress: centred(&["dim-label"]),
-        level: centred(&["title-3", "numeric"]),
+        heading: centered(&["title-2"]),
+        progress: centered(&["dim-label"]),
+        level: centered(&["title-3", "numeric"]),
         loudest,
         quieter: button(tr("Quieter")),
         louder: button(tr("Louder")),
@@ -172,7 +172,7 @@ fn tone_page() -> TonePage {
 /// The dialog's content: its header over `pages` and the line that says
 /// what the test is not.
 fn framed(pages: &gtk::Stack) -> adw::ToolbarView {
-    let note = centred(&["caption", "dim-label"]);
+    let note = centered(&["caption", "dim-label"]);
     note.set_label(&tr("This is not a medical exam: it evens out what each ear hears through these headphones, and does not measure your hearing."));
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)

@@ -48,7 +48,7 @@ pub enum NodeKind {
     /// A node with no `media.class` of its own, or one this desktop does not
     /// model. Filter chains land here, and they are on the path rather than at
     /// the end of it: dropping them is how a graph reads "Firefox → speakers"
-    /// on a machine where an equaliser sits in between.
+    /// on a machine where an equalizer sits in between.
     #[default]
     Other,
 }
@@ -147,7 +147,7 @@ pub struct Node {
     pub described: bool,
     /// `node.link-group`: the several nodes a filter publishes are one thing,
     /// and this is the string that says so. **The walk cannot cross a filter
-    /// without it**: an echo canceller reads the microphone on one node and
+    /// without it**: an echo canceler reads the microphone on one node and
     /// publishes a source on another, and the graph holds no link between the
     /// two: the pair shares a link group such as `echo-cancel-1967-21` and
     /// nothing else joins them.
@@ -619,7 +619,7 @@ impl Graph {
     /// The metadata override first and the node's own property after it; see
     /// the `targets` field for why those are two facts. `-1` is carried through
     /// as written rather than turned into `None`: "told to follow the default"
-    /// and "never told anything" are the same behaviour and different states,
+    /// and "never told anything" are the same behavior and different states,
     /// and only the caller knows whether it cares.
     #[must_use]
     pub fn target_of(&self, node: GlobalId) -> Option<&str> {
@@ -904,11 +904,11 @@ impl Graph {
     }
 
     /// Whether anything is playing into this node right now: a sink some
-    /// programme's sound reaches, however many hops away.
+    /// program's sound reaches, however many hops away.
     ///
     /// This is what the mixer's "In use" says, what decides whether a meter is
     /// worth opening, and what keeps an output on the card when the list is
-    /// summarised: a sink nothing feeds is silence by construction, and a tap on
+    /// summarized: a sink nothing feeds is silence by construction, and a tap on
     /// it would keep the device awake to measure nothing.
     ///
     /// **Through the filters, not only the direct link.** This desktop ships a
@@ -920,11 +920,11 @@ impl Graph {
     /// **Only a sink can have sound arriving in it**, and that is what keeps a
     /// recorder out of this answer rather than any rule about the links: a
     /// capture stream reading a monitor is listening, and walking back from one
-    /// would find the programme behind it and call it a destination.
+    /// would find the program behind it and call it a destination.
     ///
     /// Refusing monitor legs cannot make that distinction: a filter chain reads
     /// the previous sink's monitor, so refusing those legs would cut the walk one
-    /// hop from the programme and the card would still read as silent.
+    /// hop from the program and the card would still read as silent.
     #[must_use]
     pub fn is_in_use(&self, node: GlobalId) -> bool {
         if self.nodes.get(&node).map(|node| node.kind) != Some(NodeKind::Sink) {

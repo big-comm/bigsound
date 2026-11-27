@@ -36,7 +36,7 @@ pub(crate) struct FeatureExtractor {
     band_fast: Option<f64>,
     band_slow: Option<f64>,
     modulation_db: f64,
-    /// Which side of its centre the band-passed envelope was on, and how often
+    /// Which side of its center the band-passed envelope was on, and how often
     /// it has been changing sides, in Hz.
     band_sign: Option<bool>,
     /// Observed audio time, and when the recent crossings happened on it.
@@ -106,7 +106,7 @@ impl FeatureExtractor {
     ///
     /// The statistic is in decibels, which are a ratio, so it says the same
     /// thing about a whisper and a shout, about a laptop capsule and a studio
-    /// condenser, and in a bedroom or a call centre. Nothing here is tuned to a
+    /// condenser, and in a bedroom or a call center. Nothing here is tuned to a
     /// room, and nothing here may be: this runs on machines nobody has heard.
     /// The band is wider than the 3-5 Hz where the syllable rate sits, because
     /// careful speech, a held word and a language with long vowels all run
@@ -119,7 +119,7 @@ impl FeatureExtractor {
     /// is broadband, and it lands in this band once. Measured here, the onset
     /// of a steady fan read as speech for two and a half seconds, long enough
     /// for a controller to move. What a step does not have is rhythm. Counting
-    /// how often the band-passed envelope crosses its own centre measures that
+    /// how often the band-passed envelope crosses its own center measures that
     /// directly: a step crosses once, and syllables cross twice per syllable.
     /// The bar is under the slowest speech rhythm and far over a single event.
     const MODULATION_RATE_HZ: f64 = 1.5;
@@ -192,7 +192,7 @@ impl FeatureExtractor {
     /// top of the band minus a low-pass at the bottom of it. Two exponential
     /// averages, because a filter bank here would buy resolution nothing
     /// downstream can use. Also counts how often the result crosses its own
-    /// centre, which is what separates a rhythm from a single step.
+    /// center, which is what separates a rhythm from a single step.
     fn track_syllabic_band(&mut self, peak: f64, dt: f64) {
         let alpha = |hz: f64| 1.0 - (-dt * std::f64::consts::TAU * hz).exp();
         let fast = self.band_fast.map_or(peak, |prev| {
@@ -346,7 +346,7 @@ impl FeatureExtractor {
     /// nonlinear: normalization is an approximation, not a raw-ADC measurement.
     /// Normalize BEFORE updating any history. `dt` is observed audio time.
     ///
-    /// `admissible` is the caller's judgement that this frame could be the voice
+    /// `admissible` is the caller's judgment that this frame could be the voice
     /// the calibration measured: level and spectral tilt inside what was
     /// observed of it. An inadmissible frame still teaches the floor, because it
     /// is genuinely part of the room; it simply never counts as somebody

@@ -1,6 +1,6 @@
 //! What BigSound keeps in PipeWire's metadata. BigSound's WirePlumber script
 //! (`configs/wireplumber/scripts/bigsound/processing.lua`) gives every ALSA
-//! and Bluetooth sink, and every echo canceller's reference stream,
+//! and Bluetooth sink, and every echo canceler's reference stream,
 //! BigSound's filter graph and its controls while the [`ENABLED`] entry of
 //! the [`DEVICES`] metadata is `true`, and applies the entry of each device
 //! (see [`entry_key`]) that this module renders. WirePlumber keeps
@@ -357,10 +357,10 @@ pub struct Capturing {
     /// The label of a failed plugin that keeps the `voice` graph out.
     #[serde(default)]
     pub fault: Option<String>,
-    /// The echo canceller's converter holds the `voice` graph, after the
+    /// The echo canceler's converter holds the `voice` graph, after the
     /// echo is taken out.
-    #[serde(default)]
-    pub canceller: bool,
+    #[serde(default, rename = "canceller")]
+    pub canceler: bool,
     /// Why `model` is not the one the person chose (see [`FALLBACK`]); a
     /// value that is no word reads as none.
     #[serde(default, deserialize_with = "word")]
@@ -421,15 +421,15 @@ pub fn describe_fallback(word: &str) -> String {
 }
 
 /// The [`DEVICES`] entry of what the microphone app asks of the echo
-/// canceller `processing.lua` loads: a JSON object of its `mode`, `auto`,
+/// canceler `processing.lua` loads: a JSON object of its `mode`, `auto`,
 /// `on` or `off`, and its experimental GTCRN switches.
 pub const ECHO_CANCEL: &str = "echo-cancel";
 
 /// The [`METADATA`] entry where `processing.lua` tells whether it loaded
-/// the echo canceller, and why (see [`Hosted`]): loaded, `on` (asked
+/// the echo canceler, and why (see [`Hosted`]): loaded, `on` (asked
 /// always) or `speakers` (automatic, the output can be heard); otherwise
 /// `off`, `headphones`, `fault`, `no-microphone` or `failed`.
-pub const CANCELLER: &str = "canceller";
+pub const CANCELER: &str = "canceller";
 
 /// The [`DEVICES`] entry of what the microphone app asks of the Voice filter
 /// `processing.lua` loads (see [`crate::voice`]): a JSON object of
@@ -464,7 +464,7 @@ impl VoiceFilter {
 pub const CLEANING: &str = "cleaning";
 
 /// What `processing.lua` tells of a module it hosts inside WirePlumber, in
-/// [`CANCELLER`] or [`CLEANING`].
+/// [`CANCELER`] or [`CLEANING`].
 #[derive(Debug, Default, Deserialize, PartialEq, Eq, Clone)]
 pub struct Hosted {
     /// Whether the module is loaded.

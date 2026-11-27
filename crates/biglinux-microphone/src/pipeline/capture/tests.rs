@@ -442,11 +442,11 @@ fn controls(text: &str) -> BTreeMap<String, f64> {
     found
 }
 
-/// After the canceller the denoiser's gate holds at most -20 dB, gentler,
+/// After the canceler the denoiser's gate holds at most -20 dB, gentler,
 /// so it stops over-suppressing double-talk; alone it keeps the quiet-pauses
 /// value, -10 dB with the voice gate on and -4 dB at the deepest silence.
 #[test]
-fn canceller_softens_snr_gate() {
+fn canceler_softens_snr_gate() {
     for (voice_gate, depth, alone) in [(true, 0, -10.0), (false, 100, -4.0)] {
         let mut settings = AppSettings::default();
         settings.noise_reduction.voice_gate = voice_gate;
@@ -464,7 +464,7 @@ fn canceller_softens_snr_gate() {
     assert_eq!(every_microphone(&dpdfnet, None)["canceller"], json!({}));
 }
 
-/// The canceller is asked the saved mode, `off` while the master switch is
+/// The canceler is asked the saved mode, `off` while the master switch is
 /// off whatever the mode, and each experimental switch as saved.
 #[test]
 fn echo_request_follows_mode_and_switch() {
@@ -491,7 +491,7 @@ fn echo_request_follows_mode_and_switch() {
 }
 
 /// The master switch clears every reason for microphone processing, the
-/// canceller's mode included; each effect alone asks for the graph again.
+/// canceler's mode included; each effect alone asks for the graph again.
 #[test]
 fn master_switch_and_each_effect() {
     let mut settings = AppSettings::default();

@@ -134,7 +134,7 @@ impl BiquadCoeffs {
         let Some((a, cos_o, alpha)) = Self::eq_terms(sample_rate, freq, q, gain_db) else {
             return Self::PASSTHROUGH;
         };
-        Self::normalised(
+        Self::normalized(
             [1.0 + alpha * a, -2.0 * cos_o, 1.0 - alpha * a],
             [1.0 + alpha / a, -2.0 * cos_o, 1.0 - alpha / a],
         )
@@ -146,7 +146,7 @@ impl BiquadCoeffs {
             return Self::PASSTHROUGH;
         };
         let root = 2.0 * a.sqrt() * alpha;
-        Self::normalised(
+        Self::normalized(
             [
                 a * ((a + 1.0) - (a - 1.0) * cos_o + root),
                 2.0 * a * ((a - 1.0) - (a + 1.0) * cos_o),
@@ -166,7 +166,7 @@ impl BiquadCoeffs {
             return Self::PASSTHROUGH;
         };
         let root = 2.0 * a.sqrt() * alpha;
-        Self::normalised(
+        Self::normalized(
             [
                 a * ((a + 1.0) + (a - 1.0) * cos_o + root),
                 -2.0 * a * ((a - 1.0) + (a + 1.0) * cos_o),
@@ -193,7 +193,7 @@ impl BiquadCoeffs {
         Some((10.0_f32.powf(gain_db / 40.0), cos_o, sin_o / (2.0 * q)))
     }
 
-    fn normalised(b: [f32; 3], a: [f32; 3]) -> Self {
+    fn normalized(b: [f32; 3], a: [f32; 3]) -> Self {
         Self {
             b0: b[0] / a[0],
             b1: b[1] / a[0],
@@ -333,18 +333,18 @@ mod tests {
     }
 
     #[test]
-    fn bandpass_passes_centre_attenuates_far() {
-        let mut centre_filter = Biquad::new(BiquadCoeffs::bandpass(SR, 1000.0, 1.0));
+    fn bandpass_passes_center_attenuates_far() {
+        let mut center_filter = Biquad::new(BiquadCoeffs::bandpass(SR, 1000.0, 1.0));
         let mut far_filter = Biquad::new(BiquadCoeffs::bandpass(SR, 1000.0, 1.0));
-        let centre_in = sine(1000.0, 8192, SR);
+        let center_in = sine(1000.0, 8192, SR);
         let far_in = sine(50.0, 8192, SR);
-        let centre_out = run(&mut centre_filter, &centre_in);
+        let center_out = run(&mut center_filter, &center_in);
         let far_out = run(&mut far_filter, &far_in);
-        let centre_ratio = rms(&centre_out[4096..]) / rms(&centre_in[4096..]);
+        let center_ratio = rms(&center_out[4096..]) / rms(&center_in[4096..]);
         let far_ratio = rms(&far_out[4096..]) / rms(&far_in[4096..]);
         assert!(
-            centre_ratio > far_ratio * 5.0,
-            "{centre_ratio} vs {far_ratio}"
+            center_ratio > far_ratio * 5.0,
+            "{center_ratio} vs {far_ratio}"
         );
     }
 

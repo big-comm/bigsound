@@ -1,11 +1,11 @@
 //! BigBass: psychoacoustic bass enhancement.
 //!
 //! Restores the *perceived* low-frequency content of small speakers by
-//! synthesising harmonics in a band the speaker can reproduce; the brain
+//! synthesizing harmonics in a band the speaker can reproduce; the brain
 //! reconstructs the missing fundamental from the harmonic series
 //! (Aarts/Larsen "phantom bass" / "missing fundamental" effect).
 //!
-//! The band below `target_freq` is normalised by its own peak envelope,
+//! The band below `target_freq` is normalized by its own peak envelope,
 //! `u = band / env`, so `|u| <= 1`. Chebyshev polynomials map a full-scale
 //! sine `u = cos(θ)` to `T_n(u) = cos(nθ)`: `env * Σ a_n T_n(u)` is a set of
 //! clean 2nd, 3rd and 4th harmonics whose level follows the band level, with
@@ -34,17 +34,17 @@ const DRIVE_MAX: f32 = 10.0;
 
 /// Harmonic gain at drive 0 and mix 1. Set so the BigSound profile (drive
 /// 0.45, mix 0.35) puts the harmonics 34 dB under a bass line at the band
-/// centre.
+/// center.
 const HARMONIC_GAIN: f32 = 0.042;
 
-/// Band whose harmonics are synthesised, centred below `target_freq` on the
+/// Band whose harmonics are synthesized, centered below `target_freq` on the
 /// bass the speaker is rolling off.
 const SIDECHAIN_BAND_RATIO: f32 = 0.75;
 const SIDECHAIN_BAND_Q: f32 = 0.7;
 
 /// The harmonics are high-passed at `target_freq` (4th order, removing the
 /// band itself and the DC of the even polynomials) and low-passed here,
-/// above the 4th harmonic of the band centre.
+/// above the 4th harmonic of the band center.
 const HARMONICS_LP_RATIO: f32 = 4.5;
 
 /// The envelope holds a peak for 25 ms, a half cycle at 20 Hz, so steady
@@ -78,7 +78,7 @@ pub struct BassEnhancerParams {
     pub target_freq: f32,
     /// Harmonic level, scaled 1× to 10× over 0..=1.
     pub drive: f32,
-    /// Mix amount of the synthesised harmonics into the dry signal. 0..=1
+    /// Mix amount of the synthesized harmonics into the dry signal. 0..=1
     pub mix: f32,
     /// High-pass the dry signal at `target_freq` so cone excursion isn't
     /// wasted on un-reproducible content. Treated as a soft boolean: any
@@ -98,12 +98,12 @@ pub struct BassEnhancerParams {
 }
 
 impl BassEnhancerParams {
-    fn sanitised(mut self) -> Self {
-        self.target_freq = TARGET_FREQ.sanitise(self.target_freq);
-        self.drive = DRIVE.sanitise(self.drive);
-        self.mix = MIX.sanitise(self.mix);
-        self.cut_dry_lows = CUT_DRY_LOWS.sanitise(self.cut_dry_lows);
-        self.loudness_db = LOUDNESS_DB.sanitise(self.loudness_db);
+    fn sanitized(mut self) -> Self {
+        self.target_freq = TARGET_FREQ.sanitize(self.target_freq);
+        self.drive = DRIVE.sanitize(self.drive);
+        self.mix = MIX.sanitize(self.mix);
+        self.cut_dry_lows = CUT_DRY_LOWS.sanitize(self.cut_dry_lows);
+        self.loudness_db = LOUDNESS_DB.sanitize(self.loudness_db);
         self
     }
 }
@@ -303,7 +303,7 @@ impl BassEnhancer {
 
     /// Controls ramp to the new values over ~20 ms.
     pub fn set_params(&mut self, params: BassEnhancerParams) {
-        let p = params.sanitised();
+        let p = params.sanitized();
         self.bypass = p.bypass;
         self.target_freq.set(p.target_freq);
         let drive = DRIVE_MIN + p.drive * (DRIVE_MAX - DRIVE_MIN);

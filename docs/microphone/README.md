@@ -8,7 +8,7 @@ What each control does for a person is in BigSound's [window guide](../user/en/w
 
 | Document | Answers |
 | --- | --- |
-| [architecture.md](architecture.md) | The processes, the settings file and its lock, how a change reaches the graph, the echo canceller, the voice filter, latency |
+| [architecture.md](architecture.md) | The processes, the settings file and its lock, how a change reaches the graph, the echo canceler, the voice filter, latency |
 | [cli.md](cli.md) | Every command of `biglinux-microphone-cli`, its exit statuses and the setting each `set` key writes |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | The code map, the invariants a change keeps and the checks to run |
 | [development.md](development.md) | Running the engine from the source tree |

@@ -1,4 +1,4 @@
-//! Real-time spectrum analyser fed by `pw-cat`.
+//! Real-time spectrum analyzer fed by `pw-cat`.
 //!
 //! Architecture:
 //!
@@ -15,7 +15,7 @@
 //!                                  UI / CLI
 //! ```
 //!
-//! A single worker thread owns the capture and analyser: they share no
+//! A single worker thread owns the capture and analyzer: they share no
 //! state with the rest of the app and the handle ([`AudioMonitor`]) does
 //! nothing more than forward events + request shutdown.
 

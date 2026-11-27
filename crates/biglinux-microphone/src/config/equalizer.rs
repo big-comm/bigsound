@@ -186,11 +186,11 @@ mod tests {
     }
 
     #[test]
-    fn presence_preset_emphasises_consonant_clarity_band() {
+    fn presence_preset_emphasizes_consonant_clarity_band() {
         // Presence is the broadcast intelligibility curve: the gain
         // peak must land on 2 kHz / 4 kHz (indices 6 and 7): that's
         // where the consonants the user actually wants live. A peak
-        // anywhere else means the preset is mislabelled.
+        // anywhere else means the preset is mislabeled.
         let bands = eq_preset_bands("presence").expect("presence preset exists");
         let peak_idx = bands
             .iter()

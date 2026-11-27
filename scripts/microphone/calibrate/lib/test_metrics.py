@@ -20,7 +20,7 @@ def _sine(n: int, freq: float = 220.0, sr: int = 48000, amp: float = 0.5) -> np.
 
 
 class GainSensitiveMetrics(unittest.TestCase):
-    def test_sdr_penalises_a_level_drop_that_si_sdr_ignores(self) -> None:
+    def test_sdr_penalizes_a_level_drop_that_si_sdr_ignores(self) -> None:
         ref = _sine(48000)
         half = (0.5 * ref).astype(np.float32)  # −6 dB, no distortion
         # SI-SDR rescales the drop away → near-perfect; plain SDR sees 4:1 → ~6 dB.

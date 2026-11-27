@@ -33,7 +33,7 @@ enum Shape {
     HighShelf,
 }
 
-/// The frequency of each band: a peak's centre, a shelf's corner.
+/// The frequency of each band: a peak's center, a shelf's corner.
 pub const BAND_HZ: [f32; BANDS] = [100.0, 300.0, 1000.0, 3000.0, 6000.0, 12000.0];
 
 /// Shape and Q of each band.
@@ -66,7 +66,7 @@ pub struct Response {
 impl Response {
     pub fn new(sample_rate: f32, gains_db: [f32; BANDS]) -> Self {
         let bands = std::array::from_fn(|band| {
-            band_coeffs(band, sample_rate, GAIN_DB.sanitise(gains_db[band]))
+            band_coeffs(band, sample_rate, GAIN_DB.sanitize(gains_db[band]))
         });
         Self { sample_rate, bands }
     }
@@ -115,7 +115,7 @@ impl EqProcessor {
     /// Band gains in dB, clamped to [`GAIN_DB`]; they ramp over ~20 ms.
     pub fn set_gains(&mut self, gains_db: [f32; BANDS]) {
         for (ramp, gain) in self.gains.iter_mut().zip(gains_db) {
-            ramp.set(GAIN_DB.sanitise(gain));
+            ramp.set(GAIN_DB.sanitize(gain));
         }
         self.flat = false;
     }

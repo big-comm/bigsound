@@ -44,7 +44,7 @@ libc = "0.2"
 # command that reads it.
 async-channel = "2"
 
-# FFT for the spectrum analyser. `rustfft` is pure Rust, so no libffts
+# FFT for the spectrum analyzer. `rustfft` is pure Rust, so no libffts
 # FFI to worry about — and it compiles under Miri for unit tests.
 rustfft = "6"
 

@@ -173,16 +173,16 @@ fn quantum(graph: &[serde_json::Value], microphone: &str) -> (u32, bool) {
 }
 
 /// Account for the stages of the microphone path under the current settings,
-/// the echo canceller's while BigSound's script tells it is loaded.
+/// the echo canceler's while BigSound's script tells it is loaded.
 #[must_use]
 pub fn report(settings: &AppSettings, model: Option<NoiseModel>) -> Report {
     let graph = graph_snapshot().unwrap_or_default();
     let microphone = crate::services::microphone::selected_source_name(&graph).unwrap_or_default();
-    let canceller_loaded = bigsound_core::sound::read_runtime(crate::services::mirror::IDENTITY)
+    let canceler_loaded = bigsound_core::sound::read_runtime(crate::services::mirror::IDENTITY)
         .ok()
         .flatten()
         .and_then(|runtime| {
-            bigsound_core::metadata::Hosted::told(&runtime, bigsound_core::metadata::CANCELLER)
+            bigsound_core::metadata::Hosted::told(&runtime, bigsound_core::metadata::CANCELER)
         })
         .is_some_and(|told| told.loaded);
     build_report(
@@ -190,7 +190,7 @@ pub fn report(settings: &AppSettings, model: Option<NoiseModel>) -> Report {
         model,
         quantum(&graph, &microphone),
         realized_quantum(&microphone),
-        canceller_loaded,
+        canceler_loaded,
     )
 }
 
@@ -249,7 +249,7 @@ fn build_report(
     requested_model: Option<NoiseModel>,
     observation: (u32, bool),
     realized: Option<u32>,
-    canceller_loaded: bool,
+    canceler_loaded: bool,
 ) -> Report {
     let effective = settings.runtime_settings();
     let include_ai = requested_model.is_some() || crate::pipeline::ai_node_in_mic_chain(&effective);
@@ -258,12 +258,12 @@ fn build_report(
     let quantum_frames = realized.unwrap_or(requested_frames);
 
     let mut stages = vec![capture_buffer_stage(quantum_frames, realized, running)];
-    if canceller_loaded && !effective.mic_bypass {
+    if canceler_loaded && !effective.mic_bypass {
         stages.push(Stage {
             stage: "echo-cancel",
             ms: 16.0,
             measured: false,
-            source: "the echo canceller's stated frame, not a reading of this machine",
+            source: "the echo canceler's stated frame, not a reading of this machine",
             frames: None,
         });
     }
@@ -469,10 +469,10 @@ mod provenance_tests {
             .collect();
         assert_eq!(buffers, ["capture-buffer"]);
     }
-    /// The canceller's frame is charged while BigSound's script tells it is
+    /// The canceler's frame is charged while BigSound's script tells it is
     /// loaded, and not otherwise, whatever the saved mode.
     #[test]
-    fn echo_stage_follows_the_canceller_told() {
+    fn echo_stage_follows_the_canceler_told() {
         for loaded in [true, false] {
             let report = build_report(&AppSettings::default(), None, (960, true), None, loaded);
             let charged = report.stages.iter().any(|s| s.stage == "echo-cancel");

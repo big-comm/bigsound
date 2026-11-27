@@ -1,6 +1,6 @@
 {
   "name": "HDMI / TV",
-  "description": "Mild enhancement for TV and display speakers, which may also feed a soundbar or AV receiver: light bass and treble enhancement, moderate compression and intense HRTF depth. A receiver's centre extraction works best with depth off.",
+  "description": "Mild enhancement for TV and display speakers, which may also feed a soundbar or AV receiver: light bass and treble enhancement, moderate compression and intense HRTF depth. A receiver's center extraction works best with depth off.",
   "base": "tv",
   "params": {
     "bigbass:target_freq":   90.0,

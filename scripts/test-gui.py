@@ -184,7 +184,7 @@ def wheel_over_slider():
         width, height = keys.screen()
         left, top = (width - frame.width) // 2, (height - frame.height) // 2
 
-        def centre(node):
+        def center(node):
             box = node.get_extents(Atspi.CoordType.WINDOW)
             return left + box.x + box.width // 2, top + box.y + box.height // 2
 
@@ -192,7 +192,7 @@ def wheel_over_slider():
         scroll_to(next(node for node in accessibles(None, 'slider') if node.get_name().startswith('Volume de')))
         name = wait_for(volume_in_view, 'a volume in view').get_name()
         volume, scrolled = value(name), page.get_current_value()
-        keys.move(*centre(accessible(name, 'slider')))
+        keys.move(*center(accessible(name, 'slider')))
         keys.scroll(1 if scrolled < page.get_maximum_value() else -1)
         wait_for(lambda: page.get_current_value() != scrolled, 'the page scrolled by the wheel')
         assert value(name) == volume, (name, volume, value(name))
@@ -212,7 +212,7 @@ def wheel_over_slider():
         wait_for(settled, 'the page at rest')
         name = wait_for(volume_in_view, 'a volume in view').get_name()
         volume = value(name)
-        keys.click(*centre(accessible(name, 'slider')))
+        keys.click(*center(accessible(name, 'slider')))
         wait_for(lambda: accessible(name, 'slider').get_state_set().contains(Atspi.StateType.FOCUSED),
                  'the slider focused by the click')
         clicked, scrolled = value(name), page.get_current_value()
@@ -1043,8 +1043,8 @@ def listen_back(gui):
     scroll_to(wait_for(lambda: accessible('Ouvir Microfone interno', 'switch', showing=False), 'Listen to the microphone'))
     press('Ouvir Microfone interno', 'switch')
     wait_for(lambda: graph()[0] == every, 'the listen-back nodes')
-    # While the echo canceller holds the microphone, its recorders record
-    # the canceller's source.
+    # While the echo canceler holds the microphone, its recorders record
+    # the canceler's source.
     heard = (SOURCE, 'echo-cancel-source')
 
     def delayed():
@@ -1161,7 +1161,7 @@ def speak_page(gui, work):
     session, run, view, shot = gui.session, gui.run, gui.view, gui.shot
     settings = work / 'config/biglinux-microphone/settings.json'
     microphone_app = str(session.target / 'biglinux-microphone-cli')
-    # The owner's words for what processing.lua tells of the canceller.
+    # The owner's words for what processing.lua tells of the canceler.
     outcomes = {(True, 'on'): 'Quem está na chamada não ouve a própria voz de volta',
                 (True, 'speakers'): 'Quem está na chamada não ouve a própria voz de volta',
                 (False, 'off'): 'Parado', (False, 'headphones'): 'Desligado com fones',
@@ -1260,12 +1260,12 @@ def speak_page(gui, work):
     wait_for(lambda: saved('echo_cancel', 'mode') == 'auto', 'echo removal automatic in the settings')
     # Automatic never tells `off` while the filters are on: it judges the output.
     wait_for(lambda: (session.metadata().get('canceller') or {}).get('reason') not in (None, 'off'),
-             'the canceller judged for automatic')
+             'the canceler judged for automatic')
 
-    def canceller_said():
+    def canceler_said():
         told = session.metadata().get('canceller') or {}
         return echo_said() == outcomes[(told.get('loaded'), told.get('reason'))]
-    wait_for(canceller_said, 'Remove echo reading what the canceller does')
+    wait_for(canceler_said, 'Remove echo reading what the canceler does')
 
     # The first card's actions.
     press('Ajustar volume para minha voz', 'button')

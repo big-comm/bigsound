@@ -12,7 +12,7 @@
 //! worth its cost when the microphone can hear the speakers, and worth nothing when
 //! the sound is going to headphones. So the mode, automatic by default, is a rule
 //! about which state to be in; the script, which sees the output in use, applies
-//! it, and tells whether the canceller runs in the `canceller` runtime entry. A
+//! it, and tells whether the canceler runs in the `canceler` runtime entry. A
 //! settings file of an older release holds an `enabled` flag that whoever applied
 //! the rule wrote; it is read only to keep an explicit off (see
 //! `AppSettings::load_from_strict`).

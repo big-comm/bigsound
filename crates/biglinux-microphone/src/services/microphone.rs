@@ -59,7 +59,7 @@ fn real_source(node: &Value) -> bool {
 }
 
 /// The `node.name` of the microphone in use in `graph`, a `pw-dump`: the
-/// one the echo canceller captures, as the packaged Lua selector picks it.
+/// one the echo canceler captures, as the packaged Lua selector picks it.
 #[must_use]
 pub fn selected_source_name(graph: &[Value]) -> Option<String> {
     let graph: Vec<&Value> = graph.iter().collect();

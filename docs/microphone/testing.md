@@ -7,7 +7,7 @@ workspace: formatting, Clippy and the Rust tests, every catalog with
 `msgfmt --check`, the translation coverage, the tests of the release tools
 (`scripts/microphone/test_release_tools.py`) and the applet test.
 `BIGSOUND_TEST_SESSION=1` adds `scripts/test-capture.py` and
-`scripts/test-routing.py`, which run the graphs, the echo canceller and the
+`scripts/test-routing.py`, which run the graphs, the echo canceler and the
 voice filter in a private PipeWire with WirePlumber. Do not infer acoustic
 validity from a process exit or a successful settings read.
 

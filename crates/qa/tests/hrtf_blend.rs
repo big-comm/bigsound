@@ -62,7 +62,7 @@ fn frequency(k: usize) -> f64 {
     k as f64 * RATE / FFT as f64
 }
 
-/// Mean power over the 1/3-octave band centred on each bin, as
+/// Mean power over the 1/3-octave band centered on each bin, as
 /// `scripts/make-hrir.py` smooths.
 fn third_octave(power: &[f64]) -> Vec<f64> {
     let mut cumulative = vec![0.0; power.len() + 1];
@@ -85,13 +85,13 @@ fn third_octave(power: &[f64]) -> Vec<f64> {
 /// the 31 bands from 20 Hz to 20 kHz.
 fn pink(power: &[f64]) -> f64 {
     let smoothed = third_octave(power);
-    let centres: Vec<usize> = (-17..14)
+    let centers: Vec<usize> = (-17..14)
         .map(|k| {
-            let centre = 1000.0 * 2f64.powf(f64::from(k) / 3.0);
-            (centre / frequency(1)).round() as usize
+            let center = 1000.0 * 2f64.powf(f64::from(k) / 3.0);
+            (center / frequency(1)).round() as usize
         })
         .collect();
-    centres.iter().map(|&k| smoothed[k]).sum::<f64>() / centres.len() as f64
+    centers.iter().map(|&k| smoothed[k]).sum::<f64>() / centers.len() as f64
 }
 
 /// One ear's response to mono or side input: the set's path from the

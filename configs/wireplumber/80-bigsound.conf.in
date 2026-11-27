@@ -1,7 +1,7 @@
 # BigSound — runs the BigSound chain inside every ALSA and Bluetooth output
 # while processing is on: no virtual sink is added, and the output the user
 # chooses stays the output. scripts/bigsound/processing.lua loads the graph
-# below into each output's converter, and into an echo canceller's
+# below into each output's converter, and into an echo canceler's
 # reference stream, while the "enabled" key of the "bigsound-devices"
 # metadata is true, and sets each graph's controls from the output's entry
 # in that metadata, which BigSound's programs write, or from the profile Automatic
@@ -9,7 +9,7 @@
 # Som original gets no graph, or on Bluetooth the limiter graph below.
 # While the "microphone" key is "1", every ALSA microphone gets the noise
 # filter of bigsound.capture-graphs below in its converter. The echo
-# canceller of bigsound.echo-cancel below loads inside WirePlumber while the
+# canceler of bigsound.echo-cancel below loads inside WirePlumber while the
 # "echo-cancel" key asks for it, and the Voz filter of bigsound.voice-filter
 # while Voz sends a stream through it.
 #
@@ -30,7 +30,7 @@
 #   BigSpace   — stereo widening (Mid/Side) with bass-keep-mono safety
 #   BigCross   — Bauer crossfeed (out-of-head soundstage on headphones)
 #   HRTF       — a speaker pair to both ears, from the SADIE II HRIRs of
-#                one head model at one angle: natural (neutral centre) or
+#                one head model at one angle: natural (neutral center) or
 #                intense (headphone voicing), blended with the dry sound
 #   BigEq      — low shelf, four peaks and high shelf, ahead of the limiter
 #   Correction — the device's headphone correction, one instance per ear
@@ -46,7 +46,7 @@ wireplumber.components = [
     {
         name = bigsound/processing.lua, type = script/lua
         provides = hooks.bigsound.processing
-        # The echo canceller and the Voz filter it loads live in
+        # The echo canceler and the Voz filter it loads live in
         # WirePlumber's client context.
         requires = [ support.client-context ]
     }
@@ -927,7 +927,7 @@ bigsound.capture-rules = [
     }
 ]
 
-# The echo canceller processing.lua loads while the "echo-cancel" entry asks
+# The echo canceler processing.lua loads while the "echo-cancel" entry asks
 # for it: libpipewire-module-echo-cancel with GTCRN, inside WirePlumber.
 # processing.lua adds filter.smart.target, the microphone it captures, and
 # the entry's experimental gtcrn.* switches. The reference records the

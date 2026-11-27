@@ -1,4 +1,4 @@
-//! Plain-data types surfaced by the spectrum analyser.
+//! Plain-data types surfaced by the spectrum analyzer.
 
 /// Default number of logarithmic frequency buckets. Display labels and
 /// FFT-bin assignment derive from the same AnalyzerConfig frequency edges.
@@ -45,6 +45,6 @@ pub enum Event {
     /// Capture is temporarily unavailable. Keep receiving: the worker retries.
     Recovering(String),
     /// The monitor cannot continue (for example, its thread could not start).
-    /// Surface the error and stop visualising; this is not a reconnect event.
+    /// Surface the error and stop visualizing; this is not a reconnect event.
     Fatal(String),
 }

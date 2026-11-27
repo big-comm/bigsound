@@ -38,7 +38,7 @@ fn main() {
                     println!("medindo {name} ({})", node.id);
                     nodes.push((node.id, node.kind == bigsound_audio::NodeKind::Sink));
                 }
-                None => println!("não há nó chamado {name}"),
+                None => println!("no node named {name}"),
             }
         }
         audio.send(bigsound_audio::AudioCommand::WatchLevels { nodes });
@@ -47,7 +47,7 @@ fn main() {
         match event {
             AudioEvent::Graph(graph) => dump(&graph),
             AudioEvent::Unavailable { reason } => println!("\n-- no graph: {reason}"),
-            AudioEvent::Level { node, peak } => println!("   nível {node}: {peak:.3}"),
+            AudioEvent::Level { node, peak } => println!("   level {node}: {peak:.3}"),
             other => println!("   {other:?}"),
         }
     }
@@ -59,7 +59,7 @@ fn dump(graph: &Graph) {
     let named =
         |node: Option<&Node>| node.map_or_else(|| String::from("—"), |node| node.label.clone());
     println!(
-        "\n-- {} nós · padrão: saída {} · entrada {}",
+        "\n-- {} nodes · default: output {} · input {}",
         nodes.len(),
         named(graph.default_sink()),
         named(graph.default_source()),
@@ -69,10 +69,10 @@ fn dump(graph: &Graph) {
     dump_recordings(graph);
     for node in nodes {
         let kind = match node.kind {
-            NodeKind::Sink => "saída  ",
-            NodeKind::Source => "entrada",
-            NodeKind::PlaybackStream => "toca   ",
-            NodeKind::CaptureStream => "grava  ",
+            NodeKind::Sink => "output ",
+            NodeKind::Source => "input  ",
+            NodeKind::PlaybackStream => "plays  ",
+            NodeKind::CaptureStream => "records",
             NodeKind::Other => "       ",
         };
         let notes = notes_on(graph, node);
@@ -117,8 +117,8 @@ fn dump_outputs(graph: &Graph) {
             .card(output.card)
             .map_or("—", |card| card.description.as_str());
         let state = match (&output.node, &output.needs) {
-            (Some(node), _) => format!("em uso pelo nó {node}"),
-            (None, None) => String::from("disponível"),
+            (Some(node), _) => format!("in use by node {node}"),
+            (None, None) => String::from("available"),
             (None, Some(switch)) if switch.loses.is_empty() => {
                 format!("exige o perfil \"{}\"", switch.description)
             }
@@ -129,7 +129,7 @@ fn dump_outputs(graph: &Graph) {
             ),
         };
         println!(
-            "   SAÍDA {:<24} {card} · rota {} · {state}",
+            "   OUTPUT {:<24} {card} · route {} · {state}",
             output.description, output.route
         );
     }
@@ -142,10 +142,10 @@ fn dump_recordings(graph: &Graph) {
             found.who,
             match &found.origin {
                 bigsound_audio::Origin::Microphone(name) => format!("microfone {name}"),
-                bigsound_audio::Origin::Monitor(name) => format!("saída {name}"),
+                bigsound_audio::Origin::Monitor(name) => format!("output {name}"),
                 bigsound_audio::Origin::Program(name) => format!("programa {name}"),
                 bigsound_audio::Origin::Virtual(name) => format!("virtual {name}"),
-                bigsound_audio::Origin::Nothing => String::from("nada"),
+                bigsound_audio::Origin::Nothing => String::from("nothing"),
                 other => format!("{other:?}"),
             },
             found.chain.join(" → ")
@@ -157,41 +157,41 @@ fn dump_recordings(graph: &Graph) {
 fn notes_on(graph: &Graph, node: &Node) -> Vec<String> {
     let mut notes = vec![
         match node.state {
-            bigsound_audio::NodeState::Running => "tocando",
-            bigsound_audio::NodeState::Idle => "parado",
-            bigsound_audio::NodeState::Suspended => "suspenso",
+            bigsound_audio::NodeState::Running => "running",
+            bigsound_audio::NodeState::Idle => "idle",
+            bigsound_audio::NodeState::Suspended => "suspended",
             bigsound_audio::NodeState::Unknown => "?",
         }
         .to_owned(),
     ];
     if node.kind.is_device() && graph.is_in_use(node.id) {
-        notes.push("em uso".to_owned());
+        notes.push("in use".to_owned());
     }
     if graph.reads_a_monitor(node.id) {
-        notes.push("lê um monitor".to_owned());
+        notes.push("reads a monitor".to_owned());
     }
     if let Some(volume) = graph.volume_of(node.id) {
         notes.push(format!(
             "{:.0}%{}",
             volume.percent(),
-            if volume.muted { " mudo" } else { "" }
+            if volume.muted { " muted" } else { "" }
         ));
     }
     if let Some(route) = graph.route_of(node.id) {
-        notes.push(format!("rota {} ({})", route.description, route.name));
+        notes.push(format!("route {} ({})", route.description, route.name));
     }
     if let Some(device) = graph.device_of(node.id) {
         notes.push(format!(
-            "placa {} [{}]",
+            "card {} [{}]",
             device.description,
-            device.form_factor.as_deref().unwrap_or("sem forma")
+            device.form_factor.as_deref().unwrap_or("no form factor")
         ));
     }
     if let Some(target) = &node.target {
         notes.push(format!("alvo {target}"));
     }
     if node.is_ours(&BIGSOUND) {
-        notes.push("nosso".to_owned());
+        notes.push("ours".to_owned());
     }
     let upstream: Vec<&str> = graph
         .upstream(node.id)

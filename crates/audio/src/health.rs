@@ -4,7 +4,7 @@
 //! interruption (a block begun and not finished in time) and a driver's (the
 //! graph late as a whole) are opposite advice. Collection runs only while [`watch`] does.
 //!
-//! Derived from BigDesktop's Sound Centre (GPL-3.0-or-later); the bytes are
+//! Derived from BigDesktop's Sound Center (GPL-3.0-or-later); the bytes are
 //! read with libspa's own reader, as every other param of this crate is.
 
 mod profiler;
@@ -52,7 +52,7 @@ struct Cycle {
 
 /// The cycles in one profiler message: a struct holding an object per
 /// driver, or a bare object. Empty for anything that is not one, which
-/// [`summarise`] never reads as a healthy cycle.
+/// [`summarize`] never reads as a healthy cycle.
 fn cycles_from(bytes: &[u8]) -> Vec<Cycle> {
     let Ok((_, value)) = spa::pod::deserialize::PodDeserializer::deserialize_any_from(bytes) else {
         return Vec::new();
@@ -311,7 +311,7 @@ fn node_health(cycles: &[Cycle], names: &Names) -> Vec<NodeHealth> {
 
 /// Fold the cycles into one reading. The counts the server sends are running
 /// totals, so the window's figures are differences, never sums.
-fn summarise(cycles: &[Cycle], window: Duration, names: &Names) -> Health {
+fn summarize(cycles: &[Cycle], window: Duration, names: &Names) -> Health {
     let last = cycles.last();
     Health {
         rate: last.map(|cycle| cycle.rate).filter(|rate| *rate > 0),

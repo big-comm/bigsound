@@ -1,9 +1,9 @@
 //! What the microphone app's command line reports and keeps running beside
-//! the settings. The microphones' graphs, the echo canceller and the Voice
+//! the settings. The microphones' graphs, the echo canceler and the Voice
 //! filter are BigSound's script's, from the entries `services::mirror`
 //! publishes, and it tells what each holds in its runtime metadata: no unit
 //! here runs them. The one process of the app's own is the level daemon.
-use bigsound_core::metadata::{CANCELLER, CLEANING, Capturing, Entries, Hosted};
+use bigsound_core::metadata::{CANCELER, CLEANING, Capturing, Entries, Hosted};
 use bigsound_core::microphone_chains::MicrophoneChains;
 use serde_json::Value;
 
@@ -14,7 +14,7 @@ use crate::pipeline::{self, capture};
 /// Configuration and observed endpoints are separate: an idle source is ready
 /// for a client, whereas a saved switch alone says nothing about the graph.
 /// What the microphone in use holds is what BigSound's script tells in
-/// `capturing`, the echo canceller what it tells in `canceller` and the Voice
+/// `capturing`, the echo canceler what it tells in `canceler` and the Voice
 /// filter in `cleaning`; each unknown while it cannot be read.
 pub fn status(settings: &AppSettings) -> Value {
     let graph = pipewire::graph_snapshot();
@@ -56,7 +56,7 @@ fn played_settings(
 fn denoising(played: &AppSettings, converters: [Option<&Value>; 2]) -> Option<bool> {
     // A converter reports its graph's controls while it runs: one that
     // reports another attenuation has not taken the saved choice. The graph
-    // is in the microphone's converter, or the canceller's while it captures
+    // is in the microphone's converter, or the canceler's while it captures
     // the microphone.
     let wanted = capture::params(played).get(ATTENUATION).copied();
     let running = converters
@@ -74,7 +74,7 @@ fn status_from_graph(
     chains: Option<&MicrophoneChains>,
 ) -> Value {
     let capturing = told.map(Capturing::told);
-    let canceller = told.and_then(|told| Hosted::told(told, CANCELLER));
+    let canceler = told.and_then(|told| Hosted::told(told, CANCELER));
     let cleaning = told.and_then(|told| Hosted::told(told, CLEANING));
     let runtime = settings.runtime_settings();
     let node = |name: &str| {
@@ -110,8 +110,8 @@ fn status_from_graph(
         "audio_available": graph.is_some(),
         "mic_running": filtered,
         "output_running": cleaning.as_ref().is_some_and(|told| told.loaded),
-        "aec_running": canceller.as_ref().is_some_and(|told| told.loaded),
-        "canceller": canceller.as_ref().map(hosted),
+        "aec_running": canceler.as_ref().is_some_and(|told| told.loaded),
+        "canceller": canceler.as_ref().map(hosted),
         "voice_filter": cleaning.as_ref().map(hosted),
         "mic_state": source.and_then(|node| node["info"]["state"].as_str()),
         "mic_serial": props.and_then(|props| props["object.serial"].as_u64()
@@ -222,8 +222,8 @@ mod tests {
     }
 
     /// What BigSound's script tells: the microphone plays `graph` of
-    /// `model`, and the canceller, when given.
-    fn told(graph: &str, model: Option<&str>, canceller: Option<Value>) -> Entries {
+    /// `model`, and the canceler, when given.
+    fn told(graph: &str, model: Option<&str>, canceler: Option<Value>) -> Entries {
         let mut capturing = serde_json::json!({ "graph": graph });
         if let Some(model) = model {
             capturing["model"] = model.into();
@@ -233,10 +233,10 @@ mod tests {
             bigsound_core::metadata::CAPTURING.to_owned(),
             serde_json::json!({ key: capturing }).to_string(),
         )]);
-        if let Some(canceller) = canceller {
+        if let Some(canceler) = canceler {
             entries.insert(
-                bigsound_core::metadata::CANCELLER.to_owned(),
-                canceller.to_string(),
+                bigsound_core::metadata::CANCELER.to_owned(),
+                canceler.to_string(),
             );
         }
         entries
@@ -275,10 +275,10 @@ mod tests {
         );
     }
 
-    /// While the canceller captures the microphone, the graph and its
+    /// While the canceler captures the microphone, the graph and its
     /// controls are in `echo-cancel-source`'s converter.
     #[test]
-    fn status_reads_the_canceller_graph() {
+    fn status_reads_the_canceler_graph() {
         let settings = AppSettings::default();
         let mut graph = graph_with(None);
         graph.push(
@@ -296,14 +296,14 @@ mod tests {
         );
     }
 
-    /// Whether the canceller runs, and why, is what BigSound's script tells
-    /// in `canceller`; nothing told is not running.
+    /// Whether the canceler runs, and why, is what BigSound's script tells
+    /// in `canceler`; nothing told is not running.
     #[test]
-    fn status_reports_what_the_canceller_tells() {
+    fn status_reports_what_the_canceler_tells() {
         let settings = AppSettings::default();
         let graph = graph_with(None);
-        let status = |canceller| {
-            let told = told(capture::VOICE_GRAPH, Some("dfn3"), canceller);
+        let status = |canceler| {
+            let told = told(capture::VOICE_GRAPH, Some("dfn3"), canceler);
             status_of(&settings, Some(&graph), Some(&told))
         };
         let loaded = status(Some(

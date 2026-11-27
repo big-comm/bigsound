@@ -80,8 +80,8 @@ const DETAILED: [Detail; 7] = [
     ),
     (
         "bigspace:bass_keep_hz",
-        n("Bass centre"),
-        n("Below this frequency the bass stays in the centre, without widening"),
+        n("Bass center"),
+        n("Below this frequency the bass stays in the center, without widening"),
         big_space::BASS_KEEP_HZ,
         1.0,
         1.0,
@@ -504,7 +504,7 @@ pub struct Equalizer {
 }
 
 /// The curve's points in `area` for `gains`: each band's frequency at the
-/// centre of its slider, log spaced between them, 30 Hz and 20 kHz at the
+/// center of its slider, log spaced between them, 30 Hz and 20 kHz at the
 /// edges, and the sliders' travel for ±12 dB. A larger sum runs along the
 /// edge. `None` before the sliders are laid out.
 fn curve(
@@ -517,7 +517,7 @@ fn curve(
     for scale in sliders {
         let bounds = scale.compute_bounds(area)?;
         columns.push(f64::from(bounds.x() + bounds.width() / 2.0));
-        // The slider's centre stops half a slider inside each end.
+        // The slider's center stops half a slider inside each end.
         let inset = f64::from(bounds.width()) / 2.0;
         track = (
             f64::from(bounds.y()) + inset,

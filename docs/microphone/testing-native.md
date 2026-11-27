@@ -27,7 +27,7 @@ strict Clippy gate clean on it as well as on newer toolchains.
 
 BigSound's `scripts/test-capture.py` and `scripts/test-routing.py` start
 PipeWire and WirePlumber in a private D-Bus and runtime directory with fake
-devices, and check the microphones' graphs, the echo canceller and the voice
+devices, and check the microphones' graphs, the echo canceler and the voice
 filter its WirePlumber script hosts (see `docs/VALIDATION.md`).
 
 ## Release acceptance

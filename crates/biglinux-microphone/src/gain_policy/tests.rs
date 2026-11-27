@@ -110,7 +110,7 @@ fn tracking_continues_between_syllables() {
         "36 s of conversation only reached {}",
         p.gain_db
     );
-    // A real pause still stops it: the release window is not a licence to
+    // A real pause still stops it: the release window is not a license to
     // keep moving through silence.
     let held = p.gain_db;
     run(&mut p, &gap, 600);

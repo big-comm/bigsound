@@ -57,10 +57,10 @@ pub struct SpaceParams {
 }
 
 impl SpaceParams {
-    fn sanitised(mut self) -> Self {
-        self.width = WIDTH.sanitise(self.width);
-        self.bass_keep_hz = BASS_KEEP_HZ.sanitise(self.bass_keep_hz);
-        self.mix = MIX.sanitise(self.mix);
+    fn sanitized(mut self) -> Self {
+        self.width = WIDTH.sanitize(self.width);
+        self.bass_keep_hz = BASS_KEEP_HZ.sanitize(self.bass_keep_hz);
+        self.mix = MIX.sanitize(self.mix);
         self
     }
 }
@@ -113,7 +113,7 @@ impl SpaceProcessor {
 
     /// Controls ramp to the new values over ~20 ms.
     pub fn set_params(&mut self, p: SpaceParams) {
-        let p = p.sanitised();
+        let p = p.sanitized();
         self.bypass = p.bypass;
         self.bass_keep_hz.set(p.bass_keep_hz);
         self.extra_side.set(p.mix * (p.width - 1.0));

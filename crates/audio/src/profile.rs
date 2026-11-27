@@ -188,7 +188,7 @@ mod tests {
                 property(spa::sys::SPA_PARAM_PROFILE_classes, classes),
             ],
         }))
-        .expect("a profile serialises");
+        .expect("a profile serializes");
         let read =
             profile_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("and parses");
         assert_eq!((read.sinks, read.sources), (1, 1));
@@ -206,7 +206,7 @@ mod tests {
                 ),
             ],
         }))
-        .expect("a profile serialises");
+        .expect("a profile serializes");
         let read =
             profile_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("and parses");
         assert_eq!((read.sinks, read.sources), (0, 0));
@@ -216,7 +216,7 @@ mod tests {
     /// how the pair stays in step.
     #[test]
     fn profile_write_round_trips() {
-        let bytes = profile_pod(7).expect("a profile serialises");
+        let bytes = profile_pod(7).expect("a profile serializes");
         let read = profile_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("parses");
         assert_eq!(read.index, 7);
     }
@@ -228,7 +228,7 @@ mod tests {
         let mut random = Xorshift(0x5eed_0005);
         let drawn = (0..1000).map(|_| i32::from_ne_bytes(random.next_u32().to_ne_bytes()));
         for index in [i32::MIN, -1, 0, i32::MAX].into_iter().chain(drawn) {
-            let bytes = profile_pod(index).expect("a profile serialises");
+            let bytes = profile_pod(index).expect("a profile serializes");
             let read =
                 profile_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("parses");
             assert_eq!(read.index, index);

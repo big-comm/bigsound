@@ -18,10 +18,10 @@
 //!
 //! `LP1` is a first-order low-pass at `cutoff_hz` and `D` a fractional
 //! delay. Taking `LP1` out of the direct channel keeps the mono sum
-//! `L + R` nearly flat, so the bass is not doubled for centred content.
+//! `L + R` nearly flat, so the bass is not doubled for centered content.
 //! Below the cutoff the cross path is delayed by the low-pass group delay,
 //! `1 / (2π · cutoff_hz)`, plus `D`. On headphones the soundstage moves out
-//! of the centre of the skull and forward. This is conventional stereo
+//! of the center of the skull and forward. This is conventional stereo
 //! crossfeed, not Atmos decoding or head-tracked HRIR rendering.
 //!
 //! Reference: Benjamin Bauer (1961), "Stereophonic Earphones and
@@ -65,10 +65,10 @@ pub struct CrossfeedParams {
 }
 
 impl CrossfeedParams {
-    fn sanitised(mut self) -> Self {
-        self.amount = AMOUNT.sanitise(self.amount);
-        self.cutoff_hz = CUTOFF_HZ.sanitise(self.cutoff_hz);
-        self.delay_us = DELAY_US.sanitise(self.delay_us);
+    fn sanitized(mut self) -> Self {
+        self.amount = AMOUNT.sanitize(self.amount);
+        self.cutoff_hz = CUTOFF_HZ.sanitize(self.cutoff_hz);
+        self.delay_us = DELAY_US.sanitize(self.delay_us);
         self
     }
 }
@@ -171,7 +171,7 @@ impl CrossfeedProcessor {
 
     /// Controls ramp to the new values over ~20 ms.
     pub fn set_params(&mut self, p: CrossfeedParams) {
-        let p = p.sanitised();
+        let p = p.sanitized();
         self.bypass = p.bypass;
         self.gain.set(p.amount * BAUER_GAIN_LINEAR);
         self.cutoff_hz.set(p.cutoff_hz);

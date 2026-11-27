@@ -261,13 +261,13 @@ BigSound's graph. With the nonlinear modules (synthetic bass, treble
 enhancement, compressor), that reference does not match the sound that
 comes out, and part of the echo returns to the call.
 
-So the same graph also runs on the canceller's reference stream
+So the same graph also runs on the canceler's reference stream
 (`echo-cancel-sink`) while processing is on. It uses the entry of the
 device the stream is linked to, or of the default output while it is linked
 to no output (another application's filter, or nothing yet). Without echo
 cancellation this stream does not exist, and nothing changes. The
 measurement of the echo removed in each case is in
-[VALIDATION.md](VALIDATION.md#echo-canceller-reference).
+[VALIDATION.md](VALIDATION.md#echo-canceler-reference).
 
 ## The chosen device without ports
 
@@ -351,7 +351,7 @@ package, with its own processes and settings:
                                   ▼
      biglinux-microphone-cli agc (-agc), on demand
 
- WirePlumber + bigsound/processing.lua (loads the echo canceller and the
+ WirePlumber + bigsound/processing.lua (loads the echo canceler and the
                                         voice filter)
               + biglinux/echo-cancel-routing.lua
               + biglinux/output-filter-not-default.lua
@@ -367,7 +367,7 @@ package, with its own processes and settings:
   `biglinux-microphone-cli set` applies in the same command, which then
   publishes the microphones' entries (see "The filter inside the
   microphones").
-- **The echo canceller runs inside WirePlumber.** The command publishes the
+- **The echo canceler runs inside WirePlumber.** The command publishes the
   `echo-cancel` entry (the mode and the experimental GTCRN options), and
   `processing.lua` loads `libpipewire-module-echo-cancel` as a
   `LocalModule` when the mode is `on`, or `auto` with an output the
@@ -377,14 +377,14 @@ package, with its own processes and settings:
   or the microphone change, after 500 ms without change. A GTCRN crash
   brings down WirePlumber, which restarts through its unit. The canary
   counts each load and marks `fault.spa_aec_gtcrn` after two that did not
-  run for 5 s, and with the mark the canceller does not load.
-  `processing.lua` states in `canceller`, in the `bigsound` metadata,
-  whether the canceller is loaded and why.
-- **The WirePlumber policy** links the canceller's capture to the
+  run for 5 s, and with the mark the canceler does not load.
+  `processing.lua` states in `canceler`, in the `bigsound` metadata,
+  whether the canceler is loaded and why.
+- **The WirePlumber policy** links the canceler's capture to the
   microphone whose smart filter is `echo-cancel-source`, pins the
-  canceller's reference to a physical output, and keeps the
+  canceler's reference to a physical output, and keeps the
   `output-biglinux` output filter from becoming the default output. While
-  the canceller runs, whoever records from that microphone records from
+  the canceler runs, whoever records from that microphone records from
   `echo-cancel-source`, and `processing.lua` puts the microphone's graph on
   its converter, after the cancellation: one graph per microphone, in a
   single node.
@@ -413,7 +413,7 @@ a second loop, `data-loop.capture` (PipeWire shows the name cut to
 `Audio/Source` with `device.api` `alsa`). Every node that names no loop
 goes to `data-loop.0`, the `data.rt` class. Without this rule, PipeWire
 1.6.10 put the outputs' timer and the `Dummy-Driver` on the microphones'
-loop. A graph that links a microphone to an output (the echo canceller's
+loop. A graph that links a microphone to an output (the echo canceler's
 reference, hearing your own voice) keeps following the microphone, which
 drives the graph. Bluetooth microphones are WirePlumber nodes and stay on
 its loop.

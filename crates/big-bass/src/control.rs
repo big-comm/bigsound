@@ -1,5 +1,5 @@
 //! The range and default of one control of a module. Each module crate
-//! exports one [`Control`] per field of its parameters; its `sanitised()`,
+//! exports one [`Control`] per field of its parameters; its `sanitized()`,
 //! its LADSPA port table, the command and the app read them, so a range or a
 //! default is written once.
 
@@ -33,7 +33,7 @@ impl Control {
     }
 
     /// `value` within the range; the default when `value` is not finite.
-    pub fn sanitise(self, value: f32) -> f32 {
+    pub fn sanitize(self, value: f32) -> f32 {
         finite_clamp(value, self.default as f32, self.min as f32, self.max as f32)
     }
 }

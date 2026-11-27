@@ -1,6 +1,6 @@
 //! Pure-logic FFT pipeline.
 //!
-//! The analyser holds a reusable buffer + Hann window + FFT plan so the
+//! The analyzer holds a reusable buffer + Hann window + FFT plan so the
 //! per-frame cost reduces to a memcpy, a multiply-add across the window,
 //! and an in-place FFT.
 //!
@@ -111,7 +111,7 @@ impl Analyzer {
         self.fft
             .process_with_scratch(&mut self.scratch, &mut self.fft_workspace);
 
-        // Magnitude spectrum, normalised for the Hann window sum so a
+        // Magnitude spectrum, normalized for the Hann window sum so a
         // full-scale tone at bin `k` reads close to 0 dBFS.
         for (value, sample) in self.magnitudes.iter_mut().zip(&self.scratch) {
             *value = sample.norm() * self.normalization;
@@ -164,7 +164,7 @@ pub fn hann_window(n: usize) -> Vec<f32> {
         .collect()
 }
 
-/// Convert a linear magnitude (already FFT-normalised) to dBFS, clamped
+/// Convert a linear magnitude (already FFT-normalized) to dBFS, clamped
 /// to `-120 dB` so downstream consumers never see `-inf`.
 #[must_use]
 pub fn amplitude_to_db(mag: f32) -> f32 {
@@ -267,7 +267,7 @@ mod tests {
     }
 
     #[test]
-    fn hann_window_peaks_at_centre() {
+    fn hann_window_peaks_at_center() {
         let w = hann_window(32);
         let mid = w[15].max(w[16]);
         assert!(mid > 0.99);
@@ -373,7 +373,7 @@ mod tests {
 
     #[test]
     fn strong_tone_lands_in_expected_band() {
-        // Synthesise a 1 kHz sine at sample rate 48 kHz.
+        // Synthesize a 1 kHz sine at sample rate 48 kHz.
         let configuration = AnalyzerConfig {
             fft_size: 2048,
             sample_rate: 48_000,
@@ -441,7 +441,7 @@ mod frequency_contracts {
     }
 
     #[test]
-    fn known_tones_land_in_labelled_band() {
+    fn known_tones_land_in_labeled_band() {
         for rate in [44_100, 48_000] {
             for size in [1024, 2048, 4096] {
                 let config = AnalyzerConfig {

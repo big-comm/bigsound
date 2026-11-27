@@ -62,7 +62,7 @@ def white_noise(spec: SignalSpec, amp: float, *, seed: int | None = None) -> np.
 
 
 def pink_noise(spec: SignalSpec, amp: float, *, seed: int | None = None) -> np.ndarray:
-    """1/f noise, peak-normalised to `amp` (FFT shaping of white noise)."""
+    """1/f noise, peak-normalized to `amp` (FFT shaping of white noise)."""
     n = spec.n_samples
     if n == 0:
         return np.zeros(0, dtype=np.float32)

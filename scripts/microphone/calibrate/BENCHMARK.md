@@ -21,7 +21,7 @@ comparable numbers.
 | GTCRN | external | ONNX Runtime (16 kHz model) in a LADSPA wrapper | `gtcrn-ladspa 26.04.27-0355` |
 
 `systems.toml` is the source of truth for paths, labels, controls and provenance.
-Upstream-reported params/MACs stay in their own labelled columns and are never mixed
+Upstream-reported params/MACs stay in their own labeled columns and are never mixed
 with measured numbers.
 
 ## Datasets

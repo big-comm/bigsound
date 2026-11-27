@@ -50,7 +50,7 @@ fn bass_harmonic_ratio_ignores_level() {
         loudness_db: 0.0,
         bypass: false,
     };
-    // 67.5 Hz sits at the band centre, 0.75 * target_freq.
+    // 67.5 Hz sits at the band center, 0.75 * target_freq.
     let freq = 67.5;
     let ratio = |level: f64| {
         db(
@@ -408,11 +408,11 @@ fn stereo_modules() -> [(&'static str, NewStereo); 6] {
 }
 
 #[test]
-fn hostile_input_acts_as_sanitised() {
+fn hostile_input_acts_as_sanitized() {
     for (name, module) in stereo_modules() {
-        for (value, sanitised) in HOSTILE {
+        for (value, sanitized) in HOSTILE {
             let (mut hostile, mut clean) = (module(), module());
-            for (i, (x, y)) in laced(value).zip(laced(sanitised)).enumerate() {
+            for (i, (x, y)) in laced(value).zip(laced(sanitized)).enumerate() {
                 let out = hostile(x, -x);
                 assert!(
                     out.0.is_finite() && out.1.is_finite(),

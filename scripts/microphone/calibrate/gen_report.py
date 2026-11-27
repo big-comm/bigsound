@@ -4,7 +4,7 @@
 Reads the raw per-file rows and `systems.toml`, aggregates per system, and
 writes README-ready tables. Numbers are never hand-edited — this is the only
 place the tables come from. Published upstream specs (`published_*` in
-systems.toml) stay in their own columns, labelled, and are never blended with
+systems.toml) stay in their own columns, labeled, and are never blended with
 measured values.
 
     python gen_report.py results/mvp_e1.json --out reports/COMPARISON.md

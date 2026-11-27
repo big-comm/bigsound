@@ -188,7 +188,7 @@ pub struct Decision {
 pub struct GainPolicy {
     config: Config,
     hardware: Option<Hardware>,
-    // Reachability uses physical headroom, not a subsequently narrowed licence.
+    // Reachability uses physical headroom, not a subsequently narrowed license.
     evidence_max_boost_db: f64,
     gain_db: f64,
     time: f64,
@@ -504,7 +504,7 @@ impl GainPolicy {
 
     /// A large peak can require a cut before enough evidence exists to permit a
     /// boost. Mute, discontinuity, manual ownership and hardware ACKs are all
-    /// honoured before this runs. This meter never authorizes an unverified
+    /// honored before this runs. This meter never authorizes an unverified
     /// ADC-gain request.
     fn peak_safety(&mut self, peak_guard: Option<(f64, f64)>, dt: f64) -> Option<Decision> {
         let (peak, ceiling) = peak_guard?;

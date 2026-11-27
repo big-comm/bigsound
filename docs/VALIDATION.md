@@ -84,7 +84,7 @@ per device, the on/off choice `bigsound sync` publishes when the session
 starts, as bigsound-sync.service does, and turning processing off and on while the tone plays: the
 laptop output goes dry at the tone's own level and back to the processed
 level, with the laptop's controls rather than the graph's defaults. A stream
-named and shaped as an echo canceller's reference (`echo-cancel-sink`,
+named and shaped as an echo canceler's reference (`echo-cancel-sink`,
 capturing a monitor) must hold the controls of the device it captures, take
 live control changes, and lose its graph when processing goes off. When the
 host has the BigLinux microphone app installed, its WirePlumber policy picks
@@ -149,7 +149,7 @@ published the files, and `bigsound notify-faults` exits once no plugin
 fault stands. Clearer voice runs no process of its own: WirePlumber hosts the
 filter. BigSound's WirePlumber script runs a timer only while it steps the
 HRTF gains of a mode change, and for 500 ms after a change of what the echo
-canceller or the Clearer voice filter should be.
+canceler or the Clearer voice filter should be.
 
 ## What each layer establishes
 
@@ -162,7 +162,7 @@ canceller or the Clearer voice filter should be.
 | LADSPA ABI | actual .so lifecycle, null controls/audio, invalid rates, in-place buffers and irregular block sizes; BigLoud's ceiling at limiter releases of 5 to 200 ms, and with the limiter off its input unchanged, delayed; BigDeEsser's input unchanged bit for bit at ratio 1 and its band lowered at ratio 4 | assumes host supplies valid non-null pointers and adequate buffer lengths |
 | Stress/performance | complete chain with profile switches and resets, blocks of 64/256/1024 at four rates | offline throughput on one machine, not a hard real-time guarantee |
 | Private session | real CLI, alone, WirePlumber script and device graphs, live controls and the depth alias, Automatic and the headphone answer, presets (save, rename, import, delete), concurrent requests, failed-write rollback, plugin faults reported and cleared, `bigsound doctor` on the live graph, 26 device recreations, captured processed audio, impulse responses of every HRTF mode against the shipped files of both head models, the device key `<sink>::<active port>` across an ALSA-profile and a UCM socket, each socket's own entry applied with no BigSound program running, an HRTF mode change without a bend above 0.08, the KEMAR switch (graph loaded again with the controls of its entry, a device coming back playing KEMAR, carried by a preset), a SOFA file loaded with `bigsound head-model load`, refused when damaged, carried by an exported preset and its grid rebuilt when chosen (with `BIGSOUND_SADIE_DIR`), BigEq's live response, a headphone correction imported from an Equalizer APO file playing the cookbook response of its filters and preamp on both channels within 0.1 dB, refused for a `Channel` line, and flat again bit-exact once removed, Original sound (an impulse bit-exact with no BigSound node in the converter, controls refused, no graph back when another device's angle changes, nor when the device comes back or WirePlumber restarts, the limiter alone on a Bluetooth output, also when it comes back, the whole graph back with BigSound) | null and pipe sinks, not physical ALSA/Bluetooth/HDMI devices |
-| Private routing | real WirePlumber policy and pipewire-pulse: sound-menu choices, Bluetooth device appearing and reconnecting, USB microphone ignored, live on/off with measured dry and processed levels, a device playing again after a suspend reported live with no later event, per-device profiles in every graph, a Bluetooth device holding its limiter on at −1.5 dB under a 0 dB profile, a Bluetooth speaker taken for a headphone, a pro-audio interface in Original sound with no graph while it plays, a USB microphone asked once whether it records and played in Original sound on the answer, the echo canceller reference's graph, voice cleanup per tab and per program, the Clearer voice filter's sink and chain loaded, reloaded, refused and marked | fake null and pipe sinks, not physical devices; the WirePlumber version is the distribution's |
+| Private routing | real WirePlumber policy and pipewire-pulse: sound-menu choices, Bluetooth device appearing and reconnecting, USB microphone ignored, live on/off with measured dry and processed levels, a device playing again after a suspend reported live with no later event, per-device profiles in every graph, a Bluetooth device holding its limiter on at −1.5 dB under a 0 dB profile, a Bluetooth speaker taken for a headphone, a pro-audio interface in Original sound with no graph while it plays, a USB microphone asked once whether it records and played in Original sound on the answer, the echo canceler reference's graph, voice cleanup per tab and per program, the Clearer voice filter's sink and chain loaded, reloaded, refused and marked | fake null and pipe sinks, not physical devices; the WirePlumber version is the distribution's |
 | GTK | Broadway startup and hidden-Wayland 2× captures of every page with page/profile synchronization; the mixer pages driven through AT-SPI against fake sound cards, each write checked in `pw-dump`; write coalescence/order, number formats, the volume in dB, channel names and the bundled profiles against the slider ranges as unit tests | fake cards, not physical ALSA/Bluetooth/HDMI devices; radios, check boxes and dropdown choices checked by hand; no prolonged interactive regression coverage |
 | Security | RustSec and heuristic publication scan of candidates and reachable history | a clean scan does not prove absence of confidential context |
 
@@ -204,16 +204,16 @@ to 89 ms and one of 2 ms. A device in Original sound adds no delay: its
 converter holds no graph. On Bluetooth the limiter graph adds the
 limiter's 77 samples at 48 kHz.
 
-## Echo canceller reference
+## Echo canceler reference
 
-The microphone app's echo canceller takes its reference from the output's
+The microphone app's echo canceler takes its reference from the output's
 monitor, which carries the sound before the device's graph. BigSound loads
 the same graph into the reference stream's converter, where it runs on the
-stereo monitor ports before the stream mixes down to the canceller's mono:
+stereo monitor ports before the stream mixes down to the canceler's mono:
 a stand-in reference captured the mean of the processed device output with
 a residual of -96 dB.
 
-How much echo a linear canceller can remove with each reference, measured in
+How much echo a linear canceler can remove with each reference, measured in
 a private session (PipeWire 1.6.10, WirePlumber 0.5.18): a speech-like
 signal plays on the laptop pipe sink with the Laptop Speaker profile; the
 pipe's processed output, mixed to mono and given a -80 dBFS noise floor, is
@@ -227,7 +227,7 @@ loss enhancement is read over the last 8 s.
 | on, Laptop Speaker | reference stream with the graph | 63.5 dB |
 
 The noise floor bounds the figures; with processing on the echo is louder,
-so the bound is higher. The microphone app's own canceller was not measured
+so the bound is higher. The microphone app's own canceler was not measured
 here: the private session has no acoustic path, and the simulated one
 through pipes added a variable delay that kept it from converging even
 without processing.
@@ -551,7 +551,7 @@ analyzer, and Adjust each microphone… opens Microphones with both. The noise
 switch, Light and High quality, the intensity (by drag in the shared
 capture entry first) and Remove echo reach the microphone app's
 settings.json and its `show`, and Remove echo then reads what
-`processing.lua` tells of the canceller; Adjust volume for my voice opens
+`processing.lua` tells of the canceler; Adjust volume for my voice opens
 the calibration, and Hear my voice links the listen-back nodes
 in `pw-dump` until pressed again. In the Voice sound card, Podcast writes the podcast
 curve to the settings and the shared entry, Custom shows the bands,

@@ -36,7 +36,7 @@ struct Cli {
     #[arg(long, default_value_t = 60.0)]
     drive: f32,
 
-    /// Mix amount of synthesised harmonics (0..=100)
+    /// Mix amount of synthesized harmonics (0..=100)
     #[arg(long, default_value_t = 50.0)]
     mix: f32,
 

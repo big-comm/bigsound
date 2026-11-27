@@ -72,7 +72,7 @@ pub const CALIBRATION_TARGET_DBFS: f32 = -12.0;
 /// A calibration is a decision the person made once, out loud, about this
 /// microphone in this room: it is not live state and nothing here changes while
 /// they talk. A continuous controller cannot tell its owner from a television
-/// in the next room; a short pass needs no such judgement, because the person
+/// in the next room; a short pass needs no such judgment, because the person
 /// is speaking into the microphone on purpose for the few seconds it lasts.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -317,7 +317,7 @@ pub const SILENCE_ANCHOR_PORTS: [&str; SILENCE_ANCHORS] = [
     "Silence floor 12 kHz (dB)",
     "Silence floor 16 kHz (dB)",
 ];
-/// Anchor centre frequencies (Hz), matching the plugin's `ANCHOR_HZ`. Used by the
+/// Anchor center frequencies (Hz), matching the plugin's `ANCHOR_HZ`. Used by the
 /// GUI/CLI to label the curve; the plugin owns the interpolation to ERB bands.
 pub const SILENCE_ANCHOR_HZ: [f32; SILENCE_ANCHORS] = [
     60.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 12000.0, 16000.0,
@@ -511,7 +511,7 @@ impl GateConfig {
     /// Resolve the slider position into the plugin's threshold, range and
     /// timing values.
     ///
-    /// The 0..=`GATE_INTENSITY_MAX` scale is normalised here and nowhere else:
+    /// The 0..=`GATE_INTENSITY_MAX` scale is normalized here and nowhere else:
     /// both filter-chain generators and the live control pusher have to agree
     /// on the number, or the same slider produces one gate while the graph is
     /// running and a different one after a reload.

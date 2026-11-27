@@ -271,7 +271,7 @@ pub fn reset_chain(key: &str) -> Result<(), Error> {
 }
 
 /// Whether BigSound's script tells that the microphone `name` plays its
-/// voice graph, in its converter or the echo canceller's; false while that
+/// voice graph, in its converter or the echo canceler's; false while that
 /// cannot be read.
 #[must_use]
 pub fn voice_graph_on(name: &str) -> bool {

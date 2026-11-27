@@ -4,8 +4,8 @@
 //!
 //! A set is four paths from a speaker pair to both ears, LL RL LR RR (first
 //! letter the speaker, second the ear), at [`RATE`]. Natural is the pair
-//! equalised for a neutral centre and scaled to 0 dB mono at 1 kHz; Intense
-//! is the pair with its mono (L=R) and side (L=-R) responses equalised to
+//! equalized for a neutral center and scaled to 0 dB mono at 1 kHz; Intense
+//! is the pair with its mono (L=R) and side (L=-R) responses equalized to
 //! [`MONO_DB`] and [`SIDE_DB`]. Both are then moved so that the graph's dry
 //! path, delayed by [`DRY_DELAY`] samples, blends with them without combing
 //! (see [`Builder::blend_delay`]).
@@ -330,12 +330,12 @@ impl Builder {
             .map_or(0, |(k, _)| k)
     }
 
-    /// Mean power over the 1/3-octave band centred on each bin.
+    /// Mean power over the 1/3-octave band centered on each bin.
     fn third_octave(&self, power: &[f64]) -> Vec<f64> {
         self.band_mean(power, 1.0 / 3.0)
     }
 
-    /// Mean power over the band `octaves` wide centred on each bin.
+    /// Mean power over the band `octaves` wide centered on each bin.
     fn band_mean(&self, power: &[f64], octaves: f64) -> Vec<f64> {
         let cumulative = cumulative(power);
         self.band_edges(octaves)
@@ -344,7 +344,7 @@ impl Builder {
             .collect()
     }
 
-    /// The first bin of the band `octaves` wide centred on each bin, and
+    /// The first bin of the band `octaves` wide centered on each bin, and
     /// the bin past its last.
     fn band_edges(&self, octaves: f64) -> Vec<(usize, usize)> {
         let step = self.freqs[1];
@@ -394,15 +394,15 @@ impl Builder {
         faded(&self.fft.inverse(&spectrum), taps)
     }
 
-    /// Regularised inverse of the smoothed mono response, ±6 dB, 100 Hz–16
+    /// Regularized inverse of the smoothed mono response, ±6 dB, 100 Hz–16
     /// kHz: held below 100 Hz, where the head is acoustically transparent,
     /// and faded to 0 dB at 20 kHz.
-    fn centre_equaliser(&mut self, paths: &Paths) -> Vec<f64> {
+    fn center_equalizer(&mut self, paths: &Paths) -> Vec<f64> {
         let (mono, _) = self.mono_side(paths);
         let mut mono = self.third_octave(&mono);
         let reference = mono[self.bin(1000.0)];
         mono.iter_mut().for_each(|m| *m /= reference);
-        // Kirkeby regularisation, 30 dB below the 1 kHz level.
+        // Kirkeby regularization, 30 dB below the 1 kHz level.
         let mut correction: Vec<f64> = mono
             .iter()
             .map(|m| (20.0 * (m.sqrt() / (m + 1e-3)).log10()).clamp(-6.0, 6.0))
@@ -421,12 +421,12 @@ impl Builder {
 
     /// 1/3-octave levels interpolated over the bins, flat beyond the ends.
     fn target_power(&self, levels: &[f64; 31]) -> Vec<f64> {
-        let centres: Vec<f64> = (-17..14)
+        let centers: Vec<f64> = (-17..14)
             .map(|k| (1000.0 * 2f64.powf(f64::from(k) / 3.0)).log2())
             .collect();
         self.freqs
             .iter()
-            .map(|f| 10f64.powf(interpolate(f.max(1.0).log2(), &centres, levels) / 10.0))
+            .map(|f| 10f64.powf(interpolate(f.max(1.0).log2(), &centers, levels) / 10.0))
             .collect()
     }
 
@@ -445,16 +445,16 @@ impl Builder {
             .collect()
     }
 
-    /// The Natural set of a measured pair: one minimum-phase equaliser for
+    /// The Natural set of a measured pair: one minimum-phase equalizer for
     /// a flat mono response, [`NATURAL_TAPS`] long, 0 dB mono at 1 kHz.
     pub fn natural(&mut self, measured: &Paths) -> Paths {
-        let equaliser = self.centre_equaliser(measured);
-        let full = measured.each_ref().map(|x| self.convolve(x, &equaliser));
+        let equalizer = self.center_equalizer(measured);
+        let full = measured.each_ref().map(|x| self.convolve(x, &equalizer));
         self.finished(&full, NATURAL_TAPS, true)
     }
 
     /// `paths` scaled to 0 dB mono at 1 kHz.
-    fn normalised(&mut self, paths: Paths) -> Paths {
+    fn normalized(&mut self, paths: Paths) -> Paths {
         let (mono, _) = self.mono_side(&paths);
         let gain = 10f64.powf(-self.band_db(&mono, 1000.0) / 20.0);
         paths.map(|x| x.into_iter().map(|v| v * gain).collect())
@@ -467,7 +467,7 @@ impl Builder {
         let cut = |builder: &mut Self, samples: isize| {
             let paths = full.each_ref().map(|x| faded(&shifted(x, samples), taps));
             if scaled {
-                builder.normalised(paths)
+                builder.normalized(paths)
             } else {
                 paths
             }
@@ -785,7 +785,7 @@ mod tests {
     fn natural_flat_pair_keeps_mono_level() {
         let mut builder = Builder::new();
         // Each ear hears its own speaker alone, flat: the mono power is 1
-        // in every band, so the equaliser is the regularisation's flat
+        // in every band, so the equalizer is the regularization's flat
         // 1/(1 + 1e-3) (-0.009 dB), undone by the 0 dB scaling at 1 kHz,
         // and only its fade to 0 dB above 16 kHz is left: within 0.1 %.
         // A dry path blends with an impulse best when it lands on it, so

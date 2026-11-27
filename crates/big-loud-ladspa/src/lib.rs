@@ -66,7 +66,7 @@ static DESCRIPTOR: Descriptor = ladspa_wrapper::descriptor::<Instance, PORT_COUN
 /// The volume ports are null or live host buffers from `connect_port`.
 unsafe fn volumes(ports: &Ports<PORT_COUNT>) -> (f32, f32) {
     // SAFETY: the host keeps the control ports live through `run`.
-    let volume = |port| VOLUME.sanitise(unsafe { ports.control(port, VOLUME.default as f32) });
+    let volume = |port| VOLUME.sanitize(unsafe { ports.control(port, VOLUME.default as f32) });
     (volume(PORT_VOLUME_L), volume(PORT_VOLUME_R))
 }
 

@@ -58,8 +58,8 @@ def estimate_delay(reference: np.ndarray, processed: np.ndarray, sr: int) -> int
     lo = min(n // 4, max_lag * 2)
     seg = slice(lo, min(n, lo + 10 * sr))
     corr = correlate(b[seg], a[seg], mode="full", method="fft")
-    centre = corr.size // 2
-    window = corr[centre : centre + max_lag + 1]
+    center = corr.size // 2
+    window = corr[center : center + max_lag + 1]
     return int(np.argmax(window))
 
 

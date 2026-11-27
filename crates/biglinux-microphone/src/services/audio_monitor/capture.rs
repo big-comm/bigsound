@@ -23,12 +23,12 @@ use log::debug;
 /// The spectrum reads the microphone for as long as this window is open. In the
 /// graph that is a recorder like any other: the desktop's own "something is
 /// listening to you" indicator counts capture streams, and without a mark this
-/// one lights it for the whole session: the analyser somebody opened to look at
+/// one lights it for the whole session: the analyzer somebody opened to look at
 /// their microphone reported as somebody recording them. The mark is the same
 /// one the shell's own level meters carry (`media.role=monitor`), which is what
 /// its classifier already excludes, plus the identity so a person reading
-/// `pw-top` or the sound centre sees whose stream it is instead of "pw-cat".
-/// Our own analyser. Named so the consumer test that decides whether anybody is
+/// `pw-top` or the sound center sees whose stream it is instead of "pw-cat".
+/// Our own analyzer. Named so the consumer test that decides whether anybody is
 /// recording can tell the meter apart from a real application; counting it
 /// would let the meter be its own reason to keep running.
 pub const METER_NODE_NAME: &str = "biglinux-microphone.meter.spectrum";
@@ -42,7 +42,7 @@ const MARKED_AS_A_METER: &str = concat!(
 );
 
 /// An explicitly selected AGC meter must never silently move to another source.
-/// The default UI meter retains its existing automatic-routing behaviour.
+/// The default UI meter retains its existing automatic-routing behavior.
 fn meter_properties(target: &str) -> String {
     if matches!(
         target,
@@ -279,7 +279,7 @@ mod tests {
         );
         assert_eq!(marks, MARKED_AS_A_METER);
         // Still reading the default input, and still raw floats: the mark must
-        // not have changed what the analyser is fed.
+        // not have changed what the analyzer is fed.
         assert!(argv.contains(&String::from("auto")));
         assert!(argv.contains(&String::from("f32")));
     }

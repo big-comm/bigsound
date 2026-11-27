@@ -361,7 +361,7 @@ impl Meters {
                 continue;
             }
             // **The serial first, and the name only when there is none.**
-            // `target.object` matches either, and a programme's `node.name` is
+            // `target.object` matches either, and a program's `node.name` is
             // usually its binary: two of the same browser's streams carry the
             // same one, so two taps asked for by name both attach to whichever
             // node the server found first and both report it. The serial is

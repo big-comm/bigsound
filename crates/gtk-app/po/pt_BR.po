@@ -41,10 +41,10 @@ msgstr "Largura do estéreo"
 msgid "Opens the sides; 1.0 leaves it as it is. Raise it with care."
 msgstr "Abre os lados; 1,0 deixa como está. Aumente com cuidado."
 
-msgid "Bass centre"
+msgid "Bass center"
 msgstr "Centro do grave"
 
-msgid "Below this frequency the bass stays in the centre, without widening"
+msgid "Below this frequency the bass stays in the center, without widening"
 msgstr "Abaixo desta frequência o grave fica no centro, sem abrir"
 
 msgid "Input gain"

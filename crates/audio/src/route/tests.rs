@@ -53,7 +53,7 @@ fn route_write_round_trips() {
         positions: Vec::new(),
     };
     let speakers = socket(3, 4, "analog-output-lineout");
-    let bytes = route_pod(&speakers, &quieter).expect("a route serialises");
+    let bytes = route_pod(&speakers, &quieter).expect("a route serializes");
     let read =
         route_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("and parses back");
     assert_eq!(read.index, speakers.index);
@@ -86,7 +86,7 @@ fn node_write_round_trips() {
         muted: false,
         positions: Vec::new(),
     };
-    let bytes = props_pod(&volume).expect("props serialise");
+    let bytes = props_pod(&volume).expect("props serialize");
     let read = volume_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("parses");
     assert_eq!(read, volume);
 }
@@ -167,7 +167,7 @@ fn choosing_a_socket_carries_no_level() {
         devices: vec![4],
         ..socket(4, 4, "analog-output-headphones")
     };
-    let bytes = route_choice_pod(&headphones, 1).expect("a choice serialises");
+    let bytes = route_choice_pod(&headphones, 1).expect("a choice serializes");
     let read =
         route_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("and parses back");
     assert_eq!(read.index, 4);
@@ -176,7 +176,7 @@ fn choosing_a_socket_carries_no_level() {
     assert_eq!(
         read.volume,
         Volume::default(),
-        "no level travelled with the choice"
+        "no level traveled with the choice"
     );
 }
 
@@ -340,7 +340,7 @@ fn formats_write_keeps_pcm() {
         read.codecs,
         Some(vec![Iec958Codec::Pcm, Iec958Codec::Ac3, Iec958Codec::Dts])
     );
-    assert_eq!(read.volume, Volume::default(), "no level travelled with it");
+    assert_eq!(read.volume, Volume::default(), "no level traveled with it");
 }
 
 /// Cases per property: enough to reach every channel count and both mute states
@@ -406,11 +406,11 @@ fn non_gain_levels_refused() {
         };
         let read: &[f32] = if kept { levels } else { &[] };
 
-        let node = props_pod(&volume).expect("a level serialises");
+        let node = props_pod(&volume).expect("a level serializes");
         let node = volume_from_pod(Pod::from_bytes(&node).expect("valid pod")).expect("parses");
         assert_eq!(node.channels, read, "node level {levels:?}");
 
-        let monitor = monitor_props_pod(&volume).expect("a level serialises");
+        let monitor = monitor_props_pod(&volume).expect("a level serializes");
         let monitor = monitor_volume_from_pod(Pod::from_bytes(&monitor).expect("valid pod"));
         assert_eq!(
             monitor.map(|monitor| monitor.channels),
@@ -418,7 +418,7 @@ fn non_gain_levels_refused() {
             "monitor level {levels:?}"
         );
 
-        let bytes = route_pod(&socket(3, 4, "analog-output"), &volume).expect("a route serialises");
+        let bytes = route_pod(&socket(3, 4, "analog-output"), &volume).expect("a route serializes");
         let route = route_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("parses");
         assert_eq!(route.volume.channels, read, "route level {levels:?}");
     }
@@ -531,16 +531,16 @@ fn any_level_pod_reads_back() {
             positions: Vec::new(),
         };
 
-        let node = props_pod(&volume).expect("a level serialises");
+        let node = props_pod(&volume).expect("a level serializes");
         let node = volume_from_pod(Pod::from_bytes(&node).expect("valid pod"));
         assert_eq!(node.as_ref(), Some(&volume));
 
-        let monitor = monitor_props_pod(&volume).expect("a level serialises");
+        let monitor = monitor_props_pod(&volume).expect("a level serializes");
         let monitor = monitor_volume_from_pod(Pod::from_bytes(&monitor).expect("valid pod"));
         assert_eq!(monitor.as_ref(), Some(&volume));
 
         let socket = drawn_route(&mut random);
-        let bytes = route_pod(&socket, &volume).expect("a route serialises");
+        let bytes = route_pod(&socket, &volume).expect("a route serializes");
         let back = route_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("parses");
         assert_eq!(
             (
@@ -562,7 +562,7 @@ fn any_level_pod_reads_back() {
         let nanos = i64::from_ne_bytes(
             (u64::from(random.next_u32()) << 32 | u64::from(random.next_u32())).to_ne_bytes(),
         );
-        let bytes = route_latency_pod(&socket, nanos).expect("a delay serialises");
+        let bytes = route_latency_pod(&socket, nanos).expect("a delay serializes");
         let back = route_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("parses");
         assert_eq!((back.index, back.latency_offset_ns), (socket.index, nanos));
     }

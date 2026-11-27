@@ -19,7 +19,7 @@ scripts/microphone/calibrate/
 └── requirements.txt     # Python deps
 ```
 
-Generated artefacts (cache, datasets, reports) live **outside the
+Generated artifacts (cache, datasets, reports) live **outside the
 repo** at `${XDG_CACHE_HOME:-~/.cache}/biglinux-microphone/calibration/`.
 
 ## Bootstrap
