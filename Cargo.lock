@@ -311,7 +311,6 @@ dependencies = [
  "clap",
  "futures-core",
  "gettext-rs",
- "glib",
  "ladspa-wrapper",
  "libc",
  "serde_json",
