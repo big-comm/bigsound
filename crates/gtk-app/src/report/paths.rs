@@ -11,91 +11,11 @@
 use super::{Verdict, fact, verdict_row};
 use crate::audio::Audio;
 use crate::tr;
-use bigsound_audio::{GlobalId, Graph, NodeKind};
+use bigsound_audio::{GlobalId, Graph};
 use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use std::rc::{Rc, Weak};
-
-/// How far back along the links to walk from a device: a real chain is two
-/// or three hops, and a graph with a loop must still end.
-const DEEPEST: usize = 10;
-
-/// The sinks (`capture` false) or sources sound leaves or enters by,
-/// virtual ones included, by name so the page keeps its order.
-fn endpoints(graph: &Graph, capture: bool) -> Vec<GlobalId> {
-    let wanted = if capture {
-        NodeKind::Source
-    } else {
-        NodeKind::Sink
-    };
-    let mut found: Vec<GlobalId> = graph
-        .nodes()
-        .filter(|node| node.kind == wanted)
-        .map(|node| node.id)
-        .collect();
-    found.sort_by_key(|id| graph.node(*id).map(|node| node.label.clone()));
-    found
-}
-
-/// Every path that touches `device`, in the order the sound travels, the
-/// longest first and each once: a stereo connection is two links.
-fn paths_into(graph: &Graph, device: GlobalId, capture: bool) -> Vec<Vec<GlobalId>> {
-    let mut paths = Vec::new();
-    walk(graph, device, capture, &mut vec![device], &mut paths);
-    if !capture {
-        for path in &mut paths {
-            path.reverse();
-        }
-    }
-    paths.sort_by(|left, right| right.len().cmp(&left.len()).then(left.cmp(right)));
-    paths.dedup();
-    paths
-}
-
-/// Follow the links from `at`: into it for playback, out of it for capture.
-/// A path ends at a program, at another device or at [`DEEPEST`].
-fn walk(
-    graph: &Graph,
-    at: GlobalId,
-    capture: bool,
-    behind: &mut Vec<GlobalId>,
-    paths: &mut Vec<Vec<GlobalId>>,
-) {
-    let next: Vec<GlobalId> = if capture {
-        graph.links_out_of(at).map(|link| link.input_node).collect()
-    } else {
-        graph.links_into(at).map(|link| link.output_node).collect()
-    };
-    let next: Vec<GlobalId> = next.into_iter().filter(|id| !behind.contains(id)).collect();
-    let mut branched = false;
-    for id in next {
-        let Some(node) = graph.node(id) else {
-            continue;
-        };
-        branched = true;
-        behind.push(id);
-        if node.kind.is_device() || behind.len() >= DEEPEST {
-            paths.push(behind.clone());
-        } else {
-            walk(graph, id, capture, behind, paths);
-        }
-        behind.pop();
-    }
-    if !branched && behind.len() > 1 {
-        paths.push(behind.clone());
-    }
-}
-
-/// One path in words.
-fn path_in_words(graph: &Graph, path: &[GlobalId]) -> String {
-    path.iter()
-        .filter_map(|id| graph.node(*id))
-        .map(|node| node.label.as_str())
-        .filter(|name| !name.is_empty())
-        .collect::<Vec<_>>()
-        .join(" → ")
-}
 
 /// A device with each path through it in words.
 fn device_row(graph: &Graph, label: &str, paths: &[Vec<GlobalId>]) -> adw::ExpanderRow {
@@ -119,7 +39,7 @@ fn device_row(graph: &Graph, label: &str, paths: &[Vec<GlobalId>]) -> adw::Expan
     for path in paths {
         row.add_row(
             &adw::ActionRow::builder()
-                .title(path_in_words(graph, path))
+                .title(graph.path_in_words(path))
                 .title_selectable(true)
                 .use_markup(false)
                 .build(),
@@ -202,8 +122,8 @@ impl Paths {
         };
         for (group, capturing) in [(&self.playback, false), (&self.capture, true)] {
             let mut drawn = false;
-            for device in endpoints(graph, capturing) {
-                let paths = paths_into(graph, device, capturing);
+            for device in graph.endpoints(capturing) {
+                let paths = graph.paths_through(device, capturing);
                 let Some(node) = graph.node(device).filter(|_| !paths.is_empty()) else {
                     continue;
                 };
@@ -235,107 +155,5 @@ impl Paths {
             ));
         }
         self.identity.set_visible(true);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use bigsound_audio::{Link, Node};
-
-    /// Every link gets the same made-up pair of ports: this page walks nodes.
-    fn graph_of(nodes: &[(GlobalId, NodeKind, &str)], links: &[(GlobalId, GlobalId)]) -> Graph {
-        let mut graph = Graph::default();
-        for (id, kind, label) in nodes {
-            graph.upsert_node(Node {
-                id: *id,
-                kind: *kind,
-                name: String::from(*label),
-                label: String::from(*label),
-                ..Node::default()
-            });
-        }
-        for (index, (from, to)) in links.iter().enumerate() {
-            graph.upsert_link(Link {
-                id: 1000 + GlobalId::try_from(index).unwrap(),
-                output_node: *from,
-                output_port: 0,
-                input_node: *to,
-                input_port: 0,
-            });
-        }
-        graph
-    }
-
-    fn words(graph: &Graph, device: GlobalId, capture: bool) -> Vec<String> {
-        paths_into(graph, device, capture)
-            .iter()
-            .map(|path| path_in_words(graph, path))
-            .collect()
-    }
-
-    /// Each program is its own line into the device, in the direction the
-    /// sound travels, a stereo connection once and a filter named in the
-    /// middle. Oracle: the Sound Center's paths of the same graphs.
-    #[test]
-    fn paths_in_words() {
-        let fan_in = graph_of(
-            &[
-                (1, NodeKind::Sink, "Fones"),
-                (2, NodeKind::PlaybackStream, "Firefox"),
-                (3, NodeKind::PlaybackStream, "Spotify"),
-            ],
-            &[(2, 1), (2, 1), (3, 1)],
-        );
-        assert_eq!(
-            words(&fan_in, 1, false),
-            ["Firefox → Fones", "Spotify → Fones"]
-        );
-        let filtered = graph_of(
-            &[
-                (1, NodeKind::Source, "Microfone"),
-                (2, NodeKind::CaptureStream, "Redução de ruído"),
-            ],
-            &[(1, 2)],
-        );
-        assert_eq!(words(&filtered, 1, true), ["Microfone → Redução de ruído"]);
-        let classless = graph_of(
-            &[
-                (1, NodeKind::Sink, "Áudio interno"),
-                (2, NodeKind::Other, "jamesdsp_filter"),
-                (3, NodeKind::Sink, "JamesDSP Sink"),
-            ],
-            &[(2, 1), (3, 2)],
-        );
-        assert_eq!(
-            words(&classless, 1, false),
-            ["JamesDSP Sink → jamesdsp_filter → Áudio interno"]
-        );
-    }
-
-    /// A loop a misconfigured filter builds still ends, and the devices keep
-    /// their order by name.
-    #[test]
-    fn loops_end_devices_ordered() {
-        let looped = graph_of(
-            &[
-                (1, NodeKind::Sink, "Saída"),
-                (2, NodeKind::PlaybackStream, "A"),
-                (3, NodeKind::PlaybackStream, "B"),
-            ],
-            &[(2, 1), (3, 2), (2, 3)],
-        );
-        let paths = paths_into(&looped, 1, false);
-        assert!(!paths.is_empty() && paths.iter().all(|path| path.len() <= DEEPEST));
-        let devices_graph = graph_of(
-            &[
-                (9, NodeKind::Sink, "Zebra"),
-                (2, NodeKind::Sink, "Alpha"),
-                (5, NodeKind::Source, "Microfone"),
-            ],
-            &[],
-        );
-        assert_eq!(endpoints(&devices_graph, false), vec![2, 9]);
-        assert_eq!(endpoints(&devices_graph, true), vec![5]);
     }
 }

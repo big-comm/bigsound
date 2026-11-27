@@ -996,6 +996,88 @@ impl Graph {
     pub fn has_monitor(&self, node: GlobalId) -> bool {
         self.ports_of(node).any(|port| port.monitor)
     }
+
+    /// The sinks (`capture` false) or sources sound leaves or enters by,
+    /// virtual ones included, sorted by label so a page keeps its order
+    /// across boots.
+    #[must_use]
+    pub fn endpoints(&self, capture: bool) -> Vec<GlobalId> {
+        let wanted = if capture {
+            NodeKind::Source
+        } else {
+            NodeKind::Sink
+        };
+        let mut found: Vec<GlobalId> = self
+            .nodes()
+            .filter(|node| node.kind == wanted)
+            .map(|node| node.id)
+            .collect();
+        found.sort_by_key(|id| self.node(*id).map(|node| node.label.clone()));
+        found
+    }
+
+    /// Every path that touches `device`, source first in the order the sound
+    /// travels, the longest first and each once: a stereo connection is two
+    /// links. A path ends at a program, at another device or after ten nodes,
+    /// which also ends a loop.
+    #[must_use]
+    pub fn paths_through(&self, device: GlobalId, capture: bool) -> Vec<Vec<GlobalId>> {
+        let mut paths = Vec::new();
+        self.walk_paths(device, capture, &mut vec![device], &mut paths);
+        if !capture {
+            for path in &mut paths {
+                path.reverse();
+            }
+        }
+        paths.sort_by(|left, right| right.len().cmp(&left.len()).then(left.cmp(right)));
+        paths.dedup();
+        paths
+    }
+
+    /// Follow the links from `at`: into it for playback, out of it for capture.
+    fn walk_paths(
+        &self,
+        at: GlobalId,
+        capture: bool,
+        behind: &mut Vec<GlobalId>,
+        paths: &mut Vec<Vec<GlobalId>>,
+    ) {
+        let next: Vec<GlobalId> = if capture {
+            self.links_out_of(at).map(|link| link.input_node).collect()
+        } else {
+            self.links_into(at).map(|link| link.output_node).collect()
+        };
+        let next: Vec<GlobalId> = next.into_iter().filter(|id| !behind.contains(id)).collect();
+        let mut branched = false;
+        for id in next {
+            let Some(node) = self.node(id) else {
+                continue;
+            };
+            branched = true;
+            behind.push(id);
+            if node.kind.is_device() || behind.len() >= DEEPEST {
+                paths.push(behind.clone());
+            } else {
+                self.walk_paths(id, capture, behind, paths);
+            }
+            behind.pop();
+        }
+        // A path that ended without branching reached a program.
+        if !branched && behind.len() > 1 {
+            paths.push(behind.clone());
+        }
+    }
+
+    /// The labels along `path` joined by arrows, unlabeled nodes left out.
+    #[must_use]
+    pub fn path_in_words(&self, path: &[GlobalId]) -> String {
+        path.iter()
+            .filter_map(|id| self.node(*id))
+            .map(|node| node.label.as_str())
+            .filter(|label| !label.is_empty())
+            .collect::<Vec<_>>()
+            .join(" → ")
+    }
 }
 
 #[cfg(test)]

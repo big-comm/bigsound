@@ -754,3 +754,60 @@ fn default_names_only_devices() {
     graph.set_default_sink(Some(String::from("speakers")));
     assert_eq!(graph.default_sink().map(|sink| sink.id), Some(3));
 }
+
+/// Two programs into the speakers, one through a filter and over a stereo
+/// pair of links, and a microphone into a call.
+#[test]
+fn paths_read_source_to_device() {
+    let mut graph = Graph::default();
+    graph.upsert_node(node(1, NodeKind::PlaybackStream, "firefox"));
+    graph.upsert_node(node(2, NodeKind::Other, "equalizer"));
+    graph.upsert_node(node(3, NodeKind::Sink, "speakers"));
+    graph.upsert_node(node(4, NodeKind::PlaybackStream, "spotify"));
+    graph.upsert_node(node(5, NodeKind::Source, "microphone"));
+    graph.upsert_node(node(6, NodeKind::CaptureStream, "discord"));
+    graph.upsert_node(node(7, NodeKind::Sink, "headphones"));
+    for (id, from, to) in [(20, 1, 2), (21, 1, 2), (22, 2, 3), (23, 4, 3), (24, 5, 6)] {
+        graph.upsert_port(port(id * 10, from, PortDirection::Output, false));
+        graph.upsert_port(port(id * 10 + 1, to, PortDirection::Input, false));
+        graph.upsert_link(Link {
+            id,
+            output_node: from,
+            output_port: id * 10,
+            input_node: to,
+            input_port: id * 10 + 1,
+        });
+    }
+    assert_eq!(graph.paths_through(3, false), vec![vec![1, 2, 3], vec![4, 3]]);
+    assert_eq!(graph.paths_through(5, true), vec![vec![5, 6]]);
+    assert!(graph.paths_through(7, false).is_empty());
+    assert_eq!(graph.path_in_words(&[1, 2, 3]), "firefox → equalizer → speakers");
+    assert_eq!(graph.endpoints(false), vec![7, 3], "sinks by label");
+    assert_eq!(graph.endpoints(true), vec![5]);
+}
+
+/// A chain ends at another device even when the node between has no class,
+/// and a loop a misconfigured filter builds still ends.
+#[test]
+fn paths_end_at_devices_and_loops() {
+    let mut graph = Graph::default();
+    graph.upsert_node(node(1, NodeKind::Sink, "internal audio"));
+    graph.upsert_node(node(2, NodeKind::Other, "jamesdsp_filter"));
+    graph.upsert_node(node(3, NodeKind::Sink, "JamesDSP Sink"));
+    graph.upsert_node(node(4, NodeKind::Sink, "loop out"));
+    graph.upsert_node(node(5, NodeKind::PlaybackStream, "a"));
+    graph.upsert_node(node(6, NodeKind::PlaybackStream, "b"));
+    for (id, from, to) in [(20, 2, 1), (21, 3, 2), (22, 5, 4), (23, 6, 5), (24, 5, 6)] {
+        graph.upsert_port(port(id * 10, from, PortDirection::Output, false));
+        graph.upsert_port(port(id * 10 + 1, to, PortDirection::Input, false));
+        graph.upsert_link(Link {
+            id,
+            output_node: from,
+            output_port: id * 10,
+            input_node: to,
+            input_port: id * 10 + 1,
+        });
+    }
+    assert_eq!(graph.paths_through(1, false), vec![vec![3, 2, 1]]);
+    assert_eq!(graph.paths_through(4, false), vec![vec![6, 5, 4]]);
+}
