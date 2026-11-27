@@ -53,6 +53,11 @@ disallowed-methods = [
     { path = "gtk4::builders::ScaleBuilder::build", reason = "takes every wheel turn over it, so scrolling a page moves the slider; pass the builder to `big_gtk_kit::slider::build`" },
     { path = "gtk4::FileDialog::builder", reason = "opens GTK's own picker instead of the desktop's; use `big_gtk_kit::file_dialog::present`, which asks the portal first" },
     { path = "gtk4::FileDialog::new", reason = "opens GTK's own picker instead of the desktop's; use `big_gtk_kit::file_dialog::present`, which asks the portal first" },
+    { path = "libadwaita::ComboRow::new", reason = "cuts every choice at 20 characters and leaves it unnamed for a screen reader; pass `adw::ComboRow::builder()` to `big_relm4_components::input::dropdown::build`" },
+    { path = "libadwaita::builders::ComboRowBuilder::build", reason = "cuts every choice at 20 characters and leaves it unnamed for a screen reader; pass the builder to `big_relm4_components::input::dropdown::build`" },
+    { path = "gtk4::DropDown::new", reason = "leaves every choice unnamed for a screen reader; pass `gtk::DropDown::builder()` to `big_relm4_components::input::dropdown::build_drop_down`" },
+    { path = "gtk4::DropDown::from_strings", reason = "leaves every choice unnamed for a screen reader; use `big_relm4_components::input::dropdown::from_strings`" },
+    { path = "gtk4::builders::DropDownBuilder::build", reason = "leaves every choice unnamed for a screen reader; pass the builder to `big_relm4_components::input::dropdown::build_drop_down`" },
     # <<< big-gtk-kit bans
     # big-os-kit's owners, from big-gtk-kit's shared/clippy.toml.
     { path = "std::fs::rename", reason = "replace a file's contents with `big_os_kit::storage::atomic_write` (or its `_private`, `_durable` and `create` forms); move an entry with `big_os_kit::file_io::rename`" },
