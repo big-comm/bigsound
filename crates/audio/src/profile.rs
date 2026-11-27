@@ -130,11 +130,13 @@ fn classes_of(value: &Value) -> (u32, u32) {
     (sinks, sources)
 }
 
-/// The bytes that put a card on one of its profiles.
+/// The bytes that put a card on one of its profiles, saved as WirePlumber
+/// saves a person's choice.
 ///
 /// # Errors
-/// As [`crate::route::props_pod`].
-pub(crate) fn profile_pod(index: i32) -> Result<Vec<u8>, String> {
+/// Only if the profile cannot be serialized, which would be a bug here rather
+/// than anything the server did.
+pub fn profile_pod(index: i32) -> Result<Vec<u8>, String> {
     serialize(&Value::Object(Object {
         type_: spa::sys::SPA_TYPE_OBJECT_ParamProfile,
         id: spa::sys::SPA_PARAM_Profile,

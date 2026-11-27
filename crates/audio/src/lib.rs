@@ -77,8 +77,8 @@ pub use health::{
     watch as watch_health,
 };
 pub use meter::{CLIP_LEVEL, ClipMarks, peak_dbfs};
-pub use named_metadata::read_metadata;
-pub use profile::Profile;
+pub use named_metadata::{metadata_name, read_metadata};
+pub use profile::{Profile, profile_pod};
 pub use route::{Availability, Iec958Codec, Route, Volume, channel_abbreviation};
 pub use runtime::{AudioCommand, AudioEvent, Connected, GraphExtension};
 pub use spectrum::{

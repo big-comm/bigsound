@@ -378,11 +378,11 @@ pub(super) fn watch_defaults(
             move |subject, key, _type, value| {
                 match key {
                     Some("default.audio.sink") => {
-                        let name = value.and_then(named_in_json);
+                        let name = value.and_then(crate::metadata_name);
                         building.graph.borrow_mut().set_default_sink(name);
                     }
                     Some("default.audio.source") => {
-                        let name = value.and_then(named_in_json);
+                        let name = value.and_then(crate::metadata_name);
                         building.graph.borrow_mut().set_default_source(name);
                     }
                     // **Where a stream has been told to play**, which is not the
@@ -593,51 +593,4 @@ pub(super) fn watch_named_metadata(
             name: name.to_owned(),
         },
     );
-}
-
-/// The metadata carries `{"name":"alsa_output…"}` rather than a bare name.
-///
-/// **SPA JSON, not JSON.** The colon is optional there, and WirePlumber
-/// restores a chosen device as `{ "name""alsa_output…" }`, which a JSON parser
-/// refuses whole. So the key is found by hand and only the string after it is
-/// read as JSON, escapes included.
-fn named_in_json(value: &str) -> Option<String> {
-    let (_, rest) = value.split_once("\"name\"")?;
-    let rest = rest.trim_start();
-    let rest = rest.strip_prefix(':').unwrap_or(rest);
-    serde_json::Deserializer::from_str(rest)
-        .into_iter::<String>()
-        .next()?
-        .ok()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::named_in_json;
-
-    /// The default keys as WirePlumber writes them, in SPA JSON: the colon is
-    /// optional, as in `pw-metadata`'s print of a choice WirePlumber restored
-    /// at boot, and a name keeps JSON's escapes. One cut short is no name.
-    #[test]
-    fn default_name_from_metadata() {
-        let cases = [
-            (
-                r#"{"name":"alsa_output.pci-0000_00_1f.3.analog-stereo"}"#,
-                Some("alsa_output.pci-0000_00_1f.3.analog-stereo"),
-            ),
-            (
-                r#"{ "name""alsa_input.usb-Sonix.analog-stereo" }"#,
-                Some("alsa_input.usb-Sonix.analog-stereo"),
-            ),
-            (r#"{ "name": "a\"b" }"#, Some("a\"b")),
-            (r#"{"name":"back\\slash"}"#, Some("back\\slash")),
-            (r#"{"name":"tab\there"}"#, Some("tab\there")),
-            (r#"{ "name": "aé😀" }"#, Some("aé😀")),
-            (r#"{"name":"cut"#, None),
-            (r#"{"other":"x"}"#, None),
-        ];
-        for (value, name) in cases {
-            assert_eq!(named_in_json(value).as_deref(), name, "{value}");
-        }
-    }
 }

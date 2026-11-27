@@ -210,3 +210,54 @@ fn bind(
         .register();
     reading.borrow_mut().bound = Some((listener, metadata));
 }
+
+/// The device name in a default-device metadata value such as
+/// `{"name":"alsa_output…"}`, or `None` when the value names none.
+///
+/// The value is SPA JSON, not JSON: the colon is optional there, and
+/// WirePlumber restores a chosen device as `{ "name""alsa_output…" }`, which a
+/// JSON parser refuses whole. So the key is found by hand and only the string
+/// after it is read as JSON, escapes included.
+#[must_use]
+pub fn metadata_name(value: &str) -> Option<String> {
+    let (_, rest) = value.split_once("\"name\"")?;
+    let rest = rest.trim_start();
+    let rest = rest.strip_prefix(':').unwrap_or(rest);
+    serde_json::Deserializer::from_str(rest)
+        .into_iter::<String>()
+        .next()?
+        .ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::metadata_name;
+
+    /// The default keys as WirePlumber writes them, in SPA JSON: the colon is
+    /// optional, as in `pw-metadata`'s print of a choice WirePlumber restored
+    /// at boot, and a name keeps JSON's escapes. One cut short is no name.
+    #[test]
+    fn default_name_from_metadata() {
+        let cases = [
+            (
+                r#"{"name":"alsa_output.pci-0000_00_1f.3.analog-stereo"}"#,
+                Some("alsa_output.pci-0000_00_1f.3.analog-stereo"),
+            ),
+            (
+                r#"{ "name""alsa_input.usb-Sonix.analog-stereo" }"#,
+                Some("alsa_input.usb-Sonix.analog-stereo"),
+            ),
+            (r#"{ "name": "a\"b" }"#, Some("a\"b")),
+            (r#"{"name":"a\",\"name\":\"b"}"#, Some(r#"a","name":"b"#)),
+            (r#"{"name":"back\\slash"}"#, Some("back\\slash")),
+            (r#"{"name":"tab\there"}"#, Some("tab\there")),
+            (r#"{ "name": "aé😀" }"#, Some("aé😀")),
+            (r#"{ "name": "a\u00e9\ud83d\ude00" }"#, Some("aé😀")),
+            (r#"{"name":"cut"#, None),
+            (r#"{"other":"x"}"#, None),
+        ];
+        for (value, name) in cases {
+            assert_eq!(metadata_name(value).as_deref(), name, "{value}");
+        }
+    }
+}
