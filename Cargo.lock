@@ -193,7 +193,7 @@ dependencies = [
 [[package]]
 name = "big-gtk-kit"
 version = "0.1.0"
-source = "git+file:///code/big-gtk-kit?rev=d39bf75c5848042965e867a07ddb3adb04dd7511#d39bf75c5848042965e867a07ddb3adb04dd7511"
+source = "git+file:///code/big-gtk-kit?rev=b99d5eb5ac4be649cd114d3762ff571defdbc3d4#b99d5eb5ac4be649cd114d3762ff571defdbc3d4"
 dependencies = [
  "futures-channel",
  "gdk4-wayland",
@@ -220,7 +220,7 @@ dependencies = [
 [[package]]
 name = "big-os-kit"
 version = "0.1.0"
-source = "git+file:///code/big-gtk-kit?rev=d39bf75c5848042965e867a07ddb3adb04dd7511#d39bf75c5848042965e867a07ddb3adb04dd7511"
+source = "git+file:///code/big-gtk-kit?rev=b99d5eb5ac4be649cd114d3762ff571defdbc3d4#b99d5eb5ac4be649cd114d3762ff571defdbc3d4"
 dependencies = [
  "base64",
  "bon",
