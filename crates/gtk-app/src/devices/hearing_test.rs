@@ -185,7 +185,9 @@ fn framed(pages: &gtk::Stack) -> adw::ToolbarView {
     content.append(pages);
     content.append(&note);
     let view = adw::ToolbarView::new();
-    view.add_top_bar(&adw::HeaderBar::new());
+    view.add_top_bar(&big_gtk_kit::window_handle::header_bar(
+        adw::HeaderBar::builder(),
+    ));
     view.set_content(Some(&content));
     view
 }

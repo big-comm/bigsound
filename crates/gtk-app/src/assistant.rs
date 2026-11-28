@@ -337,7 +337,9 @@ impl Assistant {
         ));
         column.append(&footer);
         let content = adw::ToolbarView::new();
-        content.add_top_bar(&adw::HeaderBar::new());
+        content.add_top_bar(&big_gtk_kit::window_handle::header_bar(
+            adw::HeaderBar::builder(),
+        ));
         content.set_content(Some(&column));
         Rc::new(Assistant {
             pages,

@@ -296,7 +296,9 @@ pub(crate) fn content(pages: &gtk::Stack) -> adw::ToolbarView {
         .child(&clamp)
         .build();
     let root = adw::ToolbarView::new();
-    root.add_top_bar(&adw::HeaderBar::new());
+    root.add_top_bar(&big_gtk_kit::window_handle::header_bar(
+        adw::HeaderBar::builder(),
+    ));
     root.set_content(Some(&scrolled));
     root
 }

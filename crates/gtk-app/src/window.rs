@@ -75,7 +75,8 @@ fn content_view(
         .build();
     // Else the button is named after the items of its popover.
     menu.update_property(&[gtk::accessible::Property::Label(&tr("Main menu"))]);
-    let header = adw::HeaderBar::builder().show_title(titled).build();
+    let header =
+        big_gtk_kit::window_handle::header_bar(adw::HeaderBar::builder().show_title(titled));
     header.pack_end(&menu);
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
@@ -927,7 +928,9 @@ fn status_page() -> (
     column.append(&start);
     status.set_child(Some(&column));
     let view = adw::ToolbarView::new();
-    view.add_top_bar(&adw::HeaderBar::new());
+    view.add_top_bar(&big_gtk_kit::window_handle::header_bar(
+        adw::HeaderBar::builder(),
+    ));
     view.set_content(Some(&status));
     (view, status, spinner, detail, start)
 }
@@ -938,7 +941,9 @@ fn split_view(
     content_page: &adw::NavigationPage,
 ) -> adw::NavigationSplitView {
     let sidebar_view = adw::ToolbarView::new();
-    sidebar_view.add_top_bar(&adw::HeaderBar::new());
+    sidebar_view.add_top_bar(&big_gtk_kit::window_handle::header_bar(
+        adw::HeaderBar::builder(),
+    ));
     sidebar_view.set_content(Some(sidebar));
     let sidebar_page = adw::NavigationPage::new(&sidebar_view, "BigSound");
     adw::NavigationSplitView::builder()

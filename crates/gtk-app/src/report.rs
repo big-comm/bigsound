@@ -199,7 +199,9 @@ fn leading_row(title: &str, subtitle: &str) -> adw::ActionRow {
 /// A page of the report under its own header, with the way back.
 fn subpage(title: &str, content: &gtk::Box) -> adw::NavigationPage {
     let toolbar = adw::ToolbarView::new();
-    toolbar.add_top_bar(&adw::HeaderBar::new());
+    toolbar.add_top_bar(&big_gtk_kit::window_handle::header_bar(
+        adw::HeaderBar::builder(),
+    ));
     toolbar.set_content(Some(
         &gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
@@ -262,7 +264,7 @@ impl Details {
             .label(tr("Check again"))
             .sensitive(false)
             .build();
-        let header = adw::HeaderBar::new();
+        let header = big_gtk_kit::window_handle::header_bar(adw::HeaderBar::builder());
         header.pack_end(&again);
         // A focused label selects all its text: the pointer selects in it.
         let summary = gtk::Label::builder()
@@ -338,7 +340,7 @@ impl Front {
         copy.set_sensitive(false);
         copy.add_css_class("suggested-action");
         copy.update_property(&[gtk::accessible::Property::Label(&tr("Copy the report"))]);
-        let header = adw::HeaderBar::new();
+        let header = big_gtk_kit::window_handle::header_bar(adw::HeaderBar::builder());
         header.pack_start(&copy);
         let intro = gtk::Label::builder()
             .label(tr("Copy it and send it to whoever is helping you. Addresses, names and serial numbers leave before it is copied."))
