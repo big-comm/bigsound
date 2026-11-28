@@ -755,6 +755,7 @@ fn tone_on_one_channel(audio: &AudioConnection, hdmi: u32) {
     audio.send(AudioCommand::WatchLevels {
         nodes: vec![(hdmi, true)],
     });
+    #[cfg(feature = "spectrum")]
     audio.send(AudioCommand::WatchSpectrum { node: Some(hdmi) });
     audio.send(AudioCommand::TestTone {
         device: hdmi,
@@ -780,24 +781,27 @@ fn tone_on_one_channel(audio: &AudioConnection, hdmi: u32) {
         matches!(event, AudioEvent::Level { node, peak } if node == hdmi && peak > 0.1)
             .then_some(())
     });
-    let tone_band = (0..bigsound_audio::SPECTRUM_BANDS)
-        .find(|&band| {
-            let (low, high) = bigsound_audio::spectrum_band_hz(band);
-            (low..high).contains(&440.0)
-        })
-        .expect("440 Hz is in the spectrum's range");
-    wait_for(
-        audio,
-        "the tone loudest in its band of the spectrum",
-        |event| {
-            let AudioEvent::Spectrum { node, bands } = event else {
-                return None;
-            };
-            let loudest = (0..bands.len()).max_by(|a, b| bands[*a].total_cmp(&bands[*b]))?;
-            (node == hdmi && loudest == tone_band && bands[loudest] > -40.0).then_some(())
-        },
-    );
-    audio.send(AudioCommand::WatchSpectrum { node: None });
+    #[cfg(feature = "spectrum")]
+    {
+        let tone_band = (0..bigsound_audio::SPECTRUM_BANDS)
+            .find(|&band| {
+                let (low, high) = bigsound_audio::spectrum_band_hz(band);
+                (low..high).contains(&440.0)
+            })
+            .expect("440 Hz is in the spectrum's range");
+        wait_for(
+            audio,
+            "the tone loudest in its band of the spectrum",
+            |event| {
+                let AudioEvent::Spectrum { node, bands } = event else {
+                    return None;
+                };
+                let loudest = (0..bands.len()).max_by(|a, b| bands[*a].total_cmp(&bands[*b]))?;
+                (node == hdmi && loudest == tone_band && bands[loudest] > -40.0).then_some(())
+            },
+        );
+        audio.send(AudioCommand::WatchSpectrum { node: None });
+    }
     wait_for_graph(audio, "the tone to stop by itself", |graph| {
         named(graph, bigsound_audio::TEST_TONE_NODE).is_none()
     });

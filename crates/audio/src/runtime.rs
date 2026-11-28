@@ -59,6 +59,7 @@ pub enum AudioEvent {
     },
     /// The spectrum of the node a [`AudioCommand::WatchSpectrum`] named, at
     /// the pace of its [`AudioEvent::Level`].
+    #[cfg(feature = "spectrum")]
     Spectrum {
         /// The node being metered.
         node: GlobalId,
@@ -147,6 +148,7 @@ pub enum AudioCommand {
     },
     /// Have the level tap of `node`, which [`AudioCommand::WatchLevels`] asks
     /// for, tell its spectrum too ([`AudioEvent::Spectrum`]); `None` stops it.
+    #[cfg(feature = "spectrum")]
     WatchSpectrum {
         /// The metered node, or `None` for no spectrum.
         node: Option<GlobalId>,

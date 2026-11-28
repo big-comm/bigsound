@@ -60,6 +60,7 @@ mod pod;
 mod profile;
 mod route;
 mod runtime;
+#[cfg(feature = "spectrum")]
 mod spectrum;
 mod tone;
 #[cfg(test)]
@@ -81,6 +82,7 @@ pub use named_metadata::{metadata_name, read_metadata};
 pub use profile::{Profile, profile_pod};
 pub use route::{Availability, Iec958Codec, Route, Volume, channel_abbreviation};
 pub use runtime::{AudioCommand, AudioEvent, Connected, GraphExtension};
+#[cfg(feature = "spectrum")]
 pub use spectrum::{
     BANDS as SPECTRUM_BANDS, FLOOR_DB as SPECTRUM_FLOOR_DB, HIGH_HZ as SPECTRUM_HIGH_HZ,
     LOW_HZ as SPECTRUM_LOW_HZ, band_hz as spectrum_band_hz,
@@ -218,7 +220,9 @@ pub fn read_once(identity: Identity, patience: std::time::Duration) -> Result<Gr
             // A one-shot read asked for no meters, so this is somebody else's
             // level arriving on a shared channel; it says nothing about whether
             // the graph has settled.
-            Ok(AudioEvent::Level { .. } | AudioEvent::Spectrum { .. }) => {}
+            Ok(AudioEvent::Level { .. }) => {}
+            #[cfg(feature = "spectrum")]
+            Ok(AudioEvent::Spectrum { .. }) => {}
             // Nobody asked for one on this connection.
             Ok(AudioEvent::RoundtripDone) => {}
             // Quiet for `SETTLED` with something in hand: the burst is over.

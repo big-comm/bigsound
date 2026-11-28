@@ -14,7 +14,9 @@
 //! the person is looking at.
 
 use std::cell::{Cell, RefCell};
+#[cfg(feature = "spectrum")]
 use std::sync::Arc;
+#[cfg(feature = "spectrum")]
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
@@ -22,6 +24,7 @@ use pipewire as pw;
 use pw::spa;
 
 use crate::graph::GlobalId;
+#[cfg(feature = "spectrum")]
 use crate::spectrum::Spectrum;
 
 /// How often a level is worth sending up.
@@ -43,8 +46,10 @@ struct Tap {
     sent_at: Instant,
     levels: flume::Sender<crate::AudioEvent>,
     /// The spectrum of what the tap hears, for the one tap asked for it.
+    #[cfg(feature = "spectrum")]
     spectrum: Option<Box<Spectrum>>,
     /// The rate the stream runs at, which its format listener keeps.
+    #[cfg(feature = "spectrum")]
     rate: Arc<AtomicU32>,
 }
 
@@ -58,6 +63,7 @@ pub(crate) struct Meter {
     _listener: pw::stream::StreamListener<Tap>,
     // A listener of its own, so the main thread's format callback never
     // touches what the realtime thread holds.
+    #[cfg(feature = "spectrum")]
     _format: pw::stream::StreamListener<()>,
     _stream: pw::stream::StreamRc,
 }
@@ -81,6 +87,7 @@ impl Meter {
         let props = tap_properties(identity, target, of_a_sink);
         let stream = pw::stream::StreamRc::new(core.clone(), identity.meter_name, props)?;
 
+        #[cfg(feature = "spectrum")]
         let rate = Arc::new(AtomicU32::new(0));
         let listener = stream
             .add_local_listener_with_user_data(Tap {
@@ -88,11 +95,14 @@ impl Meter {
                 peak: 0.0,
                 sent_at: Instant::now(),
                 levels,
+                #[cfg(feature = "spectrum")]
                 spectrum: analyzes.then(|| Box::new(Spectrum::new())),
+                #[cfg(feature = "spectrum")]
                 rate: rate.clone(),
             })
             .process(|stream, tap| tap.take_level(stream))
             .register()?;
+        #[cfg(feature = "spectrum")]
         let format = stream
             .add_local_listener::<()>()
             .param_changed(move |_, (), id, param| {
@@ -123,6 +133,7 @@ impl Meter {
         Ok(Self {
             analyzes,
             _listener: listener,
+            #[cfg(feature = "spectrum")]
             _format: format,
             _stream: stream,
         })
@@ -138,11 +149,14 @@ impl Tap {
         };
         for data in buffer.datas_mut() {
             let chunk = data.chunk();
-            let (offset, size, stride) = (chunk.offset(), chunk.size(), chunk.stride());
+            let (offset, size) = (chunk.offset(), chunk.size());
+            #[cfg(feature = "spectrum")]
+            let stride = chunk.stride();
             let Some(bytes) = data.data().and_then(|bytes| written(bytes, offset, size)) else {
                 continue;
             };
             self.peak = self.peak.max(loudest(bytes));
+            #[cfg(feature = "spectrum")]
             if let Some(spectrum) = self.spectrum.as_mut() {
                 spectrum.push(bytes, usize::try_from(stride / 4).unwrap_or(1));
             }
@@ -158,6 +172,7 @@ impl Tap {
             node: self.node,
             peak,
         });
+        #[cfg(feature = "spectrum")]
         if let Some(spectrum) = self.spectrum.as_mut() {
             let bands = spectrum.bands(self.rate.load(Ordering::Relaxed));
             let _ = self.levels.try_send(crate::AudioEvent::Spectrum {
@@ -393,6 +408,7 @@ impl Meters {
     /// Have the tap of `node` tell its spectrum too, and no other; the tap
     /// opens again with or without it. A node not metered gets none until
     /// it is.
+    #[cfg(feature = "spectrum")]
     pub(crate) fn analyze(
         &self,
         core: &pw::core::CoreRc,

@@ -14,7 +14,12 @@ flume = "0.12"
 log = { version = "0.4", features = ["std"] }
 serde_json.workspace = true
 # The spectrum of a level tap; the microphone engine uses it already.
-rustfft = "6"
+rustfft = { version = "6", optional = true }
+
+[features]
+default = ["spectrum"]
+# A level tap that also tells its spectrum (`AudioCommand::WatchSpectrum`).
+spectrum = ["dep:rustfft"]
 
 [lints]
 workspace = true

@@ -44,6 +44,7 @@ pub(super) fn apply(building: &Rc<Building>, command: &AudioCommand) {
             );
         }
         AudioCommand::WatchLevels { nodes } => watch_levels(building, nodes),
+        #[cfg(feature = "spectrum")]
         AudioCommand::WatchSpectrum { node } => watch_spectrum(building, *node),
         AudioCommand::ChooseOutput {
             card,
@@ -173,7 +174,6 @@ fn level_change(command: &AudioCommand) -> Option<(Level, LevelChange<'_>)> {
         | AudioCommand::PlayOn { .. }
         | AudioCommand::RecordFrom { .. }
         | AudioCommand::WatchLevels { .. }
-        | AudioCommand::WatchSpectrum { .. }
         | AudioCommand::ChooseOutput { .. }
         | AudioCommand::ChooseProfile { .. }
         | AudioCommand::SetLatencyOffset { .. }
@@ -189,6 +189,8 @@ fn level_change(command: &AudioCommand) -> Option<(Level, LevelChange<'_>)> {
         | AudioCommand::Extension(_)
         | AudioCommand::Reconnect
         | AudioCommand::Shutdown => return None,
+        #[cfg(feature = "spectrum")]
+        AudioCommand::WatchSpectrum { .. } => return None,
     })
 }
 
@@ -237,6 +239,7 @@ fn watch_levels(building: &Building, nodes: &[(GlobalId, bool)]) {
     }
 }
 
+#[cfg(feature = "spectrum")]
 fn watch_spectrum(building: &Building, node: Option<GlobalId>) {
     if let Some(core) = building.core.borrow().clone() {
         building.meters.analyze(
