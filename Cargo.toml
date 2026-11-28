@@ -23,8 +23,8 @@ serde_json = "1"
 # The crates of big-gtk-kit, all at one revision. Development pin on the local
 # checkout until the kit is published: a file:// source cannot ship, so it moves
 # to https://github.com/biglinux/big-gtk-kit, same revision, before a release.
-big-gtk-kit = { git = "file:///code/big-gtk-kit", rev = "ee4a97cb1846e82e814ade8e411ebad30f17759f" }
-big-os-kit = { git = "file:///code/big-gtk-kit", rev = "ee4a97cb1846e82e814ade8e411ebad30f17759f" }
+big-gtk-kit = { git = "file:///code/big-gtk-kit", rev = "de6ae1f919f2dd124c4af143b93a828934fac897" }
+big-os-kit = { git = "file:///code/big-gtk-kit", rev = "de6ae1f919f2dd124c4af143b93a828934fac897" }
 
 [workspace.lints.rust]
 # An API its library replaced: read the docs of the locked version for the successor.
