@@ -82,8 +82,15 @@ const FLOOR_RMS_MS: f32 = 50.0;
 const SHARE_ATTACK_MS: f32 = 10.0;
 const SHARE_RELEASE_MS: f32 = 1000.0;
 
-/// Floor on the level before log10, so silence maps to a finite -200 dBFS.
-const PEAK_FLOOR: f32 = 1.0e-10;
+/// The mean squares of `MAKEUP_FULL_DB` and `MAKEUP_NONE_DB`.
+const MAKEUP_FULL_POWER: f32 = 1.0e-4;
+const MAKEUP_NONE_POWER: f32 = 1.0e-5;
+
+/// The detector level where the knee of a compressor at `threshold_db`
+/// starts.
+fn knee_start(threshold_db: f32) -> f32 {
+    10.0_f32.powf((threshold_db - KNEE_DB * 0.5 + DETECTOR_OFFSET_DB) / 20.0)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LoudnessParams {
@@ -125,6 +132,9 @@ impl Default for LoudnessParams {
 struct Compressor {
     detector: PeakHold,
     threshold_db: f32,
+    /// The detector level where the knee starts: below it the gain
+    /// reduction is 0 and its log is not taken.
+    knee_start: f32,
     ratio: f32,
     makeup_db: Smoothed,
     attack_coef: f32,
@@ -144,6 +154,7 @@ impl Compressor {
         Self {
             detector: PeakHold::new(sample_rate, DETECTOR_HOLD_MS, DETECTOR_RELEASE_MS),
             threshold_db: THRESHOLD_AT_ZERO_DB,
+            knee_start: knee_start(THRESHOLD_AT_ZERO_DB),
             ratio: RATIO_AT_ZERO,
             makeup_db: Smoothed::new(sample_rate, 0.0),
             attack_coef: one_pole_coef(sample_rate, COMPRESSOR_ATTACK_MS),
@@ -172,6 +183,7 @@ impl Compressor {
     fn set_amount(&mut self, amount: f32, target_ceiling_db: f32) {
         let a = amount.clamp(0.0, 1.0);
         self.threshold_db = THRESHOLD_AT_ZERO_DB - THRESHOLD_RANGE_DB * a;
+        self.knee_start = knee_start(self.threshold_db);
         self.ratio = RATIO_AT_ZERO + RATIO_RANGE * a;
 
         // Expected gain reduction for a 0 dBFS input peak, in dB.
@@ -185,11 +197,14 @@ impl Compressor {
     fn process_stereo(&mut self, l: f32, r: f32) -> (f32, f32) {
         // Stereo-linked level, measured above 0 dBFS as well.
         let level = self.detector.process(l.abs().max(r.abs()));
-        let peak_db = 20.0 * level.max(PEAK_FLOOR).log10() - DETECTOR_OFFSET_DB;
 
         // Soft-knee gain reduction calculation.
-        let over = peak_db - self.threshold_db;
         let half_knee = KNEE_DB * 0.5;
+        let over = if level <= self.knee_start {
+            -half_knee
+        } else {
+            20.0 * level.log10() - DETECTOR_OFFSET_DB - self.threshold_db
+        };
         let target_gr_db = if over <= -half_knee {
             0.0
         } else if over >= half_knee {
@@ -210,7 +225,7 @@ impl Compressor {
         self.gain_db = flush_denormal(target_gr_db + coef * (self.gain_db - target_gr_db));
 
         let total_db = self.gain_db + self.makeup_db.tick() * self.makeup_share(l, r);
-        let gain = 10.0_f32.powf(total_db / 20.0);
+        let gain = (total_db * (std::f32::consts::LN_10 / 20.0)).exp();
         (l * gain, r * gain)
     }
 
@@ -220,9 +235,18 @@ impl Compressor {
     fn makeup_share(&mut self, l: f32, r: f32) -> f32 {
         let power = 0.5 * (l * l + r * r);
         self.power = flush_denormal(power + self.power_coef * (self.power - power));
-        let level_db = 10.0 * self.power.max(PEAK_FLOOR).log10();
-        let x = ((level_db - MAKEUP_NONE_DB) / (MAKEUP_FULL_DB - MAKEUP_NONE_DB)).clamp(0.0, 1.0);
-        let target = x * x * (3.0 - 2.0 * x);
+        // The share is 1 above the range and 0 below it: the log is taken
+        // only in between, where music seldom is.
+        let target = if self.power >= MAKEUP_FULL_POWER {
+            1.0
+        } else if self.power <= MAKEUP_NONE_POWER {
+            0.0
+        } else {
+            let level_db = 10.0 * self.power.log10();
+            let x =
+                ((level_db - MAKEUP_NONE_DB) / (MAKEUP_FULL_DB - MAKEUP_NONE_DB)).clamp(0.0, 1.0);
+            x * x * (3.0 - 2.0 * x)
+        };
         let coef = if target > self.share {
             self.share_attack
         } else {
@@ -362,6 +386,16 @@ mod tests {
         LoudnessParams {
             release_ms,
             ..Default::default()
+        }
+    }
+
+    #[test]
+    fn makeup_powers_match_their_levels() {
+        for (power, db) in [
+            (MAKEUP_FULL_POWER, MAKEUP_FULL_DB),
+            (MAKEUP_NONE_POWER, MAKEUP_NONE_DB),
+        ] {
+            assert!((10.0 * power.log10() - db).abs() < 1e-5, "{power} {db}");
         }
     }
 
