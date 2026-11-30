@@ -180,6 +180,14 @@ i5-13400): with a null output playing a 200 Hz tone, the main `pipewire`
 process used 3.2 % of one core with the graph and 0.17 % without.
 Processing on adds no node: the graph lives in the output's converter.
 
+On an older laptop, an i3-2375M (Sandy Bridge, 1.5 GHz, PipeWire 1.6.11),
+with 40 s of music-like stereo playing into a null output marked
+`device.api = alsa`, the `pipewire` process used 7.2 % of one core over
+20 s, read from `/proc/<pid>/stat`, and `pw-top` showed each 2048-sample
+block processed in 3.0 ms. `perf` splits the graph between BigLoud
+(about a quarter), the HRTF convolvers (FFTW and the filter-graph library,
+about a third, though one voicing of three plays), BigBass and BigClarity.
+
 The correction label (`big_correction`, one instance per channel), timed
 through its LADSPA entry points on 1024-sample blocks at 48 kHz on the same
 i5-13400, two rounds: 0.6 ns per sample flat (no correction: the audio is

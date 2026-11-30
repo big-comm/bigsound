@@ -83,32 +83,57 @@ const TRUE_PEAK_DELAY: usize = 6;
 /// raised by that much so such tones still stay under the ceiling.
 const TRUE_PEAK_MARGIN: f32 = 1.035;
 
-/// 4x oversampled peak of one channel over the interval from `x[t-6]` to
-/// `x[t-5]`, the sample included.
+/// The taps of [`TRUE_PEAK_PHASES`] by delay, each phase's twice for the
+/// left and right lanes: `TRUE_PEAK_TAPS[k][2 * phase + channel]` weighs
+/// `x[t-k]`.
+const TRUE_PEAK_TAPS: [[f32; 8]; 12] = {
+    let mut taps = [[0.0; 8]; 12];
+    let mut k = 0;
+    while k < 12 {
+        let mut lane = 0;
+        while lane < 8 {
+            taps[k][lane] = TRUE_PEAK_PHASES[lane / 2][k];
+            lane += 1;
+        }
+        k += 1;
+    }
+    taps
+};
+
+/// 4x oversampled peak of both channels over the interval from `x[t-6]` to
+/// `x[t-5]`, the sample included. Each phase sums its taps in delay order,
+/// one lane per phase and channel.
 #[derive(Debug, Default)]
 struct TruePeak {
-    /// `history[k]` is `x[t-1-k]`.
-    history: [f32; 11],
+    /// The last 12 frames written twice, at `newest` and `newest + 12`, so
+    /// `history[newest + k]` is `x[t-k]` for every tap without a shift.
+    history: [[f32; 2]; 24],
+    newest: usize,
 }
 
 impl TruePeak {
     #[inline]
-    fn process(&mut self, x: f32) -> f32 {
-        // `x` stays in a register and the history shifts after the filter
-        // reads it: a load of samples just stored at other offsets stalls
-        // on store forwarding.
-        let at = |k: usize| if k == 0 { x } else { self.history[k - 1] };
-        let mut peak = at(TRUE_PEAK_DELAY).abs();
-        for phase in &TRUE_PEAK_PHASES {
-            let y: f32 = phase.iter().enumerate().map(|(k, h)| h * at(k)).sum();
+    fn process(&mut self, l: f32, r: f32) -> f32 {
+        self.newest = if self.newest == 0 { 11 } else { self.newest - 1 };
+        self.history[self.newest] = [l, r];
+        self.history[self.newest + 12] = [l, r];
+        let window = &self.history[self.newest..self.newest + 12];
+        let mut y = [0.0_f32; 8];
+        for (taps, &[l, r]) in TRUE_PEAK_TAPS.iter().zip(window) {
+            let x = [l, r, l, r, l, r, l, r];
+            for lane in 0..8 {
+                y[lane] += taps[lane] * x[lane];
+            }
+        }
+        let [l, r] = window[TRUE_PEAK_DELAY];
+        let mut peak = l.abs().max(r.abs());
+        for y in y {
             // The samples are finite: a compare picks what `f32::max` would,
             // without its NaN checks on the dependency chain.
             if y.abs() > peak {
                 peak = y.abs();
             }
         }
-        self.history.copy_within(0..10, 1);
-        self.history[0] = x;
         peak
     }
 }
@@ -127,7 +152,7 @@ impl TruePeak {
 /// below the average, which keeps the bound.
 #[derive(Debug)]
 pub(crate) struct LookaheadLimiter {
-    true_peak: [TruePeak; 2],
+    true_peak: TruePeak,
     window: usize,
     /// Monotonic deque of (sample index, r): r increases from front to
     /// back, the front is the window minimum. Ring of `window` slots.
@@ -220,10 +245,7 @@ impl LookaheadLimiter {
 
     #[inline]
     pub(crate) fn process_unclamped(&mut self, l: f32, r: f32, ceiling: f32) -> (f32, f32) {
-        let peak = self.true_peak[0]
-            .process(l)
-            .max(self.true_peak[1].process(r))
-            * TRUE_PEAK_MARGIN;
+        let peak = self.true_peak.process(l, r) * TRUE_PEAK_MARGIN;
         let allowed = if self.enabled && peak > ceiling {
             ceiling / peak
         } else {
@@ -272,6 +294,35 @@ impl LookaheadLimiter {
         if self.off_in > 0 {
             self.enabled = false;
             self.off_in = 0;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The peak is the largest of `|x[t-6]|` and of each phase of the
+    /// Recommendation's interpolator, summed tap by tap, on either channel.
+    #[test]
+    fn true_peak_matches_the_interpolator() {
+        let signal = |c: usize, t: usize| ((t * (7 + c)) as f32 * 0.37).sin() * 0.9;
+        let mut detector = TruePeak::default();
+        for t in 0..200 {
+            let got = detector.process(signal(0, t), signal(1, t));
+            let at = |c: usize, k: usize| t.checked_sub(k).map_or(0.0, |s| signal(c, s));
+            let mut wanted = 0.0_f32;
+            for c in 0..2 {
+                wanted = wanted.max(at(c, TRUE_PEAK_DELAY).abs());
+                for phase in &TRUE_PEAK_PHASES {
+                    let mut y = 0.0_f32;
+                    for (k, h) in phase.iter().enumerate() {
+                        y += h * at(c, k);
+                    }
+                    wanted = wanted.max(y.abs());
+                }
+            }
+            assert_eq!(got, wanted, "sample {t}");
         }
     }
 }
