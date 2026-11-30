@@ -259,7 +259,7 @@ fn serve(shared: &Arc<Shared>, stop: pw::channel::Receiver<()>) -> Result<(), St
     let core = context.connect_rc(None).map_err(|e| e.to_string())?;
     let registry = core.get_registry_rc().map_err(|e| e.to_string())?;
     let boot = Rc::new(RefCell::new(None));
-    let _core = watch_core(&core, &boot, shared, &main_loop);
+    let _core_listeners = watch_core(&core, &boot, shared, &main_loop);
     let binder = Binder {
         registry,
         core: core.clone(),
@@ -434,13 +434,14 @@ fn watch_core(
     boot: &Rc<RefCell<Option<pw::spa::utils::result::AsyncSeq>>>,
     shared: &Arc<Shared>,
     main_loop: &pw::main_loop::MainLoopRc,
-) -> pw::core::Listener {
+) -> (pw::core::Listener, bigsound_audio::CoreErrors) {
     let done_boot = boot.clone();
     let info_state = shared.clone();
     let done_state = shared.clone();
     let error_state = shared.clone();
     let quit = main_loop.downgrade();
-    core.add_listener_local()
+    let listener = core
+        .add_listener_local()
         .info(move |info| {
             if let Ok(mut s) = info_state.state.lock() {
                 s.cookie = Some(info.cookie());
@@ -456,16 +457,17 @@ fn watch_core(
                 done_state.touch();
             }
         })
-        .error(move |_, _, _, _| {
-            // Any failed subscription makes our view incomplete: fail closed.
-            if let Ok(mut s) = error_state.state.lock() {
-                s.ready = false;
-            }
-            if let Some(main_loop) = quit.upgrade() {
-                main_loop.quit();
-            }
-        })
-        .register()
+        .register();
+    let errors = bigsound_audio::listen_core_errors(core, move |_, _, _| {
+        // Any failed subscription makes our view incomplete: fail closed.
+        if let Ok(mut s) = error_state.state.lock() {
+            s.ready = false;
+        }
+        if let Some(main_loop) = quit.upgrade() {
+            main_loop.quit();
+        }
+    });
+    (listener, errors)
 }
 
 /// Cache one node global. Returns false when the cache already holds its cap:

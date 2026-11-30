@@ -70,6 +70,8 @@ disallowed-methods = [
     { path = "std::fs::File::open", reason = "blocks on a FIFO put where a file is expected; use `big_os_kit::file_io::open_regular`, which opens nothing but a regular file" },
     { path = "std::fs::read", reason = "blocks on a FIFO put where a file is expected; use `big_os_kit::file_io::read_bounded`, or `open_regular` and `read_bounded_from`" },
     { path = "std::fs::read_to_string", reason = "blocks on a FIFO put where a file is expected; use `big_os_kit::file_io::read_bounded`, or `open_regular` and `read_bounded_from`" },
+    { path = "pipewire::core::ListenerLocalBuilder::error", reason = "reads a null message, which PipeWire sends when a node fails without one, and crashes; use `bigsound_audio::listen_core_errors`", allow-invalid = true },
+    { path = "pipewire::node::NodeInfoRef::state", reason = "reads a null error message, which PipeWire leaves when a node fails without one, and crashes; read `as_raw().state`", allow-invalid = true },
 ]
 
 # The workspace denies `unwrap_used` outside tests.

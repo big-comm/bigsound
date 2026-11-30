@@ -544,6 +544,7 @@ impl Building {
 struct Live {
     _listeners: Vec<pw::registry::Listener>,
     _core_listener: pw::core::Listener,
+    _core_errors: crate::CoreErrors,
     _registry: pw::registry::RegistryRc,
     _core: pw::core::CoreRc,
 }
@@ -804,12 +805,12 @@ fn connect(
                 }
             }
         })
-        .error({
-            let mainloop = mainloop.clone();
-            let building = building.clone();
-            move |id, _seq, res, message| core_errored(&building, &mainloop, id, res, message)
-        })
         .register();
+    let core_errors = crate::listen_core_errors(&core, {
+        let mainloop = mainloop.clone();
+        let building = building.clone();
+        move |id, res, message| core_errored(&building, &mainloop, id, res, message)
+    });
 
     let registry_listener = registry
         .add_listener_local()
@@ -843,6 +844,7 @@ fn connect(
     Ok(Live {
         _listeners: vec![registry_listener],
         _core_listener: core_listener,
+        _core_errors: core_errors,
         _registry: registry,
         _core: core,
     })

@@ -70,7 +70,7 @@ pub fn read_metadata(
     reading.borrow_mut().waiting_for = Some(first.seq());
 
     let _registry_listener = bind_when_named(&registry, &reading, name);
-    let _core_listener = end_after_entries(&core, &reading, &mainloop, first.seq());
+    let _core_listeners = end_after_entries(&core, &reading, &mainloop, first.seq());
     let timed_out = Rc::new(Cell::new(false));
     let timer = mainloop.loop_().add_timer({
         let mainloop = mainloop.clone();
@@ -132,8 +132,9 @@ fn end_after_entries(
     reading: &Rc<RefCell<Reading>>,
     mainloop: &pw::main_loop::MainLoopRc,
     first: i32,
-) -> pw::core::Listener {
-    core.add_listener_local()
+) -> (pw::core::Listener, crate::CoreErrors) {
+    let done = core
+        .add_listener_local()
         .done({
             let reading = reading.clone();
             let core = core.clone();
@@ -160,17 +161,18 @@ fn end_after_entries(
                 }
             }
         })
-        .error({
-            let reading = reading.clone();
-            let mainloop = mainloop.clone();
-            move |id, _seq, res, message| {
-                if id == pw::sys::PW_ID_CORE {
-                    reading.borrow_mut().failed = Some(format!("{message} ({res})"));
-                    mainloop.quit();
-                }
+        .register();
+    let errors = crate::listen_core_errors(core, {
+        let reading = reading.clone();
+        let mainloop = mainloop.clone();
+        move |id, res, message| {
+            if id == pw::sys::PW_ID_CORE {
+                reading.borrow_mut().failed = Some(format!("{message} ({res})"));
+                mainloop.quit();
             }
-        })
-        .register()
+        }
+    });
+    (done, errors)
 }
 
 /// Bind `global`, the object to read, and keep its subject-0 entries.

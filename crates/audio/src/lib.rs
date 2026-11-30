@@ -51,6 +51,7 @@
 
 mod bluetooth_codec;
 mod classify;
+mod core_errors;
 mod format;
 mod graph;
 mod health;
@@ -68,6 +69,7 @@ mod xorshift;
 
 pub use bluetooth_codec::BluetoothCodec;
 pub use classify::{Origin, Recording};
+pub use core_errors::{CoreErrors, listen_core_errors};
 pub use format::AudioFormat;
 pub use graph::{
     Device, GlobalId, Graph, Link, Node, NodeKind, NodeState, Output, Port, PortDirection,
