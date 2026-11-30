@@ -105,7 +105,8 @@ A profundidade (`depth`) tem quatro valores:
 | 3 | Intensa | HRTF: o timbre de referência para fones no centro e nos lados |
 
 Os perfis de dispositivo começam em Natural; Studio Reference, em Desligado.
-Trocar entre os modos de HRTF passa de um ao outro em 16 passos, sem clique.
+Trocar entre os modos de HRTF pausa o som por um instante, enquanto o BigSound
+carrega as respostas ao impulso do novo modo.
 
 Suave, Natural e Intensa são atalhos: Suave põe as caixas a 30° para cada
 lado, Natural e Intensa a 47°. Os três mantêm a altura e, se a quantidade

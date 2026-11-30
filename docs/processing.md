@@ -23,13 +23,14 @@ The controls of the six modules change in 20 ms ramps, without clicks. The
 limiter's release changes only how fast the gain comes back, starting from
 the current gain, so the gain never jumps.
 
-PipeWire's built-in mixer, which sets the HRTF mode and amount, changes its
-gains at once. So the WirePlumber script moves from one depth mode to
-another in 16 steps, and changes the amount in one step for each 1/16 of
-gain it moves. Dragging the amount changes the gains gradually, and a jump
-from 0 to 1 takes the 16 steps. Changing the angle or the height of the
-speakers loads the graph again, with other files, and the sound pauses for
-a moment.
+PipeWire's built-in mixer, which sets the HRTF amount, changes its gains at
+once. So the WirePlumber script changes the amount in one step for each
+1/16 of gain it moves: dragging the amount changes the gains gradually,
+and a jump from 0 to 1 takes 16 steps. The graph holds the four impulse
+responses of the voicing playing, and none with the HRTF off, so the
+convolvers compute only what is heard. Changing the depth, the angle or
+the height of the speakers loads the graph again, with other files, and
+the sound pauses for a moment.
 
 ## Bass and treble
 

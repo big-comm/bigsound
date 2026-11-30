@@ -166,22 +166,20 @@ def level_db(samples):
 
 
 def hrtf_gains(mode, amount):
-    """The gains of the HRTF mixers' inputs (dry, then natural, intense and
-    separated left and right) at `mode` and `amount`, by `hrtf::blend_gains`
-    in crates/big-bass/src/control.rs with its voicing constants."""
+    """The gains of the HRTF mixers' inputs (dry, then the set of the
+    mode's voicing from the left and right speaker) at `mode` and `amount`,
+    by `hrtf::blend_gains` in crates/big-bass/src/control.rs with its
+    voicing constants."""
     source = (Path(__file__).resolve().parents[1] / 'crates/big-bass/src/control.rs').read_text(encoding='utf-8')
     name = {1: 'NATURAL', 2: 'INTENSE', 3: 'SEPARATED'}.get(mode)
     if name is None:
-        return (1, 0, 0, 0, 0, 0, 0)
+        return (1, 0, 0)
     voicing = source.split(f'pub const {name}: Voicing = Voicing {{', 1)[1].split('}', 1)[0]
     fields = dict(line.strip().rstrip(',').split(': ') for line in voicing.strip().splitlines())
     power, cross = float(fields['power']), float(fields['cross'])
     dry, wet = 1 - amount, amount
     scale = math.sqrt(power ** amount / (dry * dry + wet * wet * power + 2 * dry * wet * cross))
-    dry, wet = dry * scale, wet * scale
-    gains = [dry, 0, 0, 0, 0, 0, 0]
-    gains[2 * mode - 1] = gains[2 * mode] = wet
-    return tuple(gains)
+    return (dry * scale, wet * scale, wet * scale)
 
 
 def internal_controls(params):

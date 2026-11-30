@@ -43,8 +43,8 @@ ORIGINAL = 'original'
 # What BigSound's programs tell processing.lua, kept by WirePlumber across its restarts.
 DEVICES = 'bigsound-devices'
 BANDS = ('low', '300', '1k', '3k', '6k', 'high')
-# The sharpest bend, in full scale, a mode change may give the tone of
-# check_mode_crossfade: a step of processing.lua's crossfade bends it by
+# The sharpest bend, in full scale, a move of the amount may give the tone of
+# check_amount_crossfade: a step of processing.lua's crossfade bends it by
 # less than half of this, gains set at once by more than twice.
 CROSSFADE_BEND = .08
 
@@ -268,10 +268,16 @@ class Session(routing.AudioSession):
             abs(live.get(control, math.nan) - value) <= 1e-5 * max(1, abs(value))
             for control, value in entry['params'].items())
 
-    def head_model_loaded(self, model, azimuth=47, elevation=0):
-        """The pipe device, in use, holds `model`'s sets at the angle and the
-        controls of its entry."""
-        return (self.listening().get('graph') == f'{model}@{azimuth},{elevation}'
+    def graph_voicing(self):
+        """The voicing whose set the graph of the output in use holds, None
+        for none."""
+        _, _, voicing = self.listening().get('graph', '').partition('/')
+        return voicing or None
+
+    def head_model_loaded(self, model, azimuth=47, elevation=0, voicing='separated'):
+        """The pipe device, in use, holds `model`'s set of `voicing` at the
+        angle and the controls of its entry."""
+        return (self.listening().get('graph') == f'{model}@{azimuth},{elevation}/{voicing}'
                 and self.listening().get('key') == PIPE and self.holds_entry(PIPE))
 
     def neutral_modules(self):
@@ -338,6 +344,9 @@ class Session(routing.AudioSession):
         unlike = [(others[subject], angle)] + ([(subject, 'az47-el0')] if angle != 'az47-el0' else [])
         for mode, name in ((0, None), (1, 'natural'), (2, 'intense'), (3, 'separated')):
             self.set_on_pipe('bighrtf:mode', mode)
+            # Each mode loads the graph again with its voicing's set, none
+            # for 0; at the whole amount every voicing has the same gains.
+            wait_for(lambda name=name: self.graph_voicing() == name and self.holds_entry(PIPE), f'the graph of mode {mode}')
             errors = self.impulse_errors(f'hrtf-{subject}-{mode}', name, [(subject, angle)] + unlike, built)
             assert errors[subject, angle] < -40, (subject, mode, errors)
             if name is not None:
@@ -353,16 +362,16 @@ class Session(routing.AudioSession):
         samples (DRY_DELAY) after the start of the set, both with the gains
         the graph reports: the dry path is aligned in the live graph."""
         amount = self.cli('get', 'bighrtf:amount')
-        for mode, voicing, gain in ((2, 'intense', 'Gain 4'), (3, 'separated', 'Gain 6')):
-            self.check_blend_voicing(subject, angle, mode, voicing, gain)
+        for mode, voicing in ((2, 'intense'), (3, 'separated')):
+            self.check_blend_voicing(subject, angle, mode, voicing)
         self.set_on_pipe('bighrtf:amount', amount)
 
-    def check_blend_voicing(self, subject, angle, mode, voicing, gain):
-        """check_blend for `mode`, whose `voicing` set plays through mixer input `gain`."""
+    def check_blend_voicing(self, subject, angle, mode, voicing):
+        """check_blend for `mode`, whose `voicing` set plays through mixer inputs 2 and 3."""
         self.set_on_pipe('bighrtf:mode', mode)
         self.set_on_pipe('bighrtf:amount', 0.5)
         live = self.live_controls(PIPE)
-        dry_gain, wet_gain = live['hrtf_l:Gain 1'], live['hrtf_l:' + gain]
+        dry_gain, wet_gain = live['hrtf_l:Gain 1'], live['hrtf_l:Gain 2']
         assert dry_gain > 0 and abs(wet_gain / dry_gain - 1) < 1e-6, live
         left, right = self.capture_impulses(f'blend-{subject}-{voicing}')
         ll, rl, lr, rr = read_float_wav(self.root / f'data/hrir/sadie-{subject}-{angle}-{voicing}.wav')
@@ -1191,10 +1200,11 @@ def check_processed_audio(s):
     print(f'Device graph audio: {len(output)//2} stereo frames captured, finite samples, peak {peak:.7f} <= 0 dBFS across changing profiles')
 
 
-def check_mode_crossfade(s):
-    """A tone through the pipe device across HRTF mode changes, with every
-    other module neutral: the mixers' gains move in steps, so the sound
-    bends no more sharply than a step moves it."""
+def check_amount_crossfade(s):
+    """A tone through the pipe device across moves of the HRTF amount, with
+    every other module neutral: the mixers' gains move in steps, so the
+    sound bends no more sharply than a step moves it. A mode change loads
+    the graph again instead."""
     s.set_on_pipe('bighrtf:amount', 1)
     tone = array.array('h', (int(8000 * math.sin(2 * math.pi * 200 * (i // 2) / 48000))
                              for i in range(48000 * 2 * 10)))
@@ -1202,8 +1212,8 @@ def check_mode_crossfade(s):
                      'crossfade-tone')
     time.sleep(1)
     start = s.pipe.mark()
-    for mode in (1, 3, 2, 0, 3):
-        s.cli('set', 'bighrtf:mode', str(mode))
+    for amount in (0.2, 1, 0, 1):
+        s.cli('set', 'bighrtf:amount', str(amount))
         time.sleep(.6)
     end = s.pipe.mark()
     player.terminate()
@@ -1213,7 +1223,7 @@ def check_mode_crossfade(s):
     # one sample to the next; a gain that jumps adds what it moves.
     bend = max(abs(left[i] - 2 * left[i - 1] + left[i - 2]) for i in range(2, len(left)))
     assert len(left) > 48000 and bend < CROSSFADE_BEND, bend
-    print(f'HRTF mode changes under a tone: the sharpest bend of the sound is {bend:.4f} of full scale '
+    print(f'HRTF amount moves under a tone: the sharpest bend of the sound is {bend:.4f} of full scale '
           f'(a jump of the gains bends it by more than {CROSSFADE_BEND})')
 
 
@@ -1224,7 +1234,7 @@ def check_head_models(s):
     cli = s.cli
     s.neutral_modules()
     s.check_impulses('d1')
-    check_mode_crossfade(s)
+    check_amount_crossfade(s)
     # Another angle: the graph loads the files of that angle, plays them,
     # and takes its controls back.
     before = s.live_controls(PIPE)
@@ -1253,7 +1263,7 @@ def check_head_models(s):
     s.set_on_pipe('bighrtf:amount', 1)
     wait_for(lambda: s.adjusted.exists() and 'KEMAR' in s.adjusted.read_text(), 'head model remembered')
     s.reconnect_pipe()
-    wait_for(lambda: s.listening().get('graph') == 'KEMAR@47,0', 'KEMAR on the pipe device back')
+    wait_for(lambda: s.listening().get('graph') == 'KEMAR@47,0/separated', 'KEMAR on the pipe device back')
     errors = s.impulse_errors('hrtf-kemar-alone', 'separated', [('d2', 'az47-el0'), ('d1', 'az47-el0')])
     assert errors['d2', 'az47-el0'] < -40 and errors['d1', 'az47-el0'] > -20, errors
     wait_for(lambda: s.head_model_loaded('KEMAR'), 'the controls of its entry on the new node')
@@ -1391,7 +1401,8 @@ def check_sofa_kept(s, mine, sofa, model):
     time.sleep(1)
     cli('sync')
     assert {p.name for p in (store / sha).iterdir()} == SOFA_MODEL_FILES
-    wait_for(lambda: s.listening().get('graph') == model + '@47,0', 'the SOFA model named once sync built its sets')
+    wait_for(lambda: s.listening().get('graph') == model + '@47,0/separated',
+             'the SOFA model named once sync built its sets')
     errors = s.impulse_errors('sofa-synced', 'separated', [('d2', 'az47-el0')], store / sha)
     assert errors['d2', 'az47-el0'] < -40, errors
     wait_for(lambda: s.head_model_loaded(model), 'the SOFA model loaded with the controls of its entry')

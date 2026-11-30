@@ -41,8 +41,9 @@
 --
 -- "chain" is the section's graph holding the impulse responses of one head
 -- model (the "bigsound.hrtf-models" section, or "sofa:<sha256>" for a SOFA
--- file the person loaded) at one speaker angle of "bigsound.hrtf-angles";
--- another model or angle loads the graph again. A graph loaded starts from
+-- file the person loaded) at one speaker angle of "bigsound.hrtf-angles",
+-- in the entry's "voicing", or none without one; another model, angle or
+-- voicing loads the graph again. A graph loaded starts from
 -- the controls in its text, so the entry's controls follow in a second
 -- update from the same callback: PipeWire drops controls sent in the update
 -- that loads the graph. After that only the controls that changed are sent,
@@ -221,8 +222,8 @@ local METADATA = "bigsound"
 local ENTRY = "device."
 local ANSWER = "output."
 -- The HRTF mixers' gains change in up to `steps` steps `interval` ms
--- apart, one step per sixteenth of the largest change: a mode change takes
--- them all, a small move of the amount none.
+-- apart, one step per sixteenth of the largest change: a large move of the
+-- amount takes them all, a small one none.
 local CROSSFADE = { controls = "^hrtf_[lr]:Gain %d$", steps = 16, interval = 15 }
 
 local section = Conf.get_section_as_json ("bigsound.filter-graph")
@@ -251,12 +252,16 @@ if angles.azimuths == nil or angles.elevations == nil then
   log:warning ("no bigsound.hrtf-angles section: the speakers stay where the graph has them")
   angles = { azimuth = 0, elevation = 0, azimuths = {}, elevations = {} }
 end
-local default_graph = string.format ("%s@%d,%d", models [1].name,
-    angles.azimuth, angles.elevation)
 -- The files of the section's graph, as a Lua pattern: the first model's
 -- prefix as plain text, every punctuation character escaped, then the
--- angle.
-local template_files = models [1].hrir:gsub ("%p", "%%%0") .. "%-az%-?%d+%-el%-?%d+"
+-- angle and the voicing.
+local template_place = models [1].hrir:gsub ("%p", "%%%0") .. "%-az%-?%d+%-el%-?%d+%-"
+local template_files = template_place .. "%a+%.wav"
+local default_graph = string.format ("%s@%d,%d/%s", models [1].name,
+    angles.azimuth, angles.elevation, graph:match (template_place .. "(%a+)%.wav") or "")
+-- What the convolvers load for no voicing: one silent sample, which
+-- PipeWire's convolver trims to nothing and then runs no transform for.
+local SILENT = "/ir:48000,0"
 -- id → graph, filled as graphs are asked for.
 local graphs = { [default_graph] = graph }
 
@@ -454,18 +459,24 @@ local function prefix_of (name)
   return prefixes [name]
 end
 
--- The graph of `id`, or nil for an id that names no model or an angle off
--- the grid.
+-- The graph of `id`, "<model>@<azimuth>,<elevation>" and "/<voicing>"
+-- for a voicing, or nil for an id that names no model or an angle off the
+-- grid. Its convolvers load the set of that voicing, or nothing without
+-- one.
 local function graph_of (id)
   if graphs [id] == nil then
-    local name, azimuth, elevation = id:match ("^(.+)@(%-?%d+),(%-?%d+)$")
+    local place, voicing = id:match ("^(.-)/(%a+)$")
+    local name, azimuth, elevation = (place or id):match ("^(.+)@(%-?%d+),(%-?%d+)$")
     local prefix = name and prefix_of (name)
     azimuth, elevation = tonumber (azimuth), tonumber (elevation)
     if prefix == nil or not on_grid (azimuth, angles.azimuths)
         or not on_grid (elevation, angles.elevations) then
       return nil
     end
-    local files = string.format ("%s-az%d-el%d", prefix, azimuth, elevation)
+    local files = SILENT
+    if voicing then
+      files = string.format ("%s-az%d-el%d-%s.wav", prefix, azimuth, elevation, voicing)
+    end
     graphs [id] = graph:gsub (template_files, (files:gsub ("%%", "%%%%")))
   end
   return graphs [id]
@@ -483,6 +494,9 @@ local function graph_id (entry)
   local elevation = math.tointeger (entry.elevation)
   if entry.graph == "chain" and type (entry.model) == "string" and azimuth and elevation then
     local id = entry.model .. "@" .. azimuth .. "," .. elevation
+    if type (entry.voicing) == "string" then
+      id = id .. "/" .. entry.voicing
+    end
     if graph_of (id) then
       return id
     end

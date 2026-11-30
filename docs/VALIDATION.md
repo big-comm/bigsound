@@ -182,11 +182,11 @@ Processing on adds no node: the graph lives in the output's converter.
 
 On an older laptop, an i3-2375M (Sandy Bridge, 1.5 GHz, PipeWire 1.6.11),
 with 40 s of music-like stereo playing into a null output marked
-`device.api = alsa`, the `pipewire` process used 7.2 % of one core over
-20 s, read from `/proc/<pid>/stat`, and `pw-top` showed each 2048-sample
-block processed in 3.0 ms. `perf` splits the graph between BigLoud
-(about a quarter), the HRTF convolvers (FFTW and the filter-graph library,
-about a third, though one voicing of three plays), BigBass and BigClarity.
+`device.api = alsa`, the `pipewire` process used 5.6 % of one core in
+Natural over 20 s, read from `/proc/<pid>/stat`, and `pw-top` showed each
+2048-sample block processed in 2.4 ms; with the depth Off, 4.7 % and
+2.0 ms. A capture of that output is bit-identical to one of the graph that
+ran BigBass and BigClarity per channel and every voicing's convolvers.
 
 The correction label (`big_correction`, one instance per channel), timed
 through its LADSPA entry points on 1024-sample blocks at 48 kHz on the same
@@ -266,10 +266,11 @@ threshold and ratio need no ramp: the band's gain moves to a new curve
 over its 1 ms attack or 50 ms release. BigEq
 recomputes its coefficients every 8 samples while a gain ramps and keeps
 the filter state. PipeWire's mixer takes a new gain at once, so BigSound's
-WirePlumber script crossfades an HRTF mode change in 16 steps 15 ms apart:
-under a 200 Hz tone at -12 dBFS with every other module neutral, the peak
-second difference of the output across four mode changes is 0.031 to 0.036, and 0.20
-with the gains set at once. Crossfeed is first-order
+WirePlumber script crossfades a move of the HRTF amount in up to 16 steps
+15 ms apart; `scripts/test-session.py` holds the peak second difference
+of a 200 Hz tone across four moves under 0.08, against 0.20 with the gains
+set at once. An HRTF mode change loads the graph again, with the new
+voicing's impulse responses. Crossfeed is first-order
 stereo filtering plus 0–300 µs of extra delay, without Atmos decoding or
 head tracking.
 

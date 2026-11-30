@@ -2,6 +2,7 @@
 //! internal LADSPA controls each sets, defaults, ranges, the depth alias,
 //! and the values a device's graph takes.
 use crate::correction::Channel;
+use crate::heads::VOICINGS;
 use big_bass::control::{Control, hrtf};
 use std::collections::HashMap;
 
@@ -89,8 +90,8 @@ pub const PARAMS: &[(&str, &[&str], Control)] = &[
 /// saved before then keeps it.
 pub(crate) const FIXED_RELEASE: (&str, f64) = ("bigloud:release_ms", 50.0);
 
-/// 0 off, 1 natural, 2 intense, 3 separated: which inputs the `hrtf_l` and
-/// `hrtf_r` mixers pass, the voicing of the HRTF path.
+/// 0 off, 1 natural, 2 intense, 3 separated: the voicing of the HRTF path,
+/// whose set the graph loads (see [`hrtf_voicing`]).
 pub(crate) const HRTF_MODE: &str = "bighrtf:mode";
 /// The range of [`HRTF_MODE`]; the BigSound profile plays separated, the
 /// Natural depth.
@@ -103,38 +104,35 @@ pub(crate) const AZIMUTH: &str = "bighrtf:azimuth";
 pub(crate) const ELEVATION: &str = "bighrtf:elevation";
 /// Whether BigLoud's limiter is on: 1 on, 0 off.
 pub const LIMITER: &str = "bigloud:limiter";
-pub(crate) const HRTF_GAINS: [&str; 14] = [
+pub(crate) const HRTF_GAINS: [&str; 6] = [
     "hrtf_l:Gain 1",
     "hrtf_l:Gain 2",
     "hrtf_l:Gain 3",
-    "hrtf_l:Gain 4",
-    "hrtf_l:Gain 5",
-    "hrtf_l:Gain 6",
-    "hrtf_l:Gain 7",
     "hrtf_r:Gain 1",
     "hrtf_r:Gain 2",
     "hrtf_r:Gain 3",
-    "hrtf_r:Gain 4",
-    "hrtf_r:Gain 5",
-    "hrtf_r:Gain 6",
-    "hrtf_r:Gain 7",
 ];
+
+/// The set HRTF `mode` plays, a name of [`crate::heads::VOICINGS`], and its
+/// blend constants; `None` when the mode plays none.
+pub(crate) fn hrtf_voicing(mode: f64) -> Option<(&'static str, &'static hrtf::Voicing)> {
+    match mode {
+        1.0 => Some((VOICINGS[0], &hrtf::NATURAL)),
+        2.0 => Some((VOICINGS[1], &hrtf::INTENSE)),
+        3.0 => Some((VOICINGS[2], &hrtf::SEPARATED)),
+        _ => None,
+    }
+}
+
 /// Gains of each mixer's inputs at HRTF `mode` and `amount`: the dry path
-/// (delayed to the sets' alignment), then natural, intense and separated,
-/// each from the left and right speaker.
-pub(crate) fn hrtf_gains(mode: f64, amount: f64) -> [f64; 7] {
-    let (voicing, first) = match mode {
-        1.0 => (&hrtf::NATURAL, 1),
-        2.0 => (&hrtf::INTENSE, 3),
-        3.0 => (&hrtf::SEPARATED, 5),
-        _ => return [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+/// (delayed to the set's alignment), then the set from the left and right
+/// speaker.
+pub(crate) fn hrtf_gains(mode: f64, amount: f64) -> [f64; 3] {
+    let Some((_, voicing)) = hrtf_voicing(mode) else {
+        return [1.0, 0.0, 0.0];
     };
     let (dry, wet) = hrtf::blend_gains(voicing, amount);
-    let mut gains = [0.0; 7];
-    gains[0] = dry;
-    gains[first] = wet;
-    gains[first + 1] = wet;
-    gains
+    [dry, wet, wet]
 }
 
 /// The internal control values that set `public` to its value in
@@ -433,11 +431,19 @@ mod tests {
         // The whole HRTF path, as every graph played before the amount.
         let mut controls = with_defaults(&HashMap::new());
         controls.insert(HRTF_AMOUNT.into(), 1.0);
-        for (mode, playing) in [(0.0, "1"), (1.0, "23"), (2.0, "45"), (3.0, "67")] {
+        // Every voicing plays through inputs 2 and 3, from the set the
+        // graph loads for it.
+        for (mode, playing, voicing) in [
+            (0.0, "1", None),
+            (1.0, "23", Some("natural")),
+            (2.0, "23", Some("intense")),
+            (3.0, "23", Some("separated")),
+        ] {
             controls.insert(HRTF_MODE.into(), mode);
+            assert_eq!(hrtf_voicing(mode).map(|(name, _)| name), voicing);
             let gains = internal_values(HRTF_AMOUNT, &controls);
             assert_eq!(gains, internal_values(HRTF_MODE, &controls));
-            assert_eq!(gains.len(), 14);
+            assert_eq!(gains.len(), 6);
             for (internal, gain) in gains {
                 let input = internal.chars().last().unwrap();
                 let wanted = if playing.contains(input) { 1.0 } else { 0.0 };
@@ -447,7 +453,7 @@ mod tests {
         // No HRTF path: the dry one alone, whatever the voicing.
         controls.insert(HRTF_AMOUNT.into(), 0.0);
         for mode in [1.0, 2.0, 3.0] {
-            assert_eq!(hrtf_gains(mode, 0.0), [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+            assert_eq!(hrtf_gains(mode, 0.0), [1.0, 0.0, 0.0]);
         }
         controls.insert("bigeq:low".into(), -12.0);
         assert_eq!(
@@ -562,11 +568,14 @@ mod tests {
         assert_eq!(numbers("elevations"), hrtf::ELEVATIONS);
         assert_eq!(numbers("azimuth "), [hrtf::AZIMUTH.default]);
         assert_eq!(numbers("elevation "), [hrtf::ELEVATION.default]);
+        // Its four convolvers hold the set of the default mode's voicing.
+        let (voicing, _) = hrtf_voicing(HRTF.default).unwrap();
         let template = format!(
-            "sadie-d1-az{}-el{}-",
+            "sadie-d1-az{}-el{}-{voicing}.wav",
             hrtf::AZIMUTH.default,
             hrtf::ELEVATION.default
         );
-        assert_eq!(config.matches(&template).count(), 12);
+        assert_eq!(config.matches(&template).count(), 4);
+        assert_eq!(config.matches("sadie-d1-az").count(), 4);
     }
 }

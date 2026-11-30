@@ -821,7 +821,7 @@ mod tests {
         let params = &entry["params"];
         for (name, neutral) in [
             ("hrtf_l:Gain 1", 1.0),
-            ("hrtf_l:Gain 4", 0.0),
+            ("hrtf_l:Gain 2", 0.0),
             ("bigcross:amount", 0.0),
             ("bigbass:mix", 0.0),
             ("bigeq:low", 0.0),

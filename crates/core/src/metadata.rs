@@ -13,7 +13,7 @@
 //! ([`Caps`]); the window writes its Voice choices per stream there.
 
 use crate::adjustments::Adjustments;
-use crate::controls::{all_values, correction_values, with_defaults};
+use crate::controls::{HRTF_MODE, all_values, correction_values, hrtf_voicing, with_defaults};
 use crate::correction::Corrections;
 use crate::head_model::{Angle, HeadModel};
 use crate::profiles::{ORIGINAL, Profile, restore};
@@ -75,8 +75,9 @@ pub const ORIGINAL_GRAPH: &str = "original";
 /// [`entry_key`]) that plays `profile` with `controls` (complete, see
 /// [`crate::controls::with_defaults`]), head model `model` and
 /// `corrections`: for Original sound only the graph, [`ORIGINAL_GRAPH`]; for
-/// every other profile [`CHAIN_GRAPH`], the head model and angle whose
-/// impulse responses it loads, and the values of its internal controls,
+/// every other profile [`CHAIN_GRAPH`], the head model, angle and voicing
+/// whose impulse responses it loads (no voicing: none), and the values of
+/// its internal controls,
 /// the corrections' among them. The script holds them within the bounds of
 /// the device's kind (see [`Caps`]).
 ///
@@ -98,13 +99,19 @@ pub fn device_entry(
         .map(|(name, value)| (name.to_string(), value))
         .collect();
     params.extend(correction_values(corrections.channels().as_ref()));
-    serde_json::json!({
+    let mut entry = serde_json::json!({
         "graph": CHAIN_GRAPH,
         "model": model.id(),
         "azimuth": angle.azimuth,
         "elevation": angle.elevation,
         "params": params,
-    })
+    });
+    // The graph loads the set of this voicing alone; without one it loads
+    // none.
+    if let Some((voicing, _)) = hrtf_voicing(controls[HRTF_MODE]) {
+        entry["voicing"] = voicing.into();
+    }
+    entry
 }
 
 /// The [`device_entry`] of a device that plays `profile`, marked for
@@ -582,16 +589,17 @@ mod tests {
 
     /// Original sound names no graph and no control to set; every other
     /// profile, Studio Reference's neutral one included, names the chain at
-    /// the default angle with every control as the profile sets it: the
+    /// the default angle with every control as the profile sets it, and the
+    /// voicing whose set the graph loads, none with the HRTF off: the
     /// script, not the entry, holds a Bluetooth output's limiter.
     #[test]
     fn original_has_no_graph() {
         let profiles = crate::profiles::bundled_profiles();
-        for (name, graph, limiter) in [
-            (ORIGINAL, "original", None),
-            ("Studio Reference", "chain", Some((0.0, 0.0))),
-            ("BigSound", "chain", Some((1.0, -1.0))),
-            ("Headphones", "chain", Some((1.0, 0.0))),
+        for (name, graph, limiter, voicing) in [
+            (ORIGINAL, "original", None, None),
+            ("Studio Reference", "chain", Some((0.0, 0.0)), None),
+            ("BigSound", "chain", Some((1.0, -1.0)), Some("separated")),
+            ("Headphones", "chain", Some((1.0, 0.0)), Some("separated")),
         ] {
             let profile = &profiles[name];
             let controls = with_defaults(&profile.params);
@@ -605,13 +613,14 @@ mod tests {
             let value = |control: &str| entry["params"][control].as_f64();
             let held = value(LIMITER).zip(value("bigloud:ceiling_db"));
             assert_eq!(held, limiter, "{name}");
+            assert_eq!(entry["voicing"].as_str(), voicing, "{name}");
             if name == ORIGINAL {
                 assert_eq!(entry.as_object().unwrap().len(), 1, "{name}");
             } else {
-                // 39 chain controls and the flat correction's preamp and 16 gains per channel.
+                // 31 chain controls and the flat correction's preamp and 16 gains per channel.
                 assert_eq!(
                     entry["params"].as_object().unwrap().len(),
-                    39 + 34,
+                    31 + 34,
                     "{name}"
                 );
                 assert_eq!(
@@ -799,7 +808,7 @@ mod tests {
             assert_eq!(value(&format!("{node}:2 kind")), Some(0.0));
             assert_eq!(value(&format!("{node}:16 gain")), Some(0.0));
         }
-        assert_eq!(entry["params"].as_object().unwrap().len(), 39 + 2 * 65);
+        assert_eq!(entry["params"].as_object().unwrap().len(), 31 + 2 * 65);
         let flat = device_entry(
             "Headphones",
             &profile.hrtf.model,

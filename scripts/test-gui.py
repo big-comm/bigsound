@@ -2646,6 +2646,8 @@ def depth_controls(gui):
     # The depth row is read with the line that describes Off.
     wait_for(lambda: accessible('Som envolvente', 'grouping').get_description()
              == 'Som como foi gravado', 'the depth row described')
+    # Its graph loads no impulse responses: no voicing in its name.
+    wait_for(lambda: loaded_graph(gui) == 'Neumann KU100@47,0', 'the graph without a set')
     view('advanced-view')
     why = 'Quantidade, abertura e altura valem com a profundidade Suave, Natural ou Intensa'
     wait_for(lambda: accessible(why, 'label'), 'why the angles wait')
@@ -2655,10 +2657,10 @@ def depth_controls(gui):
     wait_for(lambda: sensitive('Abertura') and sensitive('Quantidade de profundidade'), 'the depth with Natural')
     assert accessible(why, 'label') is None
     stop('Abertura', AZIMUTHS, 60)
-    wait_for(lambda: control('bighrtf:azimuth') == 60 and loaded_graph(gui) == 'Neumann KU100@60,0',
+    wait_for(lambda: control('bighrtf:azimuth') == 60 and loaded_graph(gui) == 'Neumann KU100@60,0/separated',
              'the graph at 60°')
     stop('Altura', ELEVATIONS, -15)
-    wait_for(lambda: control('bighrtf:elevation') == -15 and loaded_graph(gui) == 'Neumann KU100@60,-15',
+    wait_for(lambda: control('bighrtf:elevation') == -15 and loaded_graph(gui) == 'Neumann KU100@60,-15/separated',
              'the graph at 60° and −15°')
     scroll_to(accessible('Simulação de profundidade (HRTF)', 'combo box'))
     captures.append(shot('advanced-angles'))
@@ -2669,7 +2671,7 @@ def depth_controls(gui):
                        'Back to default named after the optimization')
     assert restore.get_action_iface().do_action(0), 'Back to default'
     wait_for(lambda: [control(name) for name in ('bighrtf:amount', 'bighrtf:azimuth', 'bighrtf:elevation')]
-             == [.5, 47, 0] and loaded_graph(gui) == 'Neumann KU100@47,0', 'Back to default')
+             == [.5, 47, 0] and loaded_graph(gui) == 'Neumann KU100@47,0/separated', 'Back to default')
     wait_for(lambda: accessible('Você mudou estas configurações.', 'label') is None, 'the profile as it is')
     return captures
 

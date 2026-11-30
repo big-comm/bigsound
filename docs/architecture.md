@@ -187,8 +187,9 @@ the same update as the graph. After that, only the controls that changed
 go out. The gains of the HRTF mixers change in up to 16 steps of 15 ms,
 because a mixer that jumps from one gain to another clicks. A new entry
 stops the remaining steps and continues from where they are. Changing the
-head model or the angle loads the graph again, with the impulse response
-files of the new model and angle.
+head model, the angle or the HRTF mode loads the graph again, with the
+impulse response files of the new model, angle and voicing; with the HRTF
+off its convolvers load a silent response, which costs nothing.
 
 The device applies the system volume itself, in the hardware mixer when
 there is one, once. The graph does not apply the volume again.

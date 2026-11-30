@@ -104,8 +104,8 @@ Depth (`depth`) has four values:
 | 3 | Intense | HRTF: the reference timbre for headphones in the center and at the sides |
 
 The device profiles start on Natural; Studio Reference, on Off. Switching
-between the HRTF modes goes from one to the other in 16 steps, without a
-click.
+between the HRTF modes pauses the sound for a moment, as BigSound loads
+the impulse responses of the new one.
 
 Soft, Natural and Intense are shortcuts: Soft puts the speakers at 30° to
 each side, Natural and Intense at 47°. All three keep the height and, if
