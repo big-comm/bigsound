@@ -336,7 +336,7 @@ class Session(routing.AudioSession):
         self.set_on_pipe('bighrtf:amount', 1)
         others = {'d1': 'd2', 'd2': 'd1'}
         unlike = [(others[subject], angle)] + ([(subject, 'az47-el0')] if angle != 'az47-el0' else [])
-        for mode, name in ((0, None), (1, 'natural'), (2, 'intense')):
+        for mode, name in ((0, None), (1, 'natural'), (2, 'intense'), (3, 'separated')):
             self.set_on_pipe('bighrtf:mode', mode)
             errors = self.impulse_errors(f'hrtf-{subject}-{mode}', name, [(subject, angle)] + unlike, built)
             assert errors[subject, angle] < -40, (subject, mode, errors)
@@ -349,17 +349,23 @@ class Session(routing.AudioSession):
         self.set_on_pipe('bighrtf:amount', amount)
 
     def check_blend(self, subject, angle):
-        """Intense at half the amount plays the dry impulse 99 samples
-        (DRY_DELAY) after the start of the set, both with the gains the
-        graph reports: the dry path is aligned in the live graph."""
-        self.set_on_pipe('bighrtf:mode', 2)
+        """Intense and separated at half the amount play the dry impulse 99
+        samples (DRY_DELAY) after the start of the set, both with the gains
+        the graph reports: the dry path is aligned in the live graph."""
         amount = self.cli('get', 'bighrtf:amount')
+        for mode, voicing, gain in ((2, 'intense', 'Gain 4'), (3, 'separated', 'Gain 6')):
+            self.check_blend_voicing(subject, angle, mode, voicing, gain)
+        self.set_on_pipe('bighrtf:amount', amount)
+
+    def check_blend_voicing(self, subject, angle, mode, voicing, gain):
+        """check_blend for `mode`, whose `voicing` set plays through mixer input `gain`."""
+        self.set_on_pipe('bighrtf:mode', mode)
         self.set_on_pipe('bighrtf:amount', 0.5)
         live = self.live_controls(PIPE)
-        dry_gain, wet_gain = live['hrtf_l:Gain 1'], live['hrtf_l:Gain 4']
+        dry_gain, wet_gain = live['hrtf_l:Gain 1'], live['hrtf_l:' + gain]
         assert dry_gain > 0 and abs(wet_gain / dry_gain - 1) < 1e-6, live
-        left, right = self.capture_impulses(f'blend-{subject}')
-        ll, rl, lr, rr = read_float_wav(self.root / f'data/hrir/sadie-{subject}-{angle}-intense.wav')
+        left, right = self.capture_impulses(f'blend-{subject}-{voicing}')
+        ll, rl, lr, rr = read_float_wav(self.root / f'data/hrir/sadie-{subject}-{angle}-{voicing}.wav')
         errors = {}
         for dry_delay in (98, 99, 100):
             expected_left = [0.0] * (24000 + len(ll))
@@ -382,9 +388,8 @@ class Session(routing.AudioSession):
                                         for i in range(len(expected_left))), 1e-30) / energy)
                 for offset in range(max(peak - 3, 0), peak + 4))
         assert errors[99] < -40 and errors[98] > -30 and errors[100] > -30, errors
-        print(f'HRTF blend {subject} {angle} at 50 %: the capture matches the set and a dry impulse '
+        print(f'HRTF blend {subject} {angle} {voicing} at 50 %: the capture matches the set and a dry impulse '
               f'99 samples in within {errors[99]:.0f} dB (98: {errors[98]:.0f} dB, 100: {errors[100]:.0f} dB)')
-        self.set_on_pipe('bighrtf:amount', amount)
 
     def dump_state(self):
         print(self.run('pactl', 'list', 'short', 'sinks', ok=False), file=sys.stderr)
@@ -756,21 +761,22 @@ def check_controls_and_depth(s):
     for name in (' ', ' lead', 'x' * 65, 'tab\there'):
         cli('profile', 'save', name, ok=False)
 
-    # Depth: Soft is the crossfeed, Natural and Intense the HRTF voicings
-    # at 30° and 47°; the elevation stays, and an amount of 0 becomes the default, 0.5.
-    assert float(cli('get', 'depth')) == 3
+    # Depth: Soft, Natural and Intense are the natural, separated and intense
+    # voicings at 30°, 47° and 47°; every depth turns the crossfeed off, the
+    # elevation stays, and an amount of 0 becomes the default, 0.5.
+    assert float(cli('get', 'depth')) == 2
     cli('set', 'bighrtf:elevation', '15')
     cli('set', 'bighrtf:amount', '0')
-    for depth, controls, azimuth in ((1, {'bigcross:amount': .4, 'bigcross:cutoff_hz': 720,
-                                          'bigcross:delay_us': 69, 'bighrtf:mode': 0}, 47),
-                                     (2, {'bigcross:amount': 0, 'bighrtf:mode': 1}, 30),
+    cli('set', 'bigcross:amount', '0.4')
+    for depth, controls, azimuth in ((1, {'bigcross:amount': 0, 'bighrtf:mode': 1}, 30),
+                                     (2, {'bigcross:amount': 0, 'bighrtf:mode': 3}, 47),
                                      (3, {'bigcross:amount': 0, 'bighrtf:mode': 2}, 47),
                                      (0, {'bigcross:amount': 0, 'bighrtf:mode': 0}, 47)):
         cli('set', 'depth', str(depth))
         assert float(cli('get', 'depth')) == depth
         assert (float(cli('get', 'bighrtf:azimuth')), float(cli('get', 'bighrtf:elevation'))) == (azimuth, 15)
-        # Soft leaves the amount at 0; Natural brings it to 0.5, which stays.
-        assert float(cli('get', 'bighrtf:amount')) == (0 if depth == 1 else .5)
+        # Soft brings the amount from 0 to 0.5, which stays.
+        assert float(cli('get', 'bighrtf:amount')) == .5
         wait_for(lambda: s.profile_is_live(controls), f'depth {depth} live')
     for value in ('4', '-1', 'nan'):
         cli('set', 'depth', value, ok=False)
@@ -783,7 +789,7 @@ def check_controls_and_depth(s):
                         ('bighrtf:amount', '1.1'), ('bighrtf:azimuth', 'nan')):
         cli('set', name, value, ok=False)
     cli('set', 'bighrtf:azimuth', '47')
-    print('Depth: off, Soft, Natural and Intense set the crossfeed, HRTF voicing, angle and amount live; '
+    print('Depth: off, Soft, Natural and Intense set the HRTF voicing, angle and amount live; '
           'the angle snaps to the grid')
 
 
@@ -1197,7 +1203,7 @@ def check_mode_crossfade(s):
                      'crossfade-tone')
     time.sleep(1)
     start = s.pipe.mark()
-    for mode in (1, 2, 0, 2):
+    for mode in (1, 3, 2, 0, 3):
         s.cli('set', 'bighrtf:mode', str(mode))
         time.sleep(.6)
     end = s.pipe.mark()
@@ -1243,12 +1249,13 @@ def check_head_models(s):
     cli('head-model', 'Mine', ok=False)
     s.check_impulses('d2')
     # The pipe device comes back with no BigSound program running: what WirePlumber
-    # keeps gives the new node KEMAR's whole intense path.
+    # keeps gives the new node KEMAR's whole separated path, the mode
+    # check_impulses leaves.
     s.set_on_pipe('bighrtf:amount', 1)
     wait_for(lambda: s.adjusted.exists() and 'KEMAR' in s.adjusted.read_text(), 'head model remembered')
     s.reconnect_pipe()
     wait_for(lambda: s.listening().get('graph') == 'KEMAR@47,0', 'KEMAR on the pipe device back')
-    errors = s.impulse_errors('hrtf-kemar-alone', 'intense', [('d2', 'az47-el0'), ('d1', 'az47-el0')])
+    errors = s.impulse_errors('hrtf-kemar-alone', 'separated', [('d2', 'az47-el0'), ('d1', 'az47-el0')])
     assert errors['d2', 'az47-el0'] < -40 and errors['d1', 'az47-el0'] > -20, errors
     wait_for(lambda: s.head_model_loaded('KEMAR'), 'the controls of its entry on the new node')
     print(f'Head model: the pipe device comes back playing KEMAR within '
@@ -1284,7 +1291,7 @@ def check_head_models(s):
 SOFA_MODEL_FILES = {'head.sofa', 'name'} | {
     f'hrir-az{azimuth}-el{elevation}-{voicing}.wav'
     for azimuth in (15, 20, 25, 30, 35, 40, 45, 47, 50, 55, 60, 65, 70, 75, 80, 85, 90)
-    for elevation in (-15, 0, 15, 30) for voicing in ('natural', 'intense')}
+    for elevation in (-15, 0, 15, 30) for voicing in ('natural', 'intense', 'separated')}
 
 
 def check_sofa_loaded(s, d2):
@@ -1370,10 +1377,30 @@ def check_sofa_kept(s, mine, sofa, model):
     # The deleted preset's device plays the BigSound profile.
     s.neutral_modules()
     s.check_impulses('d2', store / sha)
+    # A package that adds a voicing leaves the stored model without its
+    # sets, and the session starts playing the graph of its entry, which
+    # cannot load: `bigsound sync`, run at each start of WirePlumber, builds
+    # them and has the device load the graph again.
+    amount = cli('get', 'bighrtf:amount')
+    s.set_on_pipe('bighrtf:amount', 1)
+    for path in (store / sha).glob('hrir-*-separated.wav'):
+        path.unlink()
+    s.stop_wireplumber()
+    s.reconnect_pipe()
+    s.start_wireplumber()
+    s.start(['pw-cat', '--playback', '--target', PIPE, str(s.silence(5))], 'sofa-before-sync')
+    time.sleep(1)
+    cli('sync')
+    assert {p.name for p in (store / sha).iterdir()} == SOFA_MODEL_FILES
+    wait_for(lambda: s.listening().get('graph') == model + '@47,0', 'the SOFA model named once sync built its sets')
+    errors = s.impulse_errors('sofa-synced', 'separated', [('d2', 'az47-el0')], store / sha)
+    assert errors['d2', 'az47-el0'] < -40, errors
+    wait_for(lambda: s.head_model_loaded(model), 'the SOFA model loaded with the controls of its entry')
+    s.set_on_pipe('bighrtf:amount', amount)
     cli('head-model', 'Neumann KU100')
     print('SOFA head model: the device plays the responses built from the file, damaged files are refused, '
           'it survives a restart and an export imported on a clean data folder, and a model stored '
-          'before the grid gets its sets once chosen')
+          'before the grid, or without a voicing a package added, gets its sets once chosen or synced')
 
 
 def check_bigeq(s):

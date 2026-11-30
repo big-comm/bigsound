@@ -463,7 +463,9 @@ impl Advanced {
         scale.set_sensitive(voiced);
         self.depth.set_description(
             (!voiced)
-                .then(|| tr("Amount, speaker angle and height apply with Natural or Intense depth"))
+                .then(|| {
+                    tr("Amount, speaker angle and height apply with Soft, Natural or Intense depth")
+                })
                 .as_deref(),
         );
     }

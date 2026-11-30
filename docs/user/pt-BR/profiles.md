@@ -100,19 +100,26 @@ A profundidade (`depth`) tem quatro valores:
 | `depth` | Na janela | O que faz |
 |---|---|---|
 | 0 | Desligado | nenhuma espacialização |
-| 1 | Suave | crossfeed: um pouco de cada canal no ouvido oposto |
-| 2 | Natural | HRTF: duas caixas virtuais à frente, com o centro neutro |
-| 3 | Intensa | HRTF: duas caixas virtuais à frente, com o timbre de referência para fones |
+| 1 | Suave | HRTF: duas caixas virtuais à frente, com o centro neutro |
+| 2 | Natural | HRTF: o timbre de referência para fones no centro, cada lado no seu lugar |
+| 3 | Intensa | HRTF: o timbre de referência para fones no centro e nos lados |
 
-Os perfis de dispositivo começam em Intensa; Studio Reference, em Desligado.
+Os perfis de dispositivo começam em Natural; Studio Reference, em Desligado.
 Trocar entre os modos de HRTF passa de um ao outro em 16 passos, sem clique.
 
-Natural e Intensa são atalhos: Natural põe as caixas a 30° para cada lado,
-Intensa a 47°. Os dois mantêm a altura e, se a quantidade estava em 0, a
-põem em 100 %. Desligado e Suave desligam a HRTF sem mexer na quantidade, na
-abertura nem na altura.
+Suave, Natural e Intensa são atalhos: Suave põe as caixas a 30° para cada
+lado, Natural e Intensa a 47°. Os três mantêm a altura e, se a quantidade
+estava em 0, a põem em 50 %. Desligado desliga a HRTF sem mexer na
+quantidade, na abertura nem na altura. Toda profundidade desliga o
+crossfeed, que só a linha de comando liga; com a HRTF desligada, a janela
+o mostra como Suave.
 
-Com Natural ou Intensa, três controles ajustam a HRTF:
+Na Intensa, um som só de um lado vaza para o outro ouvido nos graves e
+médios, às vezes mais alto do que no próprio lado. A Natural tem o mesmo
+timbre no centro e deixa cada lado vazar só o quanto vazaria de duas caixas
+de verdade.
+
+Com Suave, Natural ou Intensa, três controles ajustam a HRTF:
 
 - **Quantidade** (em Configurações avançadas, no grupo Profundidade), de 0 a
   100 %: mistura o som direto com o das caixas virtuais. Em 100 % só as
@@ -128,13 +135,13 @@ Com Natural ou Intensa, três controles ajustam a HRTF:
 - **Altura** (no mesmo grupo): −15°, 0°, 15° ou 30° em relação à altura dos
   ouvidos. A impressão de altura é fraca: as medições são de uma cabeça
   artificial, não da sua, e boa parte da pista de altura mora no timbre,
-  que as duas vozes corrigem.
+  que as vozes corrigem.
 
 Não há caixas atrás da cabeça. Mudar a abertura ou a altura carrega de novo
 o grafo do dispositivo com as medições daquele ângulo, então o som pausa por
 cerca de um segundo; a barra aplica o ângulo quando você a solta, ou meio
 segundo depois da última tecla, e mostra um indicador de carregamento até o
-grafo tocar no ângulo novo. Com Desligado ou Suave, Abertura e Altura ficam
+grafo tocar no ângulo novo. Com Desligado, Abertura e Altura ficam
 indisponíveis, com uma linha que explica por quê.
 
 ## Simulação de profundidade (HRTF)
@@ -165,8 +172,9 @@ Um arquivo que não serve (danificado, cortado, sem as duas orelhas, maior
 que 64 MiB ou que leva mais de dois minutos para ler) é recusado com um
 aviso que traz o motivo e oferece escolher outro, e nada dele fica guardado.
 
-Um modelo guardado por uma versão antiga do BigSound, sem os conjuntos de
-todos os ângulos, ganha esses conjuntos quando você o escolhe de novo.
+Um modelo guardado por uma versão antiga do BigSound, sem todos os
+conjuntos que esta versão toca, ganha esses conjuntos quando a sessão começa
+ou quando você o escolhe de novo; até lá, o dispositivo toca o Neumann KU100.
 
 O perfil guarda o modelo como `"hrtf": {"sofa": {"name", "sha256"}}`. Um
 perfil exportado leva o próprio arquivo SOFA dentro dele, em base64. Ao

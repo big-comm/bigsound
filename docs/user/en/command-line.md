@@ -56,7 +56,7 @@ Spatialization (HRTF) has four controls:
 
 | Control | Values | What it does |
 |---|---|---|
-| `bighrtf:mode` | 0, 1, 2 | The HRTF voicing: 0 off, 1 Natural (neutral center), 2 Intense (reference timbre for headphones). |
+| `bighrtf:mode` | 0 to 3 | The HRTF voicing: 0 off, 1 natural (neutral center, the Soft depth), 2 intense (reference timbre for headphones, the Intense depth), 3 separated (that timbre in the center, each side in its place, the Natural depth). |
 | `bighrtf:amount` | 0 to 1 (default 0.5) | How much of the HRTF plays together with the sound without it: 0 only the direct sound, 1 only the HRTF. |
 | `bighrtf:azimuth` | 15 to 90 (default 47) | The angle of the virtual speakers to each side of the front, in degrees: 15, 20, 25, 30, 35, 40, 45, 47, 50 and in steps of 5 up to 90. |
 | `bighrtf:elevation` | −15 to 30 (default 0) | The height of the virtual speakers above the horizon, in degrees: −15, 0, 15 or 30. |
@@ -65,9 +65,10 @@ Angle and height go to the nearest point on the list (halfway between two,
 the lower one): `bigsound set bighrtf:azimuth 46` plays 45°, and
 `bigsound get` shows 45. Changing the angle or the height loads the graph
 again, and the sound pauses for a moment, as when you change the head
-model. `depth 2` (Natural) sets the Natural voicing at 30°, `depth 3`
-(Intense) the Intense voicing at 47°. Both keep the height and, if the
-amount was at 0, set it to 1.
+model. `depth 1` (Soft) sets the natural voicing at 30°, `depth 2`
+(Natural) the separated voicing at 47° and `depth 3` (Intense) the intense
+voicing at 47°. Each keeps the height and, if the amount was at 0, sets it
+to 1.
 
 ```sh
 bigsound set bighrtf:amount 0.5

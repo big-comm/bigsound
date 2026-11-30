@@ -659,7 +659,7 @@ mod tests {
             .map(|&(name, _, _)| {
                 let (low, high) = crate::controls::parameter_range(name).unwrap();
                 let value = if name == crate::controls::HRTF_MODE {
-                    rng.below(3) as f64
+                    rng.below(4) as f64
                 } else {
                     low + (high - low) * rng.unit()
                 };

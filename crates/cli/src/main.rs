@@ -418,7 +418,8 @@ const RETIRED_SOURCE: &str = "mic-biglinux";
 const SYNC_PATIENCE: Duration = Duration::from_secs(10);
 
 /// `sync`, run by `bigsound-sync.service` at each start of WirePlumber:
-/// render the mirror and the microphone app's entries again.
+/// render the mirror and the microphone app's entries again, then build the
+/// sets the stored head models lack and render the mirror once more.
 fn sync() -> Result<ExitCode> {
     let mut sound = Sound::connect_within(CLI, SYNC_PATIENCE)?;
     sound.change(|_, _, _| Ok(()))?;
@@ -429,6 +430,25 @@ fn sync() -> Result<ExitCode> {
         redact::warn(&format!(
             "the default microphone still names {RETIRED_SOURCE}: {e}"
         ));
+    }
+    // A package that adds a voicing leaves the stored models without its
+    // sets: the graph WirePlumber restored for a device playing one cannot
+    // load, and the mirror above has it play the first model. Once the sets
+    // are built, the mirror names the model again and its graph loads.
+    let missing: Vec<_> = heads::list()
+        .into_iter()
+        .filter(|sofa| !heads::has_sets(&sofa.sha256))
+        .collect();
+    for sofa in &missing {
+        if let Err(e) = heads::ensure_sets(&sofa.sha256) {
+            redact::warn(&format!(
+                "head model '{}' keeps playing as the first model: {e}",
+                sofa.name
+            ));
+        }
+    }
+    if !missing.is_empty() {
+        sound.change(|_, _, _| Ok(()))?;
     }
     if let Err(e) = microphones {
         redact::warn(&format!(

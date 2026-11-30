@@ -1,6 +1,6 @@
 {
   "name": "Bluetooth",
-  "description": "Bass and treble enhancement for Bluetooth outputs, with intense HRTF depth. Processing changes the received stereo signal; it does not restore information discarded by a codec.",
+  "description": "Bass and treble enhancement for Bluetooth outputs, with Natural HRTF depth. Processing changes the received stereo signal; it does not restore information discarded by a codec.",
   "base": "bluetooth",
   "params": {
     "bigbass:target_freq":   85.0,
@@ -17,7 +17,7 @@
     "bigcross:amount":        0.0,
     "bigcross:cutoff_hz":   700.0,
     "bigcross:delay_us":     53.0,
-    "bighrtf:mode":           2.0,
+    "bighrtf:mode":           3.0,
     "bighrtf:amount":         0.5,
     "bighrtf:azimuth":       47.0,
     "bighrtf:elevation":      0.0,

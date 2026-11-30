@@ -5,10 +5,10 @@
 //!   head.sofa                      the file as loaded
 //!   name                           its file name, as the head model list
 //!                                  shows it
-//!   hrir-az47-el0-natural.wav ...  the Natural and Intense sets at every
-//!   hrir-az47-el0-intense.wav ...  angle of the grid (see `hrir.rs`), which
-//!                                  `processing.lua` loads for a model
-//!                                  named `sofa:<sha256>`
+//!   hrir-az47-el0-natural.wav ...  the set of each of [`VOICINGS`] at
+//!   hrir-az47-el0-intense.wav ...  every angle of the grid (see `hrir.rs`),
+//!   hrir-az47-el0-separated.wav    which `processing.lua` loads for a
+//!                                  model named `sofa:<sha256>`
 //!
 //! A model's directory is complete or absent: it is built beside and renamed
 //! into place. A model stored before the grid holds `hrir-natural.wav` and
@@ -238,7 +238,7 @@ pub fn build(sofa: &Path, out: &Path) -> i32 {
 }
 
 /// The voicings of the sets, in the order they are built.
-pub const VOICINGS: [&str; 2] = ["natural", "intense"];
+pub const VOICINGS: [&str; 3] = ["natural", "intense", "separated"];
 
 /// The file of a model's `voicing` set at `angle`, as `processing.lua`
 /// names it: `hrir-az47-el0-intense.wav`.
@@ -246,7 +246,7 @@ pub fn set_file(angle: Angle, voicing: &str) -> String {
     format!("hrir-{}-{voicing}.wav", angle.stem())
 }
 
-/// The set files of every angle of the grid in both voicings: what a
+/// The set files of every angle of the grid in every voicing: what a
 /// stored model's directory holds once its sets are built.
 pub fn grid_files() -> Vec<String> {
     Angle::grid()
@@ -449,14 +449,14 @@ fn build_in_child(builder: &Path, sofa: &Path, out: &Path, timeout: Duration) ->
     }
 }
 
-/// The Natural and Intense sets of SOFA file `bytes` with the speaker pair
-/// at each of `angles`, in that order.
+/// The sets of each of [`VOICINGS`] of SOFA file `bytes` with the speaker
+/// pair at each of `angles`, in that order.
 ///
 /// # Errors
 ///
 /// Why the file gives no usable sets: libmysofa refuses it, it lacks
 /// measurements near an angle, or they are silent or not finite.
-pub(crate) fn sets(bytes: &[u8], angles: &[Angle]) -> Result<Vec<[hrir::Paths; 2]>, String> {
+pub(crate) fn sets(bytes: &[u8], angles: &[Angle]) -> Result<Vec<[hrir::Paths; 3]>, String> {
     let sofa = sofa::Sofa::open(bytes)?;
     let pair = |angle: Angle| -> Result<hrir::Paths, String> {
         let [left_ll, left_lr] = sofa.ears(angle.azimuth, angle.elevation)?;
@@ -472,9 +472,15 @@ pub(crate) fn sets(bytes: &[u8], angles: &[Angle]) -> Result<Vec<[hrir::Paths; 2
         return Err("the file's measurements in front of the head are silent".into());
     }
     let mut builder = hrir::Builder::new();
-    let sets: Vec<[hrir::Paths; 2]> = measured
+    let sets: Vec<[hrir::Paths; 3]> = measured
         .iter()
-        .map(|pair| [builder.natural(pair), builder.intense(pair)])
+        .map(|pair| {
+            [
+                builder.natural(pair),
+                builder.intense(pair),
+                builder.separated(pair),
+            ]
+        })
         .collect();
     if sets
         .iter()
@@ -587,7 +593,7 @@ mod tests {
             let built = sets(&bytes, &angles).unwrap();
             eprintln!(
                 "{subject}: {} sets built in {:.1} s",
-                2 * built.len(),
+                VOICINGS.len() * built.len(),
                 started.elapsed().as_secs_f64()
             );
             let (mut worst_db, mut worst_bands_db) = (f64::NEG_INFINITY, 0.0f64);

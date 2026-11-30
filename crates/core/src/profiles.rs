@@ -487,7 +487,7 @@ mod tests {
             let wanted = if matches!(profile.base, Some(Target::Neutro | Target::Original)) {
                 0.0
             } else {
-                3.0
+                2.0
             };
             assert_eq!(depth(&profile.params), wanted, "{}", profile.name);
             let base = profile.base.unwrap();

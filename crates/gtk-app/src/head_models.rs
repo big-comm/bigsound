@@ -197,7 +197,7 @@ impl HeadModels {
 }
 
 fn head_model_subtitle() -> String {
-    tr("Measurements used in Natural and Intense. Changing it pauses the sound for a moment.")
+    tr("Measurements used in Soft, Natural and Intense. Changing it pauses the sound for a moment.")
 }
 
 /// The widgets of `item`: the model's name and, in the `listed` choices, a

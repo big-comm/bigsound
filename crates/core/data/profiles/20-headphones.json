@@ -1,6 +1,6 @@
 {
   "name": "Headphones",
-  "description": "HRTF spatialization and an equalizer voiced for headphones, with no compression or synthesized harmonics. Spatialization plays stereo as two speakers in front of you; Natural is subtler, Off plays the original stereo.",
+  "description": "HRTF spatialization and an equalizer voiced for headphones, with no compression or synthesized harmonics. Spatialization plays stereo as two speakers in front of you, each side in its place; Soft is subtler, Intense more open, Off plays the original stereo.",
   "base": "fones",
   "params": {
     "bigbass:target_freq":   60.0,
@@ -17,7 +17,7 @@
     "bigcross:amount":        0.0,
     "bigcross:cutoff_hz":   700.0,
     "bigcross:delay_us":     53.0,
-    "bighrtf:mode":           2.0,
+    "bighrtf:mode":           3.0,
     "bighrtf:amount":         0.5,
     "bighrtf:azimuth":       47.0,
     "bighrtf:elevation":      0.0,

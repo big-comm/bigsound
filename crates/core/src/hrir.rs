@@ -1,4 +1,4 @@
-//! The Natural and Intense impulse responses of the HRTF stage, built from
+//! The Natural, Intense and Separated impulse responses of the HRTF stage, built from
 //! the measurements of a head: the processing of `scripts/make-hrir.py`,
 //! which builds the bundled sets, on FFTW's double-precision transforms.
 //!
@@ -6,7 +6,8 @@
 //! letter the speaker, second the ear), at [`RATE`]. Natural is the pair
 //! equalized for a neutral center and scaled to 0 dB mono at 1 kHz; Intense
 //! is the pair with its mono (L=R) and side (L=-R) responses equalized to
-//! [`MONO_DB`] and [`SIDE_DB`]. Both are then moved so that the graph's dry
+//! [`MONO_DB`] and [`SIDE_DB`]; Separated is the pair under one equalizer
+//! that brings its mono response to [`MONO_DB`]. All are then moved so that the graph's dry
 //! path, delayed by [`DRY_DELAY`] samples, blends with them without combing
 //! (see [`Builder::blend_delay`]).
 use std::f64::consts::FRAC_PI_2;
@@ -438,7 +439,13 @@ impl Builder {
             .iter()
             .map(|c| c.norm_sqr())
             .collect();
-        self.third_octave(&power)
+        self.power_gain_to(&power, target)
+    }
+
+    /// The gain per bin that brings `power`, smoothed, to `target`, within
+    /// ±30 dB.
+    fn power_gain_to(&self, power: &[f64], target: &[f64]) -> Vec<f64> {
+        self.third_octave(power)
             .iter()
             .zip(target)
             .map(|(p, t)| (t / p).sqrt().clamp(10f64.powf(-1.5), 10f64.powf(1.5)))
@@ -621,6 +628,19 @@ impl Builder {
             INTENSE_TAPS,
             false,
         )
+    }
+
+    /// The Separated set of a measured pair: the pair under one
+    /// minimum-phase filter that turns its smoothed mono power into
+    /// [`MONO_DB`]. One filter on all four paths keeps the measured ratio of
+    /// cross to direct path, so a sound panned to one side reaches the far
+    /// ear no louder than from two real speakers.
+    pub fn separated(&mut self, measured: &Paths) -> Paths {
+        let (mono, _) = self.mono_side(measured);
+        let gain = self.power_gain_to(&mono, &self.target_power(&MONO_DB));
+        let equalizer = self.minimum_phase(&gain, FFT);
+        let full = measured.each_ref().map(|x| self.convolve(x, &equalizer));
+        self.finished(&full, INTENSE_TAPS, false)
     }
 
     /// The worst deviation, in dB, of the smoothed mono and side levels of

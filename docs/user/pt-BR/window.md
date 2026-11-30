@@ -324,9 +324,9 @@ nos ângulos medidos e mostram o ângulo em graus ("47°"). O ângulo vale
 quando você solta a barra, ou meio segundo depois da última seta do
 teclado; um ângulo digitado vai para o ângulo medido mais perto. Enquanto
 o som carrega no ângulo novo, cerca de um segundo, um indicador gira ao
-lado do número. Com a profundidade em Desligado ou Suave,
-as três barras ficam indisponíveis e o grupo diz que valem com Natural ou
-Intensa. O que cada
+lado do número. Com a profundidade em Desligado,
+as três barras ficam indisponíveis e o grupo diz que valem com Suave,
+Natural ou Intensa. O que cada
 uma faz ao som está em
 [Perfis](profiles.md#profundidade).
 

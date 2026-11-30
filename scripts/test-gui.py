@@ -2289,7 +2289,7 @@ def listen_tab_order():
         reached = [name for _, name in focused_controls(keys, 11)]
     print(f'ok - Tab reached on Listen: {reached}', flush=True)
     order = ['Mostrar os detalhes do analisador: dB, régua e frequências', 'Mudo de Alto-falantes',
-             'Volume de Alto-falantes', 'Volume de Alto-falantes, em porcentagem', 'Testar o som', 'Melhorar o som', 'Tipo de som', 'Intensa',
+             'Volume de Alto-falantes', 'Volume de Alto-falantes, em porcentagem', 'Testar o som', 'Melhorar o som', 'Tipo de som', 'Natural',
              'Ajustar ao meu gosto']
     assert [name for name in reached if name in order] == order, reached
 
@@ -2314,7 +2314,7 @@ def listen_pages(gui):
     listen_tab_order()
     # Enveloping sound is read with the line that describes the value chosen.
     wait_for(lambda: accessible('Som envolvente', 'grouping').get_description()
-             == 'O som parece vir da frente, mais aberto', 'Enveloping sound described')
+             == 'Som mais cheio vindo da frente, cada lado no seu lugar', 'Enveloping sound described')
     captures = [shot('listen')]
     press('Tipo de som', 'button')
     wait_for(lambda: accessible('Otimizado para', 'label'), 'Type of sound opens the types')
@@ -2421,7 +2421,7 @@ def sofa_in_window(gui, work):
     assert cli('head-model') == 'sofa:' + sha
     assert '(adjusted)' in cli('status')
     assert [p.name for p in store.iterdir()] == [sha]
-    assert len(list((store / sha).iterdir())) == 2 + 17 * 4 * 2, 'the file, its name and every set of the grid'
+    assert len(list((store / sha).iterdir())) == 2 + 17 * 4 * 3, 'the file, its name and every set of the grid'
     cli('head-model', 'Neumann KU100')
     wait_for(lambda: accessible('Neumann KU100 (padrão)', 'label'), 'KU100 shown again')
     print(f'SOFA in the window: {source.name} built and in use; a damaged file refused', flush=True)
@@ -2606,7 +2606,7 @@ def scroll_to(node):
 def depth_controls(gui):
     """Enveloping sound on the first page; Amount, Speaker angle and Speaker
     height in Advanced settings: each writes its control, an angle reloads
-    the device's graph at that angle, the three wait for Natural or Intense,
+    the device's graph at that angle, the three wait for a voicing,
     and Back to default brings all three back; returns the captures."""
     cli, view, shot = gui.cli, gui.view, gui.shot
 
@@ -2627,10 +2627,10 @@ def depth_controls(gui):
         return slider(name).get_state_set().contains(Atspi.StateType.SENSITIVE)
 
     view('listen-view')
-    # The BigSound profile plays Intense at half the amount; Listen keeps the
+    # The BigSound profile plays Natural at half the amount; Listen keeps the
     # four buttons and the line about the one chosen.
     wait_for(lambda: accessible('Som envolvente', 'grouping').get_description()
-             == 'O som parece vir da frente, mais aberto', 'the depth row described')
+             == 'Som mais cheio vindo da frente, cada lado no seu lugar', 'the depth row described')
     assert accessible('Quantidade de profundidade', 'slider') is None, 'Amount on the first page'
     view('advanced-view')
     slider('Quantidade de profundidade').get_value_iface().set_current_value(75)
@@ -2641,18 +2641,18 @@ def depth_controls(gui):
     open_row('Ajustar ao meu gosto')
     wait_for(lambda: accessible('Você mudou estas configurações.', 'label'), 'You changed these settings.')
     view('listen-view')
-    # Soft plays no HRTF: Amount and the angles wait for a voicing.
-    cli('set', 'depth', '1')
-    # The depth row is read with the line that describes Soft.
+    # Off plays no HRTF: Amount and the angles wait for a voicing.
+    cli('set', 'depth', '0')
+    # The depth row is read with the line that describes Off.
     wait_for(lambda: accessible('Som envolvente', 'grouping').get_description()
-             == 'Mistura um pouco cada lado no outro, como em caixas de som', 'the depth row described')
+             == 'Som como foi gravado', 'the depth row described')
     view('advanced-view')
-    why = 'Quantidade, abertura e altura valem com a profundidade Natural ou Intensa'
+    why = 'Quantidade, abertura e altura valem com a profundidade Suave, Natural ou Intensa'
     wait_for(lambda: accessible(why, 'label'), 'why the angles wait')
     for name in ('Quantidade de profundidade', 'Abertura', 'Altura'):
         assert not sensitive(name), name
-    cli('set', 'depth', '3')
-    wait_for(lambda: sensitive('Abertura') and sensitive('Quantidade de profundidade'), 'the depth with Intense')
+    cli('set', 'depth', '2')
+    wait_for(lambda: sensitive('Abertura') and sensitive('Quantidade de profundidade'), 'the depth with Natural')
     assert accessible(why, 'label') is None
     stop('Abertura', AZIMUTHS, 60)
     wait_for(lambda: control('bighrtf:azimuth') == 60 and loaded_graph(gui) == 'Neumann KU100@60,0',

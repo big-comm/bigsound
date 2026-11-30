@@ -332,9 +332,9 @@ angle and Speaker height stop only at the measured angles and show the
 angle in degrees ("47°"). The angle applies when you release the slider, or
 half a second after the last arrow key; a typed angle goes to the nearest
 measured angle. While the sound loads at the new angle, about 1 second, a
-spinner turns next to the number. With depth on Off or Soft, the three
-sliders are unavailable and the group says they apply with Natural or
-Intense. What each one does to the sound is in
+spinner turns next to the number. With depth on Off, the three
+sliders are unavailable and the group says they apply with Soft, Natural
+or Intense. What each one does to the sound is in
 [Profiles](profiles.md#depth).
 
 ## Equalizer

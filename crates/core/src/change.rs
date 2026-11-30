@@ -75,14 +75,15 @@ pub fn in_use(
 }
 
 /// `model`, or the first model when it is a SOFA file whose sets are not
-/// built: choosing it builds them (see [`head_model`]), rendering an entry
-/// does not. What a device's entry plays.
+/// built: choosing it builds them (see [`head_model`]), and so does `bigsound
+/// sync`; rendering an entry does not. What a device's entry plays.
 pub fn playable(model: &HeadModel) -> HeadModel {
     match model {
         HeadModel::Own { sofa } if !heads::has_sets(&sofa.sha256) => {
             crate::redact::warn(&format!(
                 "head model '{}' has no impulse responses built yet; its device plays \
-                 the first model until it is chosen again, which builds them",
+                 the first model until it is chosen again or WirePlumber restarts, \
+                 which builds them",
                 sofa.name
             ));
             HeadModel::default()

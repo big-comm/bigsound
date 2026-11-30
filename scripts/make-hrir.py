@@ -8,7 +8,7 @@ Needs numpy and h5py. The SOFA files come from D1_HRIR_SOFA.zip (Neumann
 KU100) and D2_HRIR_SOFA.zip (KEMAR) of Zenodo record 12092466; the file's
 sha256 names the subject. Writes, for every speaker angle of the grid
 (AZIMUTHS by ELEVATIONS), data/hrir/sadie-<subject>-az<azimuth>-el<elevation>-
-{natural,intense}.wav: 4-channel float32 at 48 kHz, channels LL RL LR RR
+{natural,intense,separated}.wav: 4-channel float32 at 48 kHz, channels LL RL LR RR
 (first letter the speaker, second the ear), so channel 0 and 1 feed the left
 ear and channel 2 and 3 the right ear. PipeWire's convolver resamples them to
 the graph rate. With --check it writes nothing and fails unless every file
@@ -16,7 +16,9 @@ it would write is already there, byte for byte.
 
 Natural is the speaker pair equalized for a neutral center, scaled to 0 dB
 mono at 1 kHz. Intense is the pair with its mono (L=R) and side (L=-R)
-responses equalized to MONO_DB and SIDE_DB. Every set is then moved so that
+responses equalized to MONO_DB and SIDE_DB. Separated is the pair under one
+equalizer that brings its mono response to MONO_DB, so it sounds like Intense
+in the center and keeps the head's own crosstalk at the sides. Every set is then moved so that
 a dry path delayed by DRY_DELAY samples blends with it without combing (see
 `blend_delay`), which lets one fixed delay serve the whole grid.
 
@@ -198,6 +200,19 @@ def voiced(paths):
     return (direct, cross, cross, direct)
 
 
+def separated(paths):
+    """The pair under one minimum-phase filter that turns its smoothed mono power
+    into MONO_DB, before it is cut to INTENSE_TAPS.
+
+    One filter on all four paths keeps the measured ratio of cross to direct
+    path, so a sound panned to one side reaches the far ear no louder than
+    from two real speakers.
+    """
+    gain = np.sqrt(target_power(MONO_DB) / third_octave(mono_side(paths)[0]))
+    equalizer = minimum_phase(np.clip(gain, 10 ** -1.5, 10 ** 1.5), FFT)
+    return tuple(np.convolve(x, equalizer)[:FFT] for x in paths)
+
+
 def normalized(paths):
     gain = 10 ** (-band_db(mono_side(paths)[0], 1000) / 20)
     return tuple(x * gain for x in paths)
@@ -287,12 +302,12 @@ def report(name, paths, reference):
         print(f'  {label:<6}' + ''.join(f'{band_db(power, f) - reference:7.1f}' for f in POINTS))
 
 
-def target_error(paths):
-    """Worst deviation of the smoothed mono and side levels from the targets, 30 Hz–16 kHz."""
+def target_error(paths, targets=(MONO_DB, SIDE_DB)):
+    """Worst deviation of the smoothed mono and side levels from `targets`, 30 Hz–16 kHz."""
     freqs = np.fft.rfftfreq(FFT, 1 / RATE)
     band = (freqs >= 30) & (freqs <= 16000)
     worst = 0.0
-    for power, levels in zip(mono_side(paths), (MONO_DB, SIDE_DB)):
+    for power, levels in zip(mono_side(paths), targets):
         error = 10 * np.log10(third_octave(power) / target_power(levels))
         worst = max(worst, float(np.max(abs(error[band]))))
     return worst
@@ -332,17 +347,20 @@ def build(sofa):
         # Receiver 0 is the left ear.
         return (left[0], right[0], left[1], right[1])
 
-    files, moves, flat, errors = {}, [], [], []
+    files, moves, flat, errors, mono_errors = {}, [], [], [], []
     for elevation in ELEVATIONS:
         for azimuth in AZIMUTHS:
             measured = pair(azimuth, elevation)
             calm, calm_move = finished(natural(measured), NATURAL_TAPS, True)
             intense, intense_move = finished(voiced(measured), INTENSE_TAPS, False)
+            apart, apart_move = finished(separated(measured), INTENSE_TAPS, False)
             files[file_name(subject, azimuth, elevation, 'natural')] = calm
             files[file_name(subject, azimuth, elevation, 'intense')] = intense
-            moves += [calm_move, intense_move]
+            files[file_name(subject, azimuth, elevation, 'separated')] = apart
+            moves += [calm_move, intense_move, apart_move]
             flat.append(flatness(calm))
             errors.append(target_error(intense))
+            mono_errors.append(target_error(apart, (MONO_DB,)))
             if (azimuth, elevation) in ((30, 0), (47, 0)):
                 reference = band_db(mono_side(measured)[0], 1000)
                 report(f'SOFA {azimuth}°', measured, reference)
@@ -350,10 +368,12 @@ def build(sofa):
                 report('Natural 30°', calm, 0)
             if (azimuth, elevation) == (47, 0):
                 report('Intense 47°', intense, 0)
+                report('Separated 47°', apart, 0)
     lows, highs = zip(*flat)
     print(f'{subject}: {len(files)} sets; moved {min(moves):+d} to {max(moves):+d} samples to blend at {DRY_DELAY}')
     print(f'{subject}: natural mono 100 Hz–12 kHz within {min(lows):+.2f} to {max(highs):+.2f} dB; '
-          f'intense mono and side within {max(errors):.2f} dB of the targets, 30 Hz–16 kHz')
+          f'intense mono and side within {max(errors):.2f} dB of the targets, '
+          f'separated mono within {max(mono_errors):.2f} dB, 30 Hz–16 kHz')
     return files
 
 
@@ -374,7 +394,7 @@ def main(arguments):
                 (out / name).write_bytes(data)
     if different:
         raise SystemExit(f'{len(different)} files differ from {out}, the first {different[0]}')
-    print(f'{"Checked" if check else "Wrote"} {out}/sadie-*-az*-el*-{{natural,intense}}.wav')
+    print(f'{"Checked" if check else "Wrote"} {out}/sadie-*-az*-el*-{{natural,intense,separated}}.wav')
 
 
 if __name__ == '__main__':

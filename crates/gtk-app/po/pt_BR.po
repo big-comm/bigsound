@@ -119,8 +119,8 @@ msgstr "Preparando a simulação de profundidade a partir de “{file}”…"
 msgid "Your head measurements “{file}” in use"
 msgstr "Medições da sua cabeça “{file}” em uso"
 
-msgid "Measurements used in Natural and Intense. Changing it pauses the sound for a moment."
-msgstr "Medições usadas em Natural e Intensa. Ao trocar, o som pausa por um instante."
+msgid "Measurements used in Soft, Natural and Intense. Changing it pauses the sound for a moment."
+msgstr "Medições usadas em Suave, Natural e Intensa. Ao trocar, o som pausa por um instante."
 
 msgid "Neumann KU100 (default)"
 msgstr "Neumann KU100 (padrão)"
@@ -137,8 +137,8 @@ msgstr "Altura"
 msgid "How far above or below your ears the virtual speakers stand. Changing it pauses the sound for a moment."
 msgstr "Quanto acima ou abaixo dos seus ouvidos ficam as caixas virtuais. Ao mudar, o som pausa por um instante."
 
-msgid "Amount, speaker angle and height apply with Natural or Intense depth"
-msgstr "Quantidade, abertura e altura valem com a profundidade Natural ou Intensa"
+msgid "Amount, speaker angle and height apply with Soft, Natural or Intense depth"
+msgstr "Quantidade, abertura e altura valem com a profundidade Suave, Natural ou Intensa"
 
 msgid "Loading the sound at the new angle"
 msgstr "Carregando o som no novo ângulo"
@@ -880,9 +880,6 @@ msgstr "Som como foi gravado"
 msgid "Soft"
 msgstr "Suave"
 
-msgid "Blends a little of each side into the other, as speakers do"
-msgstr "Mistura um pouco cada lado no outro, como em caixas de som"
-
 msgid "Natural"
 msgstr "Natural"
 
@@ -894,6 +891,9 @@ msgstr "Intensa"
 
 msgid "The sound seems to come from the front, more open"
 msgstr "O som parece vir da frente, mais aberto"
+
+msgid "Fuller sound from the front, each side in its place"
+msgstr "Som mais cheio vindo da frente, cada lado no seu lugar"
 
 msgid "Automatic choice"
 msgstr "Escolha automática"

@@ -59,9 +59,10 @@ pub mod hrtf {
     /// The share of the HRTF path against the dry one: 0 dry, 1 HRTF alone;
     /// half of each by default.
     pub const AMOUNT: Control = Control::new(0.0, 1.0, 0.5);
-    /// Where Natural places the speakers.
+    /// Where the natural voicing, the Soft depth, places the speakers.
     pub const NATURAL_AZIMUTH: f64 = 30.0;
-    /// Where Intense places the speakers.
+    /// Where the intense and separated voicings, the Intense and Natural
+    /// depths, place the speakers.
     pub const INTENSE_AZIMUTH: f64 = 47.0;
 
     /// The point of `grid`, sorted, nearest `value`; the lower of two
@@ -98,6 +99,10 @@ pub mod hrtf {
     pub const INTENSE: Voicing = Voicing {
         power: 2.479553,
         cross: 0.754798,
+    };
+    pub const SEPARATED: Voicing = Voicing {
+        power: 2.854798,
+        cross: 0.864179,
     };
 
     /// The gains of the dry and HRTF paths at `amount` (0..=1) of `voicing`:

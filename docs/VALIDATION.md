@@ -384,15 +384,20 @@ BIGSOUND_SADIE_DIR=<folder with D1_48K_24bit_256tap_FIR_SOFA.sofa and D2_…> \
 Without them it is reported as ignored. Building the 136 sets of the grid
 from the 36 MB D2 file takes 2.3 s in the confined child of a release build,
 reading it included. A model stored before the grid holds one natural and
-one intense set; choosing it again (`bigsound head-model sofa:<sha256>`,
-or the window) builds its grid from the stored file. `scripts/test-session.py`
+one intense set, and one stored before the separated voicing lacks its
+sets; choosing it again (`bigsound head-model sofa:<sha256>`, or the
+window) or `bigsound sync`, which runs at each start of WirePlumber,
+builds what is missing from the stored file. `scripts/test-session.py`
 and `scripts/test-gui.py` take the same variable: the session test loads the D2 file with `bigsound head-model load`, captures the
 device graph playing the built files (within -107 dB in every mode, the
 KU100's files missing by +3 to +5 dB), refuses a truncated and a malformed
 file and a missing file with exit status 1, keeps the model remembered,
 imports an exported preset carrying the file on a clean data
-folder, where it rebuilds the sets and plays them, and builds the grid of a
-model stored before it once `bigsound head-model` chooses it; without the
+folder, where it rebuilds the sets and plays them, builds the grid of a
+model stored before it once `bigsound head-model` chooses it, and the
+separated sets of a model without them once `bigsound sync` runs after
+WirePlumber restarts with sound playing, the device's graph loading again
+with the built files; without the
 variable it prints that it skipped the SOFA part. The GUI test refuses a damaged file in the alert that offers
 another, then loads D2 (or, without the variable, the MIT KEMAR file
 libmysofa ships) through the file dialog: the row says it is building while

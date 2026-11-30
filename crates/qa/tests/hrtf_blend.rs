@@ -208,7 +208,11 @@ fn level(ears: &[Ear], dry: &[Complex], gains: (f64, f64)) -> f64 {
 #[test]
 fn blend_constants_match_the_sets() {
     let dry = dry();
-    for (voicing, constants) in [("natural", hrtf::NATURAL), ("intense", hrtf::INTENSE)] {
+    for (voicing, constants) in [
+        ("natural", hrtf::NATURAL),
+        ("intense", hrtf::INTENSE),
+        ("separated", hrtf::SEPARATED),
+    ] {
         let sets = sets(voicing);
         let (mut power, mut cross) = (0.0, 0.0);
         for (_, ears) in &sets {
@@ -247,7 +251,11 @@ fn blend_constants_match_the_sets() {
 fn blend_level_stays_between_endpoints() {
     const MARGIN_DB: f64 = 0.5;
     let dry = dry();
-    for (voicing, constants) in [("natural", hrtf::NATURAL), ("intense", hrtf::INTENSE)] {
+    for (voicing, constants) in [
+        ("natural", hrtf::NATURAL),
+        ("intense", hrtf::INTENSE),
+        ("separated", hrtf::SEPARATED),
+    ] {
         let mut worst = (0.0f64, String::new());
         for (name, ears) in sets(voicing) {
             let ends = [
@@ -298,7 +306,11 @@ fn cancellation(total: &[Complex], parts: [&[Complex]; 2], gains: (f64, f64)) ->
 #[test]
 fn aligned_blend_cancels_no_deeper_than_set() {
     let dry = dry();
-    for (voicing, constants) in [("natural", hrtf::NATURAL), ("intense", hrtf::INTENSE)] {
+    for (voicing, constants) in [
+        ("natural", hrtf::NATURAL),
+        ("intense", hrtf::INTENSE),
+        ("separated", hrtf::SEPARATED),
+    ] {
         let mut worst = (f64::INFINITY, String::new());
         for (name, ears) in sets(voicing) {
             for (index, ear) in ears.iter().enumerate() {

@@ -608,10 +608,10 @@ mod tests {
             if name == ORIGINAL {
                 assert_eq!(entry.as_object().unwrap().len(), 1, "{name}");
             } else {
-                // 43 chain controls and the flat correction's preamp and 16 gains per channel.
+                // 47 chain controls and the flat correction's preamp and 16 gains per channel.
                 assert_eq!(
                     entry["params"].as_object().unwrap().len(),
-                    43 + 34,
+                    47 + 34,
                     "{name}"
                 );
                 assert_eq!(
@@ -799,7 +799,7 @@ mod tests {
             assert_eq!(value(&format!("{node}:2 kind")), Some(0.0));
             assert_eq!(value(&format!("{node}:16 gain")), Some(0.0));
         }
-        assert_eq!(entry["params"].as_object().unwrap().len(), 43 + 2 * 65);
+        assert_eq!(entry["params"].as_object().unwrap().len(), 47 + 2 * 65);
         let flat = device_entry(
             "Headphones",
             &profile.hrtf.model,

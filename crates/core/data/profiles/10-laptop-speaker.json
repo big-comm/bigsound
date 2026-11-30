@@ -1,6 +1,6 @@
 {
   "name": "Laptop Speaker",
-  "description": "Aggressive bass synthesis and heavy compression for tiny rolled-off speakers, with intense HRTF depth.",
+  "description": "Aggressive bass synthesis and heavy compression for tiny rolled-off speakers, with Natural HRTF depth.",
   "base": "notebook",
   "params": {
     "bigbass:target_freq":  150.0,
@@ -17,7 +17,7 @@
     "bigcross:amount":        0.0,
     "bigcross:cutoff_hz":   700.0,
     "bigcross:delay_us":     53.0,
-    "bighrtf:mode":           2.0,
+    "bighrtf:mode":           3.0,
     "bighrtf:amount":         0.5,
     "bighrtf:azimuth":       47.0,
     "bighrtf:elevation":      0.0,

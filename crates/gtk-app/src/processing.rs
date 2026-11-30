@@ -34,11 +34,11 @@ fn depths() -> [(String, String); 4] {
             gettextrs::pgettext("depth", "Off"),
             tr("Sound as it was recorded"),
         ),
+        (tr("Soft"), tr("Like two speakers in front of you")),
         (
-            tr("Soft"),
-            tr("Blends a little of each side into the other, as speakers do"),
+            tr("Natural"),
+            tr("Fuller sound from the front, each side in its place"),
         ),
-        (tr("Natural"), tr("Like two speakers in front of you")),
         (
             tr("Intense"),
             tr("The sound seems to come from the front, more open"),
@@ -558,7 +558,7 @@ impl Processing {
             if let Some((_, about)) = depths().get(index) {
                 page.depth_hint.set_text(about);
             }
-            if !page.updating.get() && index < 4 {
+            if !page.updating.get() && index < depths().len() {
                 send(&page.client, depth, Command::Set("depth", index as f64));
             }
         });

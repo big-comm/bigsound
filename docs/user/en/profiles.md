@@ -99,20 +99,27 @@ Depth (`depth`) has four values:
 | `depth` | In the window | What it does |
 |---|---|---|
 | 0 | Off | no spatialization |
-| 1 | Soft | crossfeed: a little of each channel in the opposite ear |
-| 2 | Natural | HRTF: two virtual speakers in front, with a neutral center |
-| 3 | Intense | HRTF: two virtual speakers in front, with the reference timbre for headphones |
+| 1 | Soft | HRTF: two virtual speakers in front, with a neutral center |
+| 2 | Natural | HRTF: the reference timbre for headphones in the center, each side in its place |
+| 3 | Intense | HRTF: the reference timbre for headphones in the center and at the sides |
 
-The device profiles start on Intense; Studio Reference, on Off. Switching
+The device profiles start on Natural; Studio Reference, on Off. Switching
 between the HRTF modes goes from one to the other in 16 steps, without a
 click.
 
-Natural and Intense are shortcuts: Natural puts the speakers at 30° to each
-side, Intense at 47°. Both keep the height and, if the amount was at 0, set
-it to 100%. Off and Soft turn the HRTF off without touching the amount, the
-angle or the height.
+Soft, Natural and Intense are shortcuts: Soft puts the speakers at 30° to
+each side, Natural and Intense at 47°. All three keep the height and, if
+the amount was at 0, set it to 50%. Off turns the HRTF off without
+touching the amount, the angle or the height. Every depth turns off the
+crossfeed, which only the command line sets; with the HRTF off, the window
+shows it as Soft.
 
-With Natural or Intense, three controls adjust the HRTF:
+In Intense, a sound on one side alone leaks into the other ear in the bass
+and mids, at times louder than on its own side. Natural has the same timbre
+in the center and lets each side leak only as much as it would from two
+real speakers.
+
+With Soft, Natural or Intense, three controls adjust the HRTF:
 
 - **Amount** (in Advanced settings, in the Depth group), from 0 to 100%:
   mixes the direct sound with the sound of the virtual speakers. At 100%
@@ -130,14 +137,14 @@ With Natural or Intense, three controls adjust the HRTF:
 - **Speaker height** (in the same group): −15°, 0°, 15° or 30° relative to
   ear height. The sense of height is weak: the measurements come from an
   artificial head, not yours, and much of the height cue lives in the
-  timbre, which both voicings correct.
+  timbre, which the voicings correct.
 
 There are no speakers behind the head. Changing the angle or the height
 loads the device's graph again with the measurements for that angle, so the
 sound pauses for about 1 second. The slider applies the angle when you
 release it, or half a second after the last key, and shows a loading
-indicator until the graph plays at the new angle. With Off or Soft, Speaker
-angle and Speaker height are unavailable, with a line that explains why.
+indicator until the graph plays at the new angle. With Off, Speaker angle
+and Speaker height are unavailable, with a line that explains why.
 
 ## Depth simulation (HRTF)
 
@@ -169,8 +176,9 @@ than 64 MiB or taking more than two minutes to read) is refused with a
 warning that gives the reason and offers to choose another, and nothing of
 it is kept.
 
-A model saved by an older version of BigSound, without the sets for every
-angle, gets those sets when you choose it again.
+A model saved by an older version of BigSound, without every set this
+version plays, gets them when the session starts or when you choose it
+again; until then, its device plays the Neumann KU100.
 
 The profile keeps the model as `"hrtf": {"sofa": {"name", "sha256"}}`. An
 exported profile carries the SOFA file itself inside it, in base64. When
