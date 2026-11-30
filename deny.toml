@@ -37,6 +37,5 @@ skip-tree = []
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-# The shared crates of big-gtk-kit, from the local checkout until the kit is
-# published (Cargo.toml); see clippy.toml. A file:// source cannot ship.
-allow-git = ["file:///code/big-gtk-kit"]
+# The shared crates of big-gtk-kit (Cargo.toml); see clippy.toml.
+allow-git = ["https://github.com/biglinux/big-gtk-kit"]
