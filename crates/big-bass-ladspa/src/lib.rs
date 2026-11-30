@@ -16,9 +16,11 @@ const PORT_DRIVE: usize = 1;
 const PORT_MIX: usize = 2;
 const PORT_CUT_DRY: usize = 3;
 const PORT_LOUDNESS: usize = 4;
-const PORT_AUDIO_IN: usize = 5;
-const PORT_AUDIO_OUT: usize = 6;
-const PORT_COUNT: usize = 7;
+const PORT_AUDIO_IN_L: usize = 5;
+const PORT_AUDIO_IN_R: usize = 6;
+const PORT_AUDIO_OUT_L: usize = 7;
+const PORT_AUDIO_OUT_R: usize = 8;
+const PORT_COUNT: usize = 9;
 
 static PORTS: PortTable<PORT_COUNT> = PortTable::new([
     Port::control(
@@ -36,8 +38,10 @@ static PORTS: PortTable<PORT_COUNT> = PortTable::new([
         LOUDNESS_DB.max,
         LOUDNESS_DB.default,
     ),
-    Port::audio_input(c"Input"),
-    Port::audio_output(c"Output"),
+    Port::audio_input(c"Input_L"),
+    Port::audio_input(c"Input_R"),
+    Port::audio_output(c"Output_L"),
+    Port::audio_output(c"Output_R"),
 ]);
 
 // UniqueID 7000-9999 is the LADSPA "experimental/personal" range, so it
@@ -52,7 +56,8 @@ static DESCRIPTOR: Descriptor = ladspa_wrapper::descriptor::<Instance, PORT_COUN
 // Per-instance state
 
 struct Instance {
-    enhancer: BassEnhancer,
+    /// Both channels in one: each operation runs on the two at once.
+    enhancer: BassEnhancer<2>,
     last_params: BassEnhancerParams,
 }
 
@@ -60,7 +65,7 @@ impl Plugin<PORT_COUNT> for Instance {
     fn new(sample_rate: f32) -> Self {
         let params = BassEnhancerParams::default();
         Self {
-            enhancer: BassEnhancer::new(1, sample_rate, params),
+            enhancer: BassEnhancer::new(sample_rate, params),
             last_params: params,
         }
     }
@@ -90,15 +95,21 @@ impl Plugin<PORT_COUNT> for Instance {
 
         // SAFETY: the host keeps the audio ports live for `n` samples through `run`.
         unsafe {
-            ports.process([PORT_AUDIO_IN], [PORT_AUDIO_OUT], n, |frame| {
-                self.enhancer.process_frame(frame);
-            });
+            ports.process(
+                [PORT_AUDIO_IN_L, PORT_AUDIO_IN_R],
+                [PORT_AUDIO_OUT_L, PORT_AUDIO_OUT_R],
+                n,
+                |frame| self.enhancer.process_frame(frame),
+            );
         }
     }
 
     unsafe fn pass_through(ports: &Ports<PORT_COUNT>, n: usize) {
         // SAFETY: the host keeps the audio ports live for `n` samples through `run`.
-        unsafe { ports.copy(PORT_AUDIO_IN, PORT_AUDIO_OUT, n, 1.0) };
+        unsafe {
+            ports.copy(PORT_AUDIO_IN_L, PORT_AUDIO_OUT_L, n, 1.0);
+            ports.copy(PORT_AUDIO_IN_R, PORT_AUDIO_OUT_R, n, 1.0);
+        }
     }
 }
 

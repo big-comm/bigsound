@@ -226,29 +226,29 @@ mod tests {
       {"id":50,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"alsa_output.card",
        "media.class":"Audio/Sink","device.api":"alsa","device.id":40,"card.profile.device":0},
        "params":{"Props":[{"volume":1.0,"params":["audioconvert.filter-graph.7","{ nodes }"]},
-         {"params":["bigbass_l:mix",0.25,"bigbass_l:cut_dry_lows",true,"hrtf_l:Gain 1",0.561798]}]}}},
+         {"params":["bigbass:mix",0.25,"bigbass:cut_dry_lows",true,"hrtf_l:Gain 1",0.561798]}]}}},
       {"id":51,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"alsa_output.usb",
        "media.class":"Audio/Sink","device.api":"alsa"},
-       "params":{"Props":[{"params":["bigbass_l:mix",0.5]}]}}},
+       "params":{"Props":[{"params":["bigbass:mix",0.5]}]}}},
       {"id":52,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"bluez_output.x",
        "media.class":"Audio/Sink","device.api":"bluez5"},"params":{"Props":[{"params":[]}]}}},
       {"id":54,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"bluez_output.y",
        "media.class":"Audio/Sink","device.api":"bluez5"},
        "params":{"Props":[{"params":["bigloud:ceiling_db",-1.5,"bigloud:limiter",true]}]}}},
       {"id":53,"type":"PipeWire:Interface:Node","info":{"props":{"node.name":"effect_input.eq",
-       "media.class":"Audio/Sink"},"params":{"Props":[{"params":["bigbass_l:mix",0.9]}]}}},
+       "media.class":"Audio/Sink"},"params":{"Props":[{"params":["bigbass:mix",0.9]}]}}},
       {"id":44,"type":"PipeWire:Interface:Metadata","props":{"metadata.name":"bigsound-devices"},
        "metadata":[
         {"subject":0,"key":"device.alsa_output.card::[Out] Headphones","type":null,
-         "value":"{\"graph\":\"chain\",\"params\":{\"bigbass_l:mix\":0.25,\"bigbass_l:cut_dry_lows\":1.0,\"hrtf_l:Gain 1\":0.5617979004125045}}"},
+         "value":"{\"graph\":\"chain\",\"params\":{\"bigbass:mix\":0.25,\"bigbass:cut_dry_lows\":1.0,\"hrtf_l:Gain 1\":0.5617979004125045}}"},
         {"subject":0,"key":"device.alsa_output.card::analog-output-speaker","type":null,
-         "value":"{\"graph\":\"chain\",\"params\":{\"bigbass_l:mix\":0.9}}"},
+         "value":"{\"graph\":\"chain\",\"params\":{\"bigbass:mix\":0.9}}"},
         {"subject":0,"key":"device.alsa_output.usb","type":"Spa:String:JSON",
-         "value":{"graph":"chain","params":{"bigbass_l:mix":0.3,"bigloud:amount":0.4}}},
+         "value":{"graph":"chain","params":{"bigbass:mix":0.3,"bigloud:amount":0.4}}},
         {"subject":0,"key":"device.bluez_output.x","type":null,
-         "value":"{\"graph\":\"chain\",\"params\":{\"bigbass_l:mix\":0.3}}"},
+         "value":"{\"graph\":\"chain\",\"params\":{\"bigbass:mix\":0.3}}"},
         {"subject":0,"key":"device.effect_input.eq","type":null,
-         "value":"{\"graph\":\"chain\",\"params\":{\"bigbass_l:mix\":0.3}}"},
+         "value":"{\"graph\":\"chain\",\"params\":{\"bigbass:mix\":0.3}}"},
         {"subject":0,"key":"device.bluez_output.y","type":null,
          "value":{"graph":"chain","params":{"bigloud:ceiling_db":0.0,"bigloud:limiter":0.0}}}]},
       {"id":43,"type":"PipeWire:Interface:Metadata","props":{"metadata.name":"bigsound"},
@@ -267,7 +267,7 @@ mod tests {
         let wanted = BTreeMap::from([(
             "alsa_output.usb".to_string(),
             Judgment::Mismatched(vec![
-                "bigbass_l:mix".to_string(),
+                "bigbass:mix".to_string(),
                 "bigloud:amount".to_string(),
             ]),
         )]);
@@ -275,17 +275,17 @@ mod tests {
     }
 
     /// A pw-dump of output `alsa_output.card`, whose Props hold
-    /// `bigbass_l:mix` at 0.25 while its chosen entry asks for 0.9, and of
+    /// `bigbass:mix` at 0.25 while its chosen entry asks for 0.9, and of
     /// what `processing.lua` tells of it in `listening`.
     fn told_dump(listening: Value) -> Vec<Value> {
         serde_json::from_value(serde_json::json!([
             {"type": "PipeWire:Interface:Node", "info": {"props": {
                 "node.name": "alsa_output.card", "media.class": "Audio/Sink",
                 "device.api": "alsa"},
-             "params": {"Props": [{"params": ["bigbass_l:mix", 0.25]}]}}},
+             "params": {"Props": [{"params": ["bigbass:mix", 0.25]}]}}},
             {"type": "PipeWire:Interface:Metadata", "props": {"metadata.name": "bigsound-devices"},
              "metadata": [{"subject": 0, "key": "device.alsa_output.card", "type": null,
-                "value": {"graph": "chain", "chosen": true, "params": {"bigbass_l:mix": 0.9}}}]},
+                "value": {"graph": "chain", "chosen": true, "params": {"bigbass:mix": 0.9}}}]},
             {"type": "PipeWire:Interface:Metadata", "props": {"metadata.name": "bigsound"},
              "metadata": [{"subject": 0, "key": "listening", "type": "Spa:String:JSON",
                 "value": listening}]}
@@ -311,7 +311,7 @@ mod tests {
             assert_eq!(told(graph), BTreeMap::new(), "{graph:?}");
         }
         let held = told(Some("Neumann KU100@47,0"));
-        let differing = Judgment::Mismatched(vec!["bigbass_l:mix".to_string()]);
+        let differing = Judgment::Mismatched(vec!["bigbass:mix".to_string()]);
         assert_eq!(held["alsa_output.card"], differing);
     }
 }

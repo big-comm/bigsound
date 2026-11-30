@@ -14,44 +14,32 @@ use std::collections::HashMap;
 pub const PARAMS: &[(&str, &[&str], Control)] = &[
     (
         "bigbass:target_freq",
-        &["bigbass_l:target_freq", "bigbass_r:target_freq"],
+        &["bigbass:target_freq"],
         big_bass::TARGET_FREQ,
     ),
-    (
-        "bigbass:drive",
-        &["bigbass_l:drive", "bigbass_r:drive"],
-        big_bass::DRIVE,
-    ),
-    (
-        "bigbass:mix",
-        &["bigbass_l:mix", "bigbass_r:mix"],
-        big_bass::MIX,
-    ),
+    ("bigbass:drive", &["bigbass:drive"], big_bass::DRIVE),
+    ("bigbass:mix", &["bigbass:mix"], big_bass::MIX),
     (
         "bigbass:cut_dry_lows",
-        &["bigbass_l:cut_dry_lows", "bigbass_r:cut_dry_lows"],
+        &["bigbass:cut_dry_lows"],
         big_bass::CUT_DRY_LOWS,
     ),
     (
         "bigbass:loudness_db",
-        &["bigbass_l:loudness_db", "bigbass_r:loudness_db"],
+        &["bigbass:loudness_db"],
         big_bass::LOUDNESS_DB,
     ),
     (
         "bigclarity:target_freq",
-        &["bigclarity_l:target_freq", "bigclarity_r:target_freq"],
+        &["bigclarity:target_freq"],
         big_clarity::TARGET_FREQ,
     ),
     (
         "bigclarity:drive",
-        &["bigclarity_l:drive", "bigclarity_r:drive"],
+        &["bigclarity:drive"],
         big_clarity::DRIVE,
     ),
-    (
-        "bigclarity:mix",
-        &["bigclarity_l:mix", "bigclarity_r:mix"],
-        big_clarity::MIX,
-    ),
+    ("bigclarity:mix", &["bigclarity:mix"], big_clarity::MIX),
     ("bigspace:width", &["bigspace:width"], big_space::WIDTH),
     (
         "bigspace:bass_keep_hz",

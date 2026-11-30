@@ -20,7 +20,7 @@ fn sine(freq: f64, amplitude: f64, n: usize) -> impl Iterator<Item = f32> {
 /// two seconds after one second of settling, whole periods for a frequency
 /// on a 0.5 Hz grid.
 fn bass_harmonics(params: BassEnhancerParams, freq: f64, level_db: f64) -> Vec<f32> {
-    let mut bass = BassEnhancer::new(1, SR as f32, params);
+    let mut bass = BassEnhancer::<1>::new(SR as f32, params);
     let n = 2 * SR as usize;
     let settle = SR as usize;
     sine(freq, 10f64.powf(level_db / 20.0), settle + n)
@@ -115,7 +115,7 @@ fn clarity_has_no_aliasing() {
     let amplitude = 0.5;
     let mut worst = f64::NEG_INFINITY;
     for rate in [44100.0, 48000.0] {
-        let mut clarity = ClarityProcessor::new(1, rate as f32, params);
+        let mut clarity = ClarityProcessor::<1>::new(rate as f32, params);
         // 0.1 s holds whole periods of every multiple of 10 Hz.
         let n = (rate / 10.0) as usize;
         let settle = rate as usize;
@@ -346,7 +346,7 @@ type Stereo = Box<dyn FnMut(f32, f32) -> (f32, f32)>;
 type NewStereo = fn() -> Stereo;
 
 /// A module that processes a frame in place, as a [`Stereo`].
-fn framed(mut process: impl FnMut(&mut [f32]) + 'static) -> Stereo {
+fn framed(mut process: impl FnMut(&mut [f32; 2]) + 'static) -> Stereo {
     Box::new(move |l, r| {
         let mut frame = [l, r];
         process(&mut frame);
@@ -364,7 +364,7 @@ fn stereo_modules() -> [(&'static str, NewStereo); 6] {
                 cut_dry_lows: 1.0,
                 ..BassEnhancerParams::default()
             };
-            let mut bass = BassEnhancer::new(2, SR as f32, params);
+            let mut bass = BassEnhancer::new(SR as f32, params);
             framed(move |frame| bass.process_frame(frame))
         }),
         ("clarity", || {
@@ -373,7 +373,7 @@ fn stereo_modules() -> [(&'static str, NewStereo); 6] {
                 mix: 1.0,
                 ..ClarityParams::default()
             };
-            let mut clarity = ClarityProcessor::new(2, SR as f32, params);
+            let mut clarity = ClarityProcessor::new(SR as f32, params);
             framed(move |frame| clarity.process_frame(frame))
         }),
         ("space", || {

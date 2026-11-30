@@ -14,10 +14,10 @@
 # while Voz sends a stream through it.
 #
 # Chain:
-#   device input (FL) → bigbass_l → bigclarity_l ─┐
-#                                                 ├─→ bigspace → bigcross ─┐
-#   device input (FR) → bigbass_r → bigclarity_r ─┘                        │
-#   ┌──────────────────────────────────────────────────────────────────────┘
+#   device input (FL) ─┐
+#                      ├─→ bigbass → bigclarity → bigspace → bigcross ─┐
+#   device input (FR) ─┘                                               │
+#   ┌──────────────────────────────────────────────────────────────────┘
 #   ├─→ hrtf_l: dry L, natural, intense, separated LL + RL ─┐         ┌─→ correction_l ─┐
 #   │                                                       ├─→ bigeq ┤                 ├─→ bigloud → device
 #   └─→ hrtf_r: dry R, natural, intense, separated LR + RR ─┘         └─→ correction_r ─┘
@@ -121,7 +121,7 @@ bigsound.filter-graph = {
     nodes = [
         {
             type    = ladspa
-            name    = bigbass_l
+            name    = bigbass
             plugin  = "__BIG_BASS_SO_PATH__"
             label   = big_bass
             control = {
@@ -134,31 +134,7 @@ bigsound.filter-graph = {
         }
         {
             type    = ladspa
-            name    = bigbass_r
-            plugin  = "__BIG_BASS_SO_PATH__"
-            label   = big_bass
-            control = {
-                "target_freq"  = 90.0
-                "drive"        = 0.45
-                "mix"          = 0.35
-                "cut_dry_lows" = 0.0
-                "loudness_db"  = 2.5
-            }
-        }
-        {
-            type    = ladspa
-            name    = bigclarity_l
-            plugin  = "__BIG_CLARITY_SO_PATH__"
-            label   = big_clarity
-            control = {
-                "target_freq" = 4000.0
-                "drive"       = 0.3
-                "mix"         = 0.2
-            }
-        }
-        {
-            type    = ladspa
-            name    = bigclarity_r
+            name    = bigclarity
             plugin  = "__BIG_CLARITY_SO_PATH__"
             label   = big_clarity
             control = {
@@ -431,10 +407,10 @@ bigsound.filter-graph = {
     ]
 
     links = [
-        { output = "bigbass_l:Output"       input = "bigclarity_l:Input" }
-        { output = "bigbass_r:Output"       input = "bigclarity_r:Input" }
-        { output = "bigclarity_l:Output"    input = "bigspace:Input_L"   }
-        { output = "bigclarity_r:Output"    input = "bigspace:Input_R"   }
+        { output = "bigbass:Output_L"       input = "bigclarity:Input_L" }
+        { output = "bigbass:Output_R"       input = "bigclarity:Input_R" }
+        { output = "bigclarity:Output_L"    input = "bigspace:Input_L"   }
+        { output = "bigclarity:Output_R"    input = "bigspace:Input_R"   }
         { output = "bigspace:Output_L"      input = "bigcross:Input_L"   }
         { output = "bigspace:Output_R"      input = "bigcross:Input_R"   }
         { output = "bigcross:Output_L"      input = "hrtf_dry_l:In"      }
@@ -473,7 +449,7 @@ bigsound.filter-graph = {
         { output = "correction_r:Output"    input = "bigloud:Input_R"    }
     ]
 
-    inputs  = [ "bigbass_l:Input"   "bigbass_r:Input"   ]
+    inputs  = [ "bigbass:Input_L"   "bigbass:Input_R"   ]
     outputs = [ "bigloud:Output_L"  "bigloud:Output_R"  ]
 
     # No capture.volumes: the device applies its own volume, in hardware
@@ -1134,22 +1110,14 @@ bigsound.profiles = {
         "graph": "chain",
         "model": "Neumann KU100",
         "params": {
-            "bigbass_l:cut_dry_lows": 0.0,
-            "bigbass_l:drive": 0.45,
-            "bigbass_l:loudness_db": 2.5,
-            "bigbass_l:mix": 0.35,
-            "bigbass_l:target_freq": 90.0,
-            "bigbass_r:cut_dry_lows": 0.0,
-            "bigbass_r:drive": 0.45,
-            "bigbass_r:loudness_db": 2.5,
-            "bigbass_r:mix": 0.35,
-            "bigbass_r:target_freq": 90.0,
-            "bigclarity_l:drive": 0.3,
-            "bigclarity_l:mix": 0.2,
-            "bigclarity_l:target_freq": 4000.0,
-            "bigclarity_r:drive": 0.3,
-            "bigclarity_r:mix": 0.2,
-            "bigclarity_r:target_freq": 4000.0,
+            "bigbass:cut_dry_lows": 0.0,
+            "bigbass:drive": 0.45,
+            "bigbass:loudness_db": 2.5,
+            "bigbass:mix": 0.35,
+            "bigbass:target_freq": 90.0,
+            "bigclarity:drive": 0.3,
+            "bigclarity:mix": 0.2,
+            "bigclarity:target_freq": 4000.0,
             "bigcross:amount": 0.0,
             "bigcross:cutoff_hz": 700.0,
             "bigcross:delay_us": 53.0,
@@ -1223,22 +1191,14 @@ bigsound.profiles = {
         "graph": "chain",
         "model": "Neumann KU100",
         "params": {
-            "bigbass_l:cut_dry_lows": 0.0,
-            "bigbass_l:drive": 0.5,
-            "bigbass_l:loudness_db": 3.5,
-            "bigbass_l:mix": 0.42,
-            "bigbass_l:target_freq": 85.0,
-            "bigbass_r:cut_dry_lows": 0.0,
-            "bigbass_r:drive": 0.5,
-            "bigbass_r:loudness_db": 3.5,
-            "bigbass_r:mix": 0.42,
-            "bigbass_r:target_freq": 85.0,
-            "bigclarity_l:drive": 0.5,
-            "bigclarity_l:mix": 0.2,
-            "bigclarity_l:target_freq": 3500.0,
-            "bigclarity_r:drive": 0.5,
-            "bigclarity_r:mix": 0.2,
-            "bigclarity_r:target_freq": 3500.0,
+            "bigbass:cut_dry_lows": 0.0,
+            "bigbass:drive": 0.5,
+            "bigbass:loudness_db": 3.5,
+            "bigbass:mix": 0.42,
+            "bigbass:target_freq": 85.0,
+            "bigclarity:drive": 0.5,
+            "bigclarity:mix": 0.2,
+            "bigclarity:target_freq": 3500.0,
             "bigcross:amount": 0.0,
             "bigcross:cutoff_hz": 700.0,
             "bigcross:delay_us": 53.0,
@@ -1312,22 +1272,14 @@ bigsound.profiles = {
         "graph": "chain",
         "model": "Neumann KU100",
         "params": {
-            "bigbass_l:cut_dry_lows": 0.0,
-            "bigbass_l:drive": 0.5,
-            "bigbass_l:loudness_db": 2.0,
-            "bigbass_l:mix": 0.3,
-            "bigbass_l:target_freq": 90.0,
-            "bigbass_r:cut_dry_lows": 0.0,
-            "bigbass_r:drive": 0.5,
-            "bigbass_r:loudness_db": 2.0,
-            "bigbass_r:mix": 0.3,
-            "bigbass_r:target_freq": 90.0,
-            "bigclarity_l:drive": 0.3,
-            "bigclarity_l:mix": 0.1,
-            "bigclarity_l:target_freq": 3500.0,
-            "bigclarity_r:drive": 0.3,
-            "bigclarity_r:mix": 0.1,
-            "bigclarity_r:target_freq": 3500.0,
+            "bigbass:cut_dry_lows": 0.0,
+            "bigbass:drive": 0.5,
+            "bigbass:loudness_db": 2.0,
+            "bigbass:mix": 0.3,
+            "bigbass:target_freq": 90.0,
+            "bigclarity:drive": 0.3,
+            "bigclarity:mix": 0.1,
+            "bigclarity:target_freq": 3500.0,
             "bigcross:amount": 0.0,
             "bigcross:cutoff_hz": 700.0,
             "bigcross:delay_us": 53.0,
@@ -1401,22 +1353,14 @@ bigsound.profiles = {
         "graph": "chain",
         "model": "Neumann KU100",
         "params": {
-            "bigbass_l:cut_dry_lows": 0.0,
-            "bigbass_l:drive": 0.3,
-            "bigbass_l:loudness_db": 0.0,
-            "bigbass_l:mix": 0.0,
-            "bigbass_l:target_freq": 60.0,
-            "bigbass_r:cut_dry_lows": 0.0,
-            "bigbass_r:drive": 0.3,
-            "bigbass_r:loudness_db": 0.0,
-            "bigbass_r:mix": 0.0,
-            "bigbass_r:target_freq": 60.0,
-            "bigclarity_l:drive": 0.25,
-            "bigclarity_l:mix": 0.0,
-            "bigclarity_l:target_freq": 4000.0,
-            "bigclarity_r:drive": 0.25,
-            "bigclarity_r:mix": 0.0,
-            "bigclarity_r:target_freq": 4000.0,
+            "bigbass:cut_dry_lows": 0.0,
+            "bigbass:drive": 0.3,
+            "bigbass:loudness_db": 0.0,
+            "bigbass:mix": 0.0,
+            "bigbass:target_freq": 60.0,
+            "bigclarity:drive": 0.25,
+            "bigclarity:mix": 0.0,
+            "bigclarity:target_freq": 4000.0,
             "bigcross:amount": 0.0,
             "bigcross:cutoff_hz": 700.0,
             "bigcross:delay_us": 53.0,
@@ -1490,22 +1434,14 @@ bigsound.profiles = {
         "graph": "chain",
         "model": "Neumann KU100",
         "params": {
-            "bigbass_l:cut_dry_lows": 1.0,
-            "bigbass_l:drive": 0.7,
-            "bigbass_l:loudness_db": 6.0,
-            "bigbass_l:mix": 0.55,
-            "bigbass_l:target_freq": 150.0,
-            "bigbass_r:cut_dry_lows": 1.0,
-            "bigbass_r:drive": 0.7,
-            "bigbass_r:loudness_db": 6.0,
-            "bigbass_r:mix": 0.55,
-            "bigbass_r:target_freq": 150.0,
-            "bigclarity_l:drive": 0.45,
-            "bigclarity_l:mix": 0.35,
-            "bigclarity_l:target_freq": 3500.0,
-            "bigclarity_r:drive": 0.45,
-            "bigclarity_r:mix": 0.35,
-            "bigclarity_r:target_freq": 3500.0,
+            "bigbass:cut_dry_lows": 1.0,
+            "bigbass:drive": 0.7,
+            "bigbass:loudness_db": 6.0,
+            "bigbass:mix": 0.55,
+            "bigbass:target_freq": 150.0,
+            "bigclarity:drive": 0.45,
+            "bigclarity:mix": 0.35,
+            "bigclarity:target_freq": 3500.0,
             "bigcross:amount": 0.0,
             "bigcross:cutoff_hz": 700.0,
             "bigcross:delay_us": 53.0,
@@ -1579,22 +1515,14 @@ bigsound.profiles = {
         "graph": "chain",
         "model": "Neumann KU100",
         "params": {
-            "bigbass_l:cut_dry_lows": 0.0,
-            "bigbass_l:drive": 0.0,
-            "bigbass_l:loudness_db": 0.0,
-            "bigbass_l:mix": 0.0,
-            "bigbass_l:target_freq": 100.0,
-            "bigbass_r:cut_dry_lows": 0.0,
-            "bigbass_r:drive": 0.0,
-            "bigbass_r:loudness_db": 0.0,
-            "bigbass_r:mix": 0.0,
-            "bigbass_r:target_freq": 100.0,
-            "bigclarity_l:drive": 0.0,
-            "bigclarity_l:mix": 0.0,
-            "bigclarity_l:target_freq": 3500.0,
-            "bigclarity_r:drive": 0.0,
-            "bigclarity_r:mix": 0.0,
-            "bigclarity_r:target_freq": 3500.0,
+            "bigbass:cut_dry_lows": 0.0,
+            "bigbass:drive": 0.0,
+            "bigbass:loudness_db": 0.0,
+            "bigbass:mix": 0.0,
+            "bigbass:target_freq": 100.0,
+            "bigclarity:drive": 0.0,
+            "bigclarity:mix": 0.0,
+            "bigclarity:target_freq": 3500.0,
             "bigcross:amount": 0.0,
             "bigcross:cutoff_hz": 700.0,
             "bigcross:delay_us": 53.0,

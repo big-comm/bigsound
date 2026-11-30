@@ -281,15 +281,70 @@ impl Biquad {
 
     #[inline]
     pub fn process(&mut self, x: f32) -> f32 {
-        let y = self.coeffs.b0 * x + self.z1;
-        self.z1 = flush_denormal(self.coeffs.b1 * x - self.coeffs.a1 * y + self.z2);
-        self.z2 = flush_denormal(self.coeffs.b2 * x - self.coeffs.a2 * y);
+        let y;
+        (y, self.z1, self.z2) = step(&self.coeffs, x, self.z1, self.z2);
         y
     }
 
     pub fn reset(&mut self) {
         self.z1 = 0.0;
         self.z2 = 0.0;
+    }
+}
+
+/// One sample through a Direct Form II Transposed section: the output and
+/// the next two states.
+#[inline(always)]
+fn step(c: &BiquadCoeffs, x: f32, z1: f32, z2: f32) -> (f32, f32, f32) {
+    let y = c.b0 * x + z1;
+    (
+        y,
+        flush_denormal(c.b1 * x - c.a1 * y + z2),
+        flush_denormal(c.b2 * x - c.a2 * y),
+    )
+}
+
+/// The same section on `N` channels at once, each lane computed as
+/// [`Biquad`] computes it: one instruction then serves every channel.
+#[derive(Clone, Copy, Debug)]
+pub struct Biquads<const N: usize> {
+    coeffs: BiquadCoeffs,
+    z1: [f32; N],
+    z2: [f32; N],
+}
+
+impl<const N: usize> Default for Biquads<N> {
+    fn default() -> Self {
+        Self::new(BiquadCoeffs::PASSTHROUGH)
+    }
+}
+
+impl<const N: usize> Biquads<N> {
+    pub fn new(coeffs: BiquadCoeffs) -> Self {
+        Self {
+            coeffs,
+            z1: [0.0; N],
+            z2: [0.0; N],
+        }
+    }
+
+    pub fn set_coeffs(&mut self, coeffs: BiquadCoeffs) {
+        self.coeffs = coeffs;
+    }
+
+    #[inline]
+    pub fn process(&mut self, x: [f32; N]) -> [f32; N] {
+        let mut y = [0.0; N];
+        for lane in 0..N {
+            (y[lane], self.z1[lane], self.z2[lane]) =
+                step(&self.coeffs, x[lane], self.z1[lane], self.z2[lane]);
+        }
+        y
+    }
+
+    pub fn reset(&mut self) {
+        self.z1 = [0.0; N];
+        self.z2 = [0.0; N];
     }
 }
 

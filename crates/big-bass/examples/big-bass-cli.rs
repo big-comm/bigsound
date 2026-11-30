@@ -142,9 +142,16 @@ fn main() -> anyhow::Result<()> {
     // hound refuses a file with zero channels.
     let channels = usize::from(spec.channels);
 
-    let mut enhancer = BassEnhancer::new(channels, spec.sample_rate as f32, params);
+    // One enhancer per channel: any channel count, each as the plugin runs it.
+    let mut enhancers: Vec<BassEnhancer<1>> = (0..channels)
+        .map(|_| BassEnhancer::new(spec.sample_rate as f32, params))
+        .collect();
     for frame in samples.chunks_exact_mut(channels) {
-        enhancer.process_frame(frame);
+        for (enhancer, sample) in enhancers.iter_mut().zip(frame) {
+            let mut lane = [*sample];
+            enhancer.process_frame(&mut lane);
+            *sample = lane[0];
+        }
     }
     if !params.bypass {
         soft_clip(&mut samples);

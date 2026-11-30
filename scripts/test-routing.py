@@ -193,7 +193,6 @@ def internal_controls(params):
     control."""
     controls = {}
     for key, value in params.items():
-        module, control = key.split(':')
         if key == 'bighrtf:mode':
             gains = hrtf_gains(int(value), params['bighrtf:amount'])
             for side in 'lr':
@@ -201,9 +200,6 @@ def internal_controls(params):
                     controls[f'hrtf_{side}:Gain {i + 1}'] = gain
         elif key in ('bighrtf:amount', 'bighrtf:azimuth', 'bighrtf:elevation'):
             continue
-        elif module in ('bigbass', 'bigclarity'):
-            for side in 'lr':
-                controls[f'{module}_{side}:{control}'] = value
         else:
             controls[key] = value
     return controls

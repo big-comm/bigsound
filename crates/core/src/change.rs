@@ -823,7 +823,7 @@ mod tests {
             ("hrtf_l:Gain 1", 1.0),
             ("hrtf_l:Gain 4", 0.0),
             ("bigcross:amount", 0.0),
-            ("bigbass_l:mix", 0.0),
+            ("bigbass:mix", 0.0),
             ("bigeq:low", 0.0),
             ("bigloud:amount", 0.0),
             ("correction_l:preamp", -6.2),

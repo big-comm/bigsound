@@ -132,8 +132,10 @@ through the chain.
   remembered programs and exits. `bigsound-faults.path` is the other one;
   see [Plugin faults](#plugin-faults).
 - **The LADSPA plugins** (BigBass, BigClarity, BigSpace, BigCross, BigEq and
-  BigLoud) process the sound inside PipeWire. The HRTF uses PipeWire's
-  built-in convolver and mixer.
+  BigLoud) process the sound inside PipeWire, one node each for both
+  channels; BigBass, BigClarity, BigEq and BigLoud's true-peak detector
+  compute the two channels with the same instructions. The HRTF uses
+  PipeWire's built-in convolver and mixer.
 - **bigsound-app** reads and changes the state as the command line does.
   The Programs, Sound outputs, Microphones and Devices pages read and write
   volumes and targets directly in PipeWire, through the `bigsound-audio`

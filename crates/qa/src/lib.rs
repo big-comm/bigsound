@@ -10,8 +10,8 @@ use big_space::{SpaceParams, SpaceProcessor};
 use std::collections::HashMap;
 
 pub struct Chain {
-    bass: BassEnhancer,
-    clarity: ClarityProcessor,
+    bass: BassEnhancer<2>,
+    clarity: ClarityProcessor<2>,
     space: SpaceProcessor,
     cross: CrossfeedProcessor,
     eq: EqProcessor,
@@ -21,8 +21,8 @@ pub struct Chain {
 impl Chain {
     pub fn new(sample_rate: f32) -> Self {
         Self {
-            bass: BassEnhancer::new(2, sample_rate, BassEnhancerParams::default()),
-            clarity: ClarityProcessor::new(2, sample_rate, ClarityParams::default()),
+            bass: BassEnhancer::new(sample_rate, BassEnhancerParams::default()),
+            clarity: ClarityProcessor::new(sample_rate, ClarityParams::default()),
             space: SpaceProcessor::new(sample_rate, SpaceParams::default()),
             cross: CrossfeedProcessor::new(sample_rate, CrossfeedParams::default()),
             eq: EqProcessor::new(sample_rate, [0.0; big_eq::BANDS]),

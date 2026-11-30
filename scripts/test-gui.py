@@ -2719,11 +2719,11 @@ def drag_bass(gui, work):
         time.sleep(.03)
     started = time.monotonic()
     bass.set_current_value(37)
-    wait_for(lambda: mirror(gui)[1]['params']['bigbass_l:mix'] == .37, 'the drag in the mirror', seconds=5)
+    wait_for(lambda: mirror(gui)[1]['params']['bigbass:mix'] == .37, 'the drag in the mirror', seconds=5)
     in_mirror = time.monotonic() - started
     wait_for(lambda: all(abs(control - .37) < 1e-6 for name, control in routing.controls_of(next(
         o for o in gui.session.node_objects() if o['info']['props'].get('node.name') == SINK)).items()
-        if name.startswith('bigbass_') and name.endswith(':mix')), 'the drag in the speakers\' Props', seconds=5)
+        if name == 'bigbass:mix'), 'the drag in the speakers\' Props', seconds=5)
     in_props = time.monotonic() - started
     wait_for(lambda: files(work)['speakers'].get('changes', {}).get('bigbass:mix') == .37, 'the drag in the files')
     assert int(mirror(gui)[0]['revision']) == start_revision + 1, ('one write for the drag', mirror(gui)[0])

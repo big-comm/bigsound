@@ -20,7 +20,7 @@ pub mod biquad;
 pub mod control;
 pub mod smooth;
 
-use biquad::{Biquad, BiquadCoeffs};
+use biquad::{BiquadCoeffs, Biquads};
 use smooth::{Smoothed, SmoothedFreq, one_pole_coef};
 
 /// Chebyshev weights of the 2nd, 3rd and 4th harmonics.
@@ -169,26 +169,27 @@ struct Controls {
     makeup_gain: f32,
 }
 
+/// Every channel's filters and envelopes, one lane per channel.
 #[derive(Debug)]
-struct BassEnhancerChannel {
-    sidechain_bp: [Biquad; 2],
-    harmonics_hp: [Biquad; 2],
-    harmonics_lp: Biquad,
-    dry_hp: [Biquad; 2],
-    envelope: PeakHold,
-    gate: f32,
+struct BassEnhancerChannels<const N: usize> {
+    sidechain_bp: [Biquads<N>; 2],
+    harmonics_hp: [Biquads<N>; 2],
+    harmonics_lp: Biquads<N>,
+    dry_hp: [Biquads<N>; 2],
+    envelope: [PeakHold; N],
+    gate: [f32; N],
     gate_coef: f32,
 }
 
-impl BassEnhancerChannel {
+impl<const N: usize> BassEnhancerChannels<N> {
     fn new(sample_rate: f32) -> Self {
         Self {
-            sidechain_bp: [Biquad::default(); 2],
-            harmonics_hp: [Biquad::default(); 2],
-            harmonics_lp: Biquad::default(),
-            dry_hp: [Biquad::default(); 2],
-            envelope: PeakHold::new(sample_rate, ENVELOPE_HOLD_MS, ENVELOPE_RELEASE_MS),
-            gate: 0.0,
+            sidechain_bp: [Biquads::default(); 2],
+            harmonics_hp: [Biquads::default(); 2],
+            harmonics_lp: Biquads::default(),
+            dry_hp: [Biquads::default(); 2],
+            envelope: [PeakHold::new(sample_rate, ENVELOPE_HOLD_MS, ENVELOPE_RELEASE_MS); N],
+            gate: [0.0; N],
             gate_coef: one_pole_coef(sample_rate, GATE_MS),
         }
     }
@@ -203,8 +204,10 @@ impl BassEnhancerChannel {
             f.reset();
         }
         self.harmonics_lp.reset();
-        self.envelope.reset();
-        self.gate = 0.0;
+        for envelope in &mut self.envelope {
+            envelope.reset();
+        }
+        self.gate = [0.0; N];
     }
 
     fn set_target(&mut self, sample_rate: f32, target: f32) {
@@ -228,27 +231,30 @@ impl BassEnhancerChannel {
     }
 
     #[inline]
-    fn process(&mut self, input: f32, controls: Controls) -> f32 {
+    fn process(&mut self, input: [f32; N], controls: Controls) -> [f32; N] {
         let mut band = input;
         for f in &mut self.sidechain_bp {
             band = f.process(band);
         }
 
-        let env = self.envelope.process(band);
-        let open = if env > GATE_THRESHOLD { 1.0 } else { 0.0 };
-        self.gate = flush_denormal(open + self.gate_coef * (self.gate - open));
+        let mut harm = [0.0; N];
+        for lane in 0..N {
+            let env = self.envelope[lane].process(band[lane]);
+            let open = if env > GATE_THRESHOLD { 1.0 } else { 0.0 };
+            self.gate[lane] = flush_denormal(open + self.gate_coef * (self.gate[lane] - open));
 
-        let harmonics = if env > 0.0 {
-            let u = band / env;
-            let u2 = u * u;
-            let t2 = 2.0 * u2 - 1.0;
-            let t3 = u * (4.0 * u2 - 3.0);
-            let t4 = 8.0 * u2 * (u2 - 1.0) + 1.0;
-            env * (A2 * t2 + A3 * t3 + A4 * t4)
-        } else {
-            0.0
-        };
-        let mut harm = harmonics * self.gate;
+            let harmonics = if env > 0.0 {
+                let u = band[lane] / env;
+                let u2 = u * u;
+                let t2 = 2.0 * u2 - 1.0;
+                let t3 = u * (4.0 * u2 - 3.0);
+                let t4 = 8.0 * u2 * (u2 - 1.0) + 1.0;
+                env * (A2 * t2 + A3 * t3 + A4 * t4)
+            } else {
+                0.0
+            };
+            harm[lane] = harmonics * self.gate[lane];
+        }
         for f in &mut self.harmonics_hp {
             harm = f.process(harm);
         }
@@ -259,15 +265,19 @@ impl BassEnhancerChannel {
         for f in &mut self.dry_hp {
             cut = f.process(cut);
         }
-        let dry = input + controls.cut_dry_lows * (cut - input);
-
-        (dry + controls.harmonic_gain * harm) * controls.makeup_gain
+        let mut out = [0.0; N];
+        for lane in 0..N {
+            let dry = input[lane] + controls.cut_dry_lows * (cut[lane] - input[lane]);
+            out[lane] = (dry + controls.harmonic_gain * harm[lane]) * controls.makeup_gain;
+        }
+        out
     }
 }
 
+/// BigBass on `N` channels with the same controls.
 #[derive(Debug)]
-pub struct BassEnhancer {
-    channels: Vec<BassEnhancerChannel>,
+pub struct BassEnhancer<const N: usize> {
+    channels: BassEnhancerChannels<N>,
     sample_rate: f32,
     bypass: bool,
     target_freq: SmoothedFreq,
@@ -276,19 +286,17 @@ pub struct BassEnhancer {
     makeup_gain: Smoothed,
 }
 
-impl BassEnhancer {
+impl<const N: usize> BassEnhancer<N> {
     /// # Panics
     ///
     /// When `sample_rate` is not finite or lies outside 8 kHz to 768 kHz.
-    pub fn new(num_channels: usize, sample_rate: f32, params: BassEnhancerParams) -> Self {
+    pub fn new(sample_rate: f32, params: BassEnhancerParams) -> Self {
         assert!(
             sample_rate.is_finite() && (8000.0..=768000.0).contains(&sample_rate),
             "unsupported sample rate"
         );
         let mut s = Self {
-            channels: (0..num_channels)
-                .map(|_| BassEnhancerChannel::new(sample_rate))
-                .collect(),
+            channels: BassEnhancerChannels::new(sample_rate),
             sample_rate,
             bypass: false,
             target_freq: SmoothedFreq::new(sample_rate, 100.0),
@@ -319,16 +327,13 @@ impl BassEnhancer {
         self.cut_dry_lows.snap();
         self.makeup_gain.snap();
         let target = self.target_freq.snap();
-        for ch in &mut self.channels {
-            ch.reset();
-            ch.set_target(self.sample_rate, target);
-        }
+        self.channels.reset();
+        self.channels.set_target(self.sample_rate, target);
     }
 
     /// Process one frame (one sample per channel) in place.
-    /// `frame.len()` must equal the channel count.
     #[inline]
-    pub fn process_frame(&mut self, frame: &mut [f32]) {
+    pub fn process_frame(&mut self, frame: &mut [f32; N]) {
         for sample in frame.iter_mut() {
             *sample = finite_clamp(*sample, 0.0, -INPUT_LIMIT, INPUT_LIMIT);
         }
@@ -336,18 +341,14 @@ impl BassEnhancer {
             return;
         }
         if let Some(target) = self.target_freq.tick() {
-            for ch in &mut self.channels {
-                ch.set_target(self.sample_rate, target);
-            }
+            self.channels.set_target(self.sample_rate, target);
         }
         let controls = Controls {
             harmonic_gain: self.harmonic_gain.tick(),
             cut_dry_lows: self.cut_dry_lows.tick(),
             makeup_gain: self.makeup_gain.tick(),
         };
-        for (ch, sample) in self.channels.iter_mut().zip(frame.iter_mut()) {
-            *sample = ch.process(*sample, controls);
-        }
+        *frame = self.channels.process(*frame, controls);
     }
 }
 
@@ -363,7 +364,7 @@ mod tests {
             .collect()
     }
 
-    fn process_mono(enh: &mut BassEnhancer, input: &[f32]) -> Vec<f32> {
+    fn process_mono(enh: &mut BassEnhancer<1>, input: &[f32]) -> Vec<f32> {
         input
             .iter()
             .map(|&x| {
@@ -376,8 +377,7 @@ mod tests {
 
     #[test]
     fn bypass_passes_input_through() {
-        let mut enh = BassEnhancer::new(
-            1,
+        let mut enh = BassEnhancer::<1>::new(
             SR,
             BassEnhancerParams {
                 bypass: true,
@@ -389,9 +389,36 @@ mod tests {
         assert_eq!(input, output);
     }
 
+    /// Each lane of a stereo enhancer computes what a mono one does, bit
+    /// for bit: the plugin runs both channels in one.
+    #[test]
+    fn lanes_match_mono() {
+        let params = BassEnhancerParams {
+            cut_dry_lows: 1.0,
+            ..Default::default()
+        };
+        let (left, right) = (sine(70.0, 9600, SR), sine(123.0, 9600, SR));
+        let mut stereo = BassEnhancer::<2>::new(SR, params);
+        let (mut out_l, mut out_r) = (Vec::new(), Vec::new());
+        for (&l, &r) in left.iter().zip(&right) {
+            let mut frame = [l, r];
+            stereo.process_frame(&mut frame);
+            out_l.push(frame[0]);
+            out_r.push(frame[1]);
+        }
+        assert_eq!(
+            out_l,
+            process_mono(&mut BassEnhancer::new(SR, params), &left)
+        );
+        assert_eq!(
+            out_r,
+            process_mono(&mut BassEnhancer::new(SR, params), &right)
+        );
+    }
+
     #[test]
     fn silence_stays_exactly_silent() {
-        let mut enh = BassEnhancer::new(1, SR, BassEnhancerParams::default());
+        let mut enh = BassEnhancer::<1>::new(SR, BassEnhancerParams::default());
         let output = process_mono(&mut enh, &vec![0.0; 4096]);
         assert!(output.iter().all(|&x| x == 0.0));
     }
@@ -406,13 +433,13 @@ mod tests {
             loudness_db: -3.0,
             bypass: false,
         };
-        let mut used = BassEnhancer::new(1, SR, BassEnhancerParams::default());
+        let mut used = BassEnhancer::<1>::new(SR, BassEnhancerParams::default());
         let _ = process_mono(&mut used, &sine(80.0, 4800, SR));
         // Mid-ramp toward new controls when the reset comes.
         used.set_params(params);
         let _ = process_mono(&mut used, &sine(80.0, 100, SR));
         used.reset();
-        let mut fresh = BassEnhancer::new(1, SR, params);
+        let mut fresh = BassEnhancer::<1>::new(SR, params);
         let probe = sine(110.0, 4800, SR);
         assert_eq!(
             process_mono(&mut used, &probe),

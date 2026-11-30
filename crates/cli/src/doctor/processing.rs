@@ -556,18 +556,18 @@ mod tests {
         assert!(report.lines[5].contains("refused"), "{:?}", report.lines);
     }
 
-    /// A pw-dump with two processed outputs whose `bigbass_l:mix` is
+    /// A pw-dump with two processed outputs whose `bigbass:mix` is
     /// `in_use` and `other`, and the `bigsound-devices` entries of both,
     /// which ask for 0.25.
     fn entries_dump(in_use: f64, other: f64) -> Vec<serde_json::Value> {
         let output = |name: &str, mix: f64| {
             serde_json::json!({"type": "PipeWire:Interface:Node", "info": {"state": "running",
                 "props": {"node.name": name, "media.class": "Audio/Sink", "device.api": "alsa"},
-                "params": {"Props": [{"params": ["bigbass_l:mix", mix, "bigeq:1k", 0.0]}]}}})
+                "params": {"Props": [{"params": ["bigbass:mix", mix, "bigeq:1k", 0.0]}]}}})
         };
         let entry = |name: &str| {
             serde_json::json!({"subject": 0, "key": format!("device.{name}"), "type": null,
-                "value": "{\"graph\":\"chain\",\"params\":{\"bigbass_l:mix\":0.25,\"bigeq:1k\":0.0}}"})
+                "value": "{\"graph\":\"chain\",\"params\":{\"bigbass:mix\":0.25,\"bigeq:1k\":0.0}}"})
         };
         vec![
             output("alsa_output.card", in_use),
@@ -612,7 +612,7 @@ mod tests {
             (
                 device.to_owned(),
                 "mismatched".to_owned(),
-                serde_json::json!(["bigbass_l:mix"]),
+                serde_json::json!(["bigbass:mix"]),
             )
         };
         let live = (
@@ -643,7 +643,7 @@ mod tests {
             let mut dump = entries_dump(in_use, other);
             for entry in dump[2]["metadata"].as_array_mut().unwrap() {
                 entry["value"] = serde_json::json!({"graph": "chain", "automatic": "Headphones",
-                    "params": {"bigbass_l:mix": 0.25, "bigeq:1k": 0.0}});
+                    "params": {"bigbass:mix": 0.25, "bigeq:1k": 0.0}});
             }
             dump.push(serde_json::json!({"type": "PipeWire:Interface:Metadata",
                 "props": {"metadata.name": "bigsound"},
@@ -653,7 +653,7 @@ mod tests {
             dump
         };
         let check = |device: &str, graph: &str| {
-            let controls = serde_json::json!(["bigbass_l:mix"]);
+            let controls = serde_json::json!(["bigbass:mix"]);
             (device.to_owned(), graph.to_owned(), controls)
         };
         assert_eq!(

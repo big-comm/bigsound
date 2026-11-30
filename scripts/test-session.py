@@ -415,7 +415,7 @@ def boot(s):
     s.cli('enable')
     # A graph reports its controls once it has run.
     s.start(['pw-cat', '--playback', '--target', NULL, str(s.silence(600))], 'null-player')
-    wait_for(lambda: 'bigbass_l:mix' in s.live_controls(NULL), 'BigSound graph in the null device')
+    wait_for(lambda: 'bigbass:mix' in s.live_controls(NULL), 'BigSound graph in the null device')
     wait_for(lambda: 'graph: live' in s.cli('status'), 'live graph reported')
 
 
@@ -466,7 +466,7 @@ def check_socket_entries(s):
     def plays(port, mix):
         """The output's graph holds `mix` on its BigBass, or no graph for None."""
         live = s.live_controls(PORTS)
-        held = live.get('bigbass_l:mix') == mix if mix is not None else not live
+        held = live.get('bigbass:mix') == mix if mix is not None else not live
         return s.listening().get('key') == f'{PORTS}::{port}' and held
 
     # The command reads each socket's controls once processing.lua tells
@@ -682,7 +682,7 @@ def check_faults_path(s, manager):
     wait_for(lambda: s.listening().get('fault') == 'big_loud', 'the chain kept out of the output')
     assert s.listening().get('graph') == ORIGINAL, s.listening()
     assert s.cli('reset-faults') == 'big_loud'
-    wait_for(lambda: 'bigbass_l:mix' in s.live_controls(NULL), 'the chain back after reset-faults')
+    wait_for(lambda: 'bigbass:mix' in s.live_controls(NULL), 'the chain back after reset-faults')
     # WirePlumber saves the mirror a second after a change, before it stops.
     state = s.tmp / 'state/wireplumber' / DEVICES
     wait_for(lambda: 'fault.' not in state.read_text(encoding='utf-8'), 'the reset saved')
@@ -754,8 +754,7 @@ def check_controls_and_depth(s):
 
     cli('set', 'bigbass:mix', '0.25')
     assert float(cli('get', 'bigbass:mix')) == .25
-    wait_for(lambda: s.live_controls(NULL).get('bigbass_l:mix') == .25 and s.live_controls(NULL).get('bigbass_r:mix') == .25,
-             'live control update on both channels')
+    wait_for(lambda: s.live_controls(NULL).get('bigbass:mix') == .25, 'live control update')
     for value in ('nan', 'inf', '-0.1', '1.1'):
         cli('set', 'bigbass:mix', value, ok=False)
     for name in (' ', ' lead', 'x' * 65, 'tab\there'):
@@ -962,7 +961,7 @@ def check_switch(s):
     wait_for(lambda: s.plays_unchanged('switch-off'), 'off takes the graph out of the pipe device')
     s.cli('enable')
     assert s.metadata(DEVICES).get('enabled') is True, s.metadata(DEVICES)
-    wait_for(lambda: 'bigbass_l:mix' in s.live_controls(NULL), 'on puts the graph back')
+    wait_for(lambda: 'bigbass:mix' in s.live_controls(NULL), 'on puts the graph back')
     print('Switch: off and on go through the enabled key of bigsound-devices and the graphs follow it')
 
 
@@ -1030,7 +1029,7 @@ def check_restart_while_off(s):
     s.start_wireplumber()
     wait_for(lambda: s.plays_unchanged('legacy-again'), 'a legacy graph taken out at every start in that PipeWire')
     s.cli('enable')
-    wait_for(lambda: 'bigbass_l:mix' in s.live_controls(NULL), 'processing on again')
+    wait_for(lambda: 'bigbass:mix' in s.live_controls(NULL), 'processing on again')
     print('WirePlumber restart with processing off: the pipe device keeps no graph from before, and loses '
           'those at the legacy slots after a release that loaded there')
 
@@ -1522,7 +1521,7 @@ def check_original_switches(s):
     time.sleep(1)
     started = time.monotonic()
     cli('profile', 'apply', 'BigSound')
-    wait_for(lambda: 'bigbass_l:mix' in s.live_controls(PIPE), 'graph back in the pipe device')
+    wait_for(lambda: 'bigbass:mix' in s.live_controls(PIPE), 'graph back in the pipe device')
     loaded = time.monotonic() - started
     time.sleep(1)
     player.terminate()
@@ -1623,7 +1622,7 @@ def check_original_bluetooth(s):
     s.run('pactl', 'set-default-sink', PIPE)
     wait_for(lambda: f'[{PIPE}]' in cli('status'), 'pipe device in use again')
     cli('profile', 'apply', 'BigSound')
-    wait_for(lambda: 'bigbass_l:mix' in s.live_controls(PIPE), 'graph back in the pipe device')
+    wait_for(lambda: 'bigbass:mix' in s.live_controls(PIPE), 'graph back in the pipe device')
 
 
 def check_gtk_smoke(s):
