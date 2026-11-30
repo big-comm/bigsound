@@ -114,7 +114,11 @@ struct TruePeak {
 impl TruePeak {
     #[inline]
     fn process(&mut self, l: f32, r: f32) -> f32 {
-        self.newest = if self.newest == 0 { 11 } else { self.newest - 1 };
+        self.newest = if self.newest == 0 {
+            11
+        } else {
+            self.newest - 1
+        };
         self.history[self.newest] = [l, r];
         self.history[self.newest + 12] = [l, r];
         let window = &self.history[self.newest..self.newest + 12];
