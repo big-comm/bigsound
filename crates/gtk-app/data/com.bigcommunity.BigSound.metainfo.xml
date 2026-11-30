@@ -60,6 +60,19 @@
   </branding>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.0" date="2026-11-29">
+      <description>
+        <p>A new window and a new icon, and no service of its own: WirePlumber loads the processing into each output.</p>
+        <ul>
+          <li>Pages for listening, speaking, programs and devices, with a status card that says why there is no sound and how to fix it.</li>
+          <li>Natural depth places the sound in front while keeping each side in its place; it is the default.</li>
+          <li>Each microphone runs its own filters: noise reduction, a voice print that keeps only your voice, a de-esser and echo cancellation.</li>
+          <li>Headphone correction adjusted to each ear, or imported from an Equalizer APO file.</li>
+          <li>Head models loaded from SOFA files, and sound played on several outputs at once.</li>
+          <li>A support report in plain words, with fixes and a text ready for an AI assistant.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.7.3" date="2026-10-19">
       <description>
         <p>Processing follows the system when it switches outputs, and the daemon starts at login and on demand.</p>

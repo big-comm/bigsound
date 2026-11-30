@@ -5,7 +5,7 @@ members = ["crates/*"]
 exclude = ["scripts/microphone/calibrate/ladspa_bench"]
 
 [workspace.package]
-version = "0.7.3"
+version = "0.8.0"
 edition = "2024"
 # big-os-kit, under the microphone app and bigsound-core, needs this compiler;
 # the workspace builds as one package.

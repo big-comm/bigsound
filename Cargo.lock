@@ -114,7 +114,7 @@ checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
 
 [[package]]
 name = "big-bass"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -123,7 +123,7 @@ dependencies = [
 
 [[package]]
 name = "big-bass-ladspa"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "big-bass",
  "ladspa-wrapper",
@@ -131,14 +131,14 @@ dependencies = [
 
 [[package]]
 name = "big-clarity"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "big-bass",
 ]
 
 [[package]]
 name = "big-clarity-ladspa"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "big-clarity",
  "ladspa-wrapper",
@@ -146,7 +146,7 @@ dependencies = [
 
 [[package]]
 name = "big-cross"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "big-bass",
  "big-space",
@@ -154,7 +154,7 @@ dependencies = [
 
 [[package]]
 name = "big-cross-ladspa"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "big-cross",
  "ladspa-wrapper",
@@ -162,14 +162,14 @@ dependencies = [
 
 [[package]]
 name = "big-deesser"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "big-bass",
 ]
 
 [[package]]
 name = "big-deesser-ladspa"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "big-deesser",
  "ladspa-wrapper",
@@ -177,14 +177,14 @@ dependencies = [
 
 [[package]]
 name = "big-eq"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "big-bass",
 ]
 
 [[package]]
 name = "big-eq-ladspa"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "big-eq",
  "ladspa-wrapper",
@@ -204,14 +204,14 @@ dependencies = [
 
 [[package]]
 name = "big-loud"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "big-bass",
 ]
 
 [[package]]
 name = "big-loud-ladspa"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "big-loud",
  "ladspa-wrapper",
@@ -234,14 +234,14 @@ dependencies = [
 
 [[package]]
 name = "big-space"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "big-bass",
 ]
 
 [[package]]
 name = "big-space-ladspa"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "big-space",
  "ladspa-wrapper",
@@ -268,7 +268,7 @@ dependencies = [
 
 [[package]]
 name = "bigsound-app"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "big-bass",
  "big-clarity",
@@ -290,7 +290,7 @@ dependencies = [
 
 [[package]]
 name = "bigsound-audio"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "flume",
  "log",
@@ -301,7 +301,7 @@ dependencies = [
 
 [[package]]
 name = "bigsound-cli"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "big-os-kit",
@@ -319,7 +319,7 @@ dependencies = [
 
 [[package]]
 name = "bigsound-core"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "big-bass",
  "big-clarity",
@@ -339,7 +339,7 @@ dependencies = [
 
 [[package]]
 name = "bigsound-qa"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "big-bass",
  "big-clarity",
@@ -1217,7 +1217,7 @@ dependencies = [
 
 [[package]]
 name = "ladspa-wrapper"
-version = "0.7.3"
+version = "0.8.0"
 
 [[package]]
 name = "lazy_static"
