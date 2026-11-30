@@ -109,6 +109,18 @@ fn follow_format(
     }
 }
 
+/// A node's state, read raw: [`pw::node::NodeInfoRef::state`] dereferences
+/// the error message of a node in error, which PipeWire may leave null, and
+/// panics on a state it does not know.
+fn node_state(raw: pw::sys::pw_node_state) -> NodeState {
+    match raw {
+        pw::sys::pw_node_state_PW_NODE_STATE_RUNNING => NodeState::Running,
+        pw::sys::pw_node_state_PW_NODE_STATE_IDLE => NodeState::Idle,
+        pw::sys::pw_node_state_PW_NODE_STATE_SUSPENDED => NodeState::Suspended,
+        _ => NodeState::Unknown,
+    }
+}
+
 /// A node's info event: what it is doing, and everything it says about itself.
 fn read_node_info(
     building: &Building,
@@ -120,12 +132,7 @@ fn read_node_info(
     // properties: the two masks are read one after the other and neither may
     // blank the other.
     if info.change_mask().contains(pw::node::NodeChangeMask::STATE) {
-        let state = match info.state() {
-            pw::node::NodeState::Running => NodeState::Running,
-            pw::node::NodeState::Idle => NodeState::Idle,
-            pw::node::NodeState::Suspended => NodeState::Suspended,
-            _ => NodeState::Unknown,
-        };
+        let state = node_state(info.as_raw().state);
         let mut graph = building.graph.borrow_mut();
         if graph.node(id).map(|node| node.state) != Some(state) {
             graph.set_state(id, state);
@@ -593,4 +600,34 @@ pub(super) fn watch_named_metadata(
             name: name.to_owned(),
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn node_state_reads_error_and_unknown_states_as_unknown() {
+        assert_eq!(
+            node_state(pw::sys::pw_node_state_PW_NODE_STATE_RUNNING),
+            NodeState::Running
+        );
+        assert_eq!(
+            node_state(pw::sys::pw_node_state_PW_NODE_STATE_IDLE),
+            NodeState::Idle
+        );
+        assert_eq!(
+            node_state(pw::sys::pw_node_state_PW_NODE_STATE_SUSPENDED),
+            NodeState::Suspended
+        );
+        assert_eq!(
+            node_state(pw::sys::pw_node_state_PW_NODE_STATE_CREATING),
+            NodeState::Unknown
+        );
+        assert_eq!(
+            node_state(pw::sys::pw_node_state_PW_NODE_STATE_ERROR),
+            NodeState::Unknown
+        );
+        assert_eq!(node_state(7), NodeState::Unknown);
+    }
 }
