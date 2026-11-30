@@ -13,7 +13,7 @@
 
 pub mod correction;
 
-use big_bass::biquad::{Biquad, BiquadCoeffs, INPUT_LIMIT, finite_clamp};
+use big_bass::biquad::{BiquadCoeffs, Biquads, INPUT_LIMIT, finite_clamp};
 use big_bass::control::Control;
 use big_bass::smooth::SteppedRamp;
 
@@ -84,8 +84,8 @@ impl Response {
 pub struct EqProcessor {
     sample_rate: f32,
     gains: [SteppedRamp; BANDS],
-    left: [Biquad; BANDS],
-    right: [Biquad; BANDS],
+    /// Each band, left and right in its two lanes.
+    filters: [Biquads<2>; BANDS],
     /// Every band has settled at 0 dB: the filters are identities with no
     /// state, and audio passes untouched.
     flat: bool,
@@ -103,8 +103,7 @@ impl EqProcessor {
         let mut eq = Self {
             sample_rate,
             gains: [SteppedRamp::new(sample_rate, 0.0, GAIN_UPDATE_SAMPLES); BANDS],
-            left: [Biquad::default(); BANDS],
-            right: [Biquad::default(); BANDS],
+            filters: [Biquads::default(); BANDS],
             flat: true,
         };
         eq.set_gains(gains_db);
@@ -126,16 +125,15 @@ impl EqProcessor {
         for band in 0..BANDS {
             let gain = self.gains[band].snap();
             let coeffs = band_coeffs(band, self.sample_rate, gain);
-            self.left[band] = Biquad::new(coeffs);
-            self.right[band] = Biquad::new(coeffs);
+            self.filters[band] = Biquads::new(coeffs);
             self.flat &= gain == 0.0;
         }
     }
 
     #[inline]
     pub fn process_stereo(&mut self, l: f32, r: f32) -> (f32, f32) {
-        let mut l = finite_clamp(l, 0.0, -INPUT_LIMIT, INPUT_LIMIT);
-        let mut r = finite_clamp(r, 0.0, -INPUT_LIMIT, INPUT_LIMIT);
+        let l = finite_clamp(l, 0.0, -INPUT_LIMIT, INPUT_LIMIT);
+        let r = finite_clamp(r, 0.0, -INPUT_LIMIT, INPUT_LIMIT);
         if self.flat {
             return (l, r);
         }
@@ -143,26 +141,24 @@ impl EqProcessor {
         for band in 0..BANDS {
             if let Some(gain) = self.gains[band].tick() {
                 let coeffs = band_coeffs(band, self.sample_rate, gain);
-                self.left[band].set_coeffs(coeffs);
-                self.right[band].set_coeffs(coeffs);
+                self.filters[band].set_coeffs(coeffs);
             }
             settled_flat &= self.gains[band].is_settled() && self.gains[band].value() == 0.0;
         }
         if settled_flat {
             // Once the ramps land, the identity filters hold about 1e-6 of
             // the signal in their state, which is dropped.
-            for band in 0..BANDS {
-                self.left[band].reset();
-                self.right[band].reset();
+            for filter in &mut self.filters {
+                filter.reset();
             }
             self.flat = true;
             return (l, r);
         }
-        for band in 0..BANDS {
-            l = self.left[band].process(l);
-            r = self.right[band].process(r);
+        let mut frame = [l, r];
+        for filter in &mut self.filters {
+            frame = filter.process(frame);
         }
-        (l, r)
+        (frame[0], frame[1])
     }
 }
 
