@@ -24,5 +24,5 @@ The Brazilian Portuguese versions of the user guides are in
 | [architecture.md](architecture.md) | Who processes the sound, who keeps the settings, how the window stays current |
 | [processing.md](processing.md) | What each module does to the sound and the numbers that matter |
 | [VALIDATION.md](VALIDATION.md) | What each test proves and how to repeat the measurements |
-| [ICON-DESIGN.md](ICON-DESIGN.md) | The icon files and the origin of the Big mark |
+| [ICON-DESIGN.md](ICON-DESIGN.md) | What the icon shows and its files |
 | [microphone/README.md](microphone/README.md) | The microphone noise filter: processes, applet, tests and model research |
