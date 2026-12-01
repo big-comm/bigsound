@@ -60,12 +60,9 @@ fn voice_over_floor_heard_quickly() {
 
 #[test]
 fn empty_room_is_never_speech() {
-    // The reported failure, from this workstation's own journal: with nobody
-    // talking, the source read about -110 dBFS over a floor censored at -120,
-    // which cleared the 6 dB margin. The daemon called it speech (`p=1.00`,
-    // `snr=84`), chased the decaying envelope, and walked the capture volume to
-    // its ceiling, so a few seconds of silence turned the microphone up to
-    // maximum every time. Silence is not quiet speech; it is not speech.
+    // With nobody talking the source reads about -110 dBFS over a floor censored
+    // at -120, which clears the 6 dB margin; taken for speech, it would walk the
+    // capture volume to its ceiling. Silence is not quiet speech.
     let mut fx = FeatureExtractor::new();
     fx.observe(-125.0, 0.0, DT, true); // censored: the floor is an upper bound, not a measurement
     let mut authorized = 0;
@@ -162,9 +159,9 @@ fn syllable_rate_voice_is_speech() {
 
 #[test]
 fn slammed_door_leaves_speaking_level() {
-    // The reported failure: a pass that turned the microphone DOWN. A single
-    // frame far above the voice used to be adopted as the speaking level, and
-    // the envelope is frozen in silence, so it stayed there for the whole pass.
+    // A single frame far above the voice must not become the speaking level:
+    // the envelope is frozen in silence, so it would hold for the whole pass and
+    // turn the microphone down.
     let mut fx = FeatureExtractor::new();
     background(&mut fx, -60.0);
     for i in 0..60 {

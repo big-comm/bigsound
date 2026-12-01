@@ -82,15 +82,12 @@ impl FeatureExtractor {
     /// rejects that voice or lets silence through, depending on where the volume
     /// happened to start.
     ///
-    /// Measured on this workstation. An empty room at 157% capture reads -98 to
-    /// -112 dBFS; the same room with somebody talking reads -5 to -24. The
-    /// analyzer censors at -120, so the floor it records in a quiet room is a
-    /// bound rather than a measurement, and room tone stood 10-22 dB over that
-    /// bound, enough to clear `SPEECH_MARGIN_DB` and be authorized as speech.
-    /// The journal shows what followed: `p=1.00`, an envelope decaying toward
-    /// silence, and the controller chasing it to the ceiling, so a few seconds
-    /// of not talking turned the capture up to maximum. Thirty decibels over the
-    /// censor, fourteen under the weakest real voice this daemon has measured.
+    /// An empty room at 157% capture reads -98 to -112 dBFS; the same room with
+    /// somebody talking reads -5 to -24. The analyzer censors at -120, so the
+    /// floor it records in a quiet room is a bound rather than a measurement,
+    /// and room tone 10-22 dB over that bound would clear `SPEECH_MARGIN_DB` and
+    /// turn the capture up to maximum. Thirty decibels over the censor, fourteen
+    /// under the weakest real voice measured.
     const SILENCE_DBFS: f64 = -90.0;
     /// The syllabic band, in hertz, and the decay of the running average that
     /// measures how strongly the level moves inside it.
@@ -116,9 +113,9 @@ impl FeatureExtractor {
     const SYLLABIC_HIGH_HZ: f64 = 10.0;
     const MODULATION_AVERAGE_S: f64 = 0.15;
     /// Depth is not enough on its own: switching a machine on is a step, a step
-    /// is broadband, and it lands in this band once. Measured here, the onset
-    /// of a steady fan read as speech for two and a half seconds, long enough
-    /// for a controller to move. What a step does not have is rhythm. Counting
+    /// is broadband, and it lands in this band once, so the onset of a steady
+    /// fan reads as speech for two and a half seconds, long enough for a
+    /// controller to move. What a step does not have is rhythm. Counting
     /// how often the band-passed envelope crosses its own center measures that
     /// directly: a step crosses once, and syllables cross twice per syllable.
     /// The bar is under the slowest speech rhythm and far over a single event.

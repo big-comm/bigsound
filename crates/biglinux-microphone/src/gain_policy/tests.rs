@@ -1,7 +1,6 @@
 use super::*;
 
-/// The reported failure: a few seconds without talking and the capture was
-/// back at maximum. Room tone at a calibrated volume is 60-75 dB under the
+/// Room tone at a calibrated volume is 60-75 dB under the
 /// target, which no remaining boost can reach: asking for it pins the
 /// actuator at its ceiling until somebody speaks again.
 #[test]

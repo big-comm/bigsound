@@ -187,9 +187,8 @@ mod tests {
     fn deleted_scenario_stays_gone() {
         // The overlay preserves what a newer version wrote, which means it can
         // never delete a key. For sections whose keys are the person's own
-        // data that is not preservation, it is a delete button that does
-        // nothing: measured here, `profile delete` reported success and left
-        // the scenario in the file.
+        // data that is not preservation: `profile delete` would report success
+        // and leave the scenario in the file.
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
         std::fs::write(

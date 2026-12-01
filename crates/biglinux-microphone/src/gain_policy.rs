@@ -9,11 +9,9 @@
 
 /// How far below the speech target an amplified noise floor has to stay.
 ///
-/// The ceiling used to be written as an absolute -50 dBFS, which silently meant
-/// "27 dB below the default -23 dBFS target". Once the target became a slider the
-/// two drifted apart: at a -6 dBFS target that same absolute ceiling demands 44 dB
-/// of SNR, which no consumer microphone delivers, so the policy commanded a cut on
-/// every microphone in the world. The rule is a margin, so state it as one.
+/// A margin, not an absolute ceiling: the target is a slider, and at a -6 dBFS
+/// target an absolute -50 dBFS ceiling would demand 44 dB of SNR, which no
+/// consumer microphone delivers, so every microphone would be cut.
 pub const NOISE_MARGIN_DB: f64 = 27.0;
 
 #[derive(Clone, Copy, Debug)]
@@ -404,12 +402,10 @@ impl GainPolicy {
     /// Whether this frame is a voice the controller may follow.
     fn is_trusted_speech(&self, features: &Features) -> bool {
         // A level no reachable volume can bring near the target is not a voice
-        // this controller should chase. Measured on this workstation: seconds
-        // after the daemon rebound, ordinary room tone (a chair, a keyboard)
-        // read 60-75 dB under the target, was authorized as speech, and asked
-        // for a boost far past the actuator's ceiling, so the capture pinned at
-        // the top of the calibrated window and stayed there until somebody
-        // spoke. `max_boost_db` is what the actuator can still give from this
+        // this controller should chase: room tone (a chair, a keyboard) reads
+        // 60-75 dB under the target, and chasing it would pin the capture at the
+        // top of the calibrated window until somebody spoke. `max_boost_db` is
+        // what the actuator can still give from this
         // baseline, and the slack keeps the supported journey of a
         // weak capsule that needs nearly all of it.
         let reachable = features.speech_dbfs

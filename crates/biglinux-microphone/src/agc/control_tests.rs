@@ -71,10 +71,8 @@ fn mic_at_thirty_percent_rises() {
 
 #[test]
 fn calibrated_volume_keeps_daemon_driving() {
-    // The reported failure: after calibrating, the level never moved again. The
-    // pass writes the volume itself, the daemon saw a volume it had not asked
-    // for, and manual ownership latches with no expiry, so every frame after a
-    // calibration read `manual_hold` until the unit was restarted. A volume the
+    // The pass writes the volume itself, so the daemon sees a volume it did not
+    // ask for; manual ownership latches with no expiry, but a volume the
     // calibration window already licenses is not somebody taking the wheel.
     let mut c = SourceController::new(1.0, -12.0, None).unwrap();
     c.set_window(0.9, 1.6);

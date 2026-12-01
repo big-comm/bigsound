@@ -228,10 +228,9 @@ enum AecReference {
 
 /// Decide from a `pw-link -l` dump alone, so the rule can be tested.
 ///
-/// Requiring the reference unconditionally made `doctor` fail on an idle
-/// desktop (observed on the maintainer's workstation: every check green except
-/// this one, exit code 1), and a diagnostic that cries wolf is one people learn
-/// to ignore. The reference only exists while something plays.
+/// The reference only exists while something plays, so its absence on an
+/// idle desktop is no failure: a `doctor` that fails there is one people learn
+/// to ignore.
 fn aec_reference_state(link_dump: &str) -> AecReference {
     let lines: Vec<&str> = link_dump.lines().collect();
     let monitor_into_sink = lines.iter().enumerate().any(|(index, line)| {
@@ -371,8 +370,8 @@ echo-cancel-source:capture_MONO
   |-> pw-record:input_FL
 ";
 
-    /// The state observed on the maintainer's desktop: a browser playing,
-    /// nothing recording, and the routing hook holding the reference open.
+    /// A browser playing, nothing recording, and the routing hook holding the
+    /// reference open.
     const PLAYING_WITHOUT_A_RECORDER: &str = "\
 alsa_output.pci-0000_00_1f.3.analog-stereo:playback_FL
   |<- Google Chrome:output_FL

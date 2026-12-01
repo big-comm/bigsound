@@ -405,7 +405,7 @@ mod tests {
         assert!(accounted.total_is.contains("not an end-to-end"));
     }
 
-    /// Real `pw-top -b -n 2` output from this workstation, trimmed. The first
+    /// Real `pw-top -b -n 2` output, trimmed. The first
     /// batch has no profiler data and prints everything at zero, which is why
     /// only the last one counts; followers print zero even while running, which
     /// is why the driver's row is the graph's cycle.

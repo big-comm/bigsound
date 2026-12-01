@@ -57,8 +57,8 @@ cleanup() {
 }
 # TERM and INT as well as EXIT, and the command runs in the background below for
 # the same reason: bash defers a trap until the foreground child finishes, so a
-# session left running with `sleep 900` in front of it ignored the signal that
-# was supposed to tear it down and left a daemon behind. Measured here, once.
+# session with `sleep 900` in front would ignore the signal meant to tear it
+# down and leave a daemon behind.
 trap cleanup EXIT INT TERM
 
 # A private session bus with an empty servicedir: WirePlumber asks for

@@ -39,7 +39,7 @@ const DEFAULT_SETTLE: Duration = Duration::from_millis(400);
 struct Candidate {
     card: String,
     profile: String,
-    /// Whether anything is actually plugged into the way in. Measured here: a
+    /// Whether anything is actually plugged into the way in: a
     /// desktop codec with an empty microphone jack still offers an "available"
     /// duplex profile, and activating it publishes a source that records silence
     /// and that source then becomes the system default over a real USB microphone.
@@ -89,8 +89,8 @@ pub fn recover_capture() -> Option<String> {
 /// Make the choice stick.
 ///
 /// A card profile change makes WirePlumber re-evaluate its own defaults, and
-/// that evaluation can land after ours and overwrite it. Measured here, with a
-/// sink's name left sitting under `default.audio.source`. So say it again until
+/// that evaluation can land after ours and overwrite it, leaving a sink's name
+/// under `default.audio.source`. So say it again until
 /// the graph agrees, and report the failure rather than a success nobody got.
 fn pin_default(source: &Source) -> bool {
     for _ in 0..DEFAULT_ROUNDS {
@@ -181,8 +181,8 @@ fn rank(candidate: &Candidate) -> (bool, bool, i64) {
 ///
 /// The question belongs to the card, not to one profile: `pro-audio` lists no
 /// ports at all, so asking per profile let a desktop codec with three empty
-/// jacks pass as a microphone. Measured here, it then beat a connected USB
-/// microphone and published silence as the system default.
+/// jacks pass as a microphone, beat a connected USB microphone and publish
+/// silence as the system default.
 ///
 /// "Availability unknown" is what a USB capsule reports about itself, and a card
 /// with no ports (a webcam) says nothing either; neither is evidence against the

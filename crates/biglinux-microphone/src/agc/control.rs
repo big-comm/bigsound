@@ -189,10 +189,8 @@ impl SourceController {
     /// Whether it also takes the wheel away depends on where the new volume
     /// landed. Inside the calibrated window it does not: that window is the
     /// daemon's whole license, a calibration pass writes a volume into it by
-    /// design, and latching there left the controller dead. Measured here, one
-    /// pass put the level at 19.1 dB and the daemon then sat in `manual_hold`
-    /// for every frame that followed, so the gain never came down again until
-    /// the unit was restarted. Outside the window there is no evidence at all,
+    /// design, and latching there would leave the controller in `manual_hold`
+    /// for every frame that follows, until the unit restarts. Outside the window there is no evidence at all,
     /// and somebody who went there on purpose keeps the wheel.
     pub(super) fn external_volume_change(&mut self, volume: f32) -> Result<bool, String> {
         if !valid_volume(volume) {
@@ -304,14 +302,12 @@ impl SourceController {
     /// Ask the policy what this frame is worth, after reconciling peak safety
     /// with the volume that is actually applied.
     ///
-    /// Peak safety is about clipping, not about the loudness somebody chose.
-    /// The ceiling used to be `target + deadband`, but the target is a p80-of-
-    /// peaks speech statistic and this is an instantaneous sample peak, so every
-    /// ordinary vocal crest sat above it: the guard fired constantly and threw
-    /// the accumulated boost back to what was already applied. Measured on a
-    /// webcam that needs 300% to be usable: its reference sat 12 dB under the
-    /// target and the volume still hovered, because the boost was discarded
-    /// faster than the rate law could accumulate it.
+    /// Peak safety is about clipping, not about the loudness somebody chose, so
+    /// its ceiling is not `target + deadband`: the target is a p80-of-peaks
+    /// speech statistic and this is an instantaneous sample peak, so every
+    /// ordinary vocal crest would trip the guard and throw the accumulated boost
+    /// away faster than the rate law gathers it (a webcam that needs 300% would
+    /// hover 12 dB under the target).
     fn decide(
         &mut self,
         features: &Features,

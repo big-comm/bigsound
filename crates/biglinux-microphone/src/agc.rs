@@ -44,7 +44,7 @@ const STALE_AUDIO: Duration = Duration::from_millis(250);
 /// Grace period before an idle microphone releases the capture. Short application
 /// relinks (a call app switching devices, a page reload) must not cost a teardown
 /// and a respawn, but an actually idle mic has to reach the point where the USB
-/// device can suspend. Measured here: holding the meter open costs ~331 wakeups/s
+/// device can suspend. Holding the meter open costs about 331 wakeups/s
 /// and keeps the ALSA node out of `S` for as long as it lives.
 const DEMAND_GRACE: Duration = Duration::from_secs(2);
 // Keep 20 Hz decisions, but coalesce expensive CLI write/readback transactions.
@@ -810,8 +810,7 @@ mod tests {
         assert_eq!(names_in(&buffer[..20]).count(), 0);
     }
 
-    /// The journey a pass exists for, and the one the reported failure never
-    /// finished: a webcam left at 30% whose voice arrives at -45 dBFS when the
+    /// The journey a pass exists for: a webcam left at 30% whose voice arrives at -45 dBFS when the
     /// volume is at 100%. Nothing short of the top is enough for it.
     #[test]
     fn pass_lifts_weak_microphone_while_talking() {
