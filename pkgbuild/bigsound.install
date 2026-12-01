@@ -25,7 +25,8 @@ _retire_microphone_links() {
             [[ $unit != biglinux-microphone.service ]] || enabled=0
         fi
     done
-    # No unit file is left to read these links from, so disable cannot.
+    # No unit file is left for these links: systemctl disable removes one
+    # but fails on the missing file, so they go by hand.
     for unit in biglinux-microphone-echocancel.service biglinux-microphone-filters.service \
         biglinux-microphone.path biglinux-microphone-mic.service \
         biglinux-microphone-call-source.service biglinux-microphone-aec.service \
@@ -49,12 +50,14 @@ post_upgrade() {
     fi
     # Earlier packages ran bigsound-daemon.service, enabled for every user by
     # a link in /etc (by one in /usr/lib before 26.11.15). Where it was
-    # enabled, its link goes and the units that replace it are enabled; where
-    # an administrator had disabled it, they stay off. A second run finds no
-    # link and changes nothing.
-    if [[ -L /etc/systemd/user/default.target.wants/bigsound-daemon.service ]] ||
-        (($(vercmp "$2" 26.11.15) < 0)); then
-        systemctl --global disable bigsound-daemon.service
+    # enabled, its link goes, by hand as no unit file is left for it, and the
+    # units that replace it are enabled; where an administrator had disabled
+    # it, they stay off. A second run finds no link and changes nothing.
+    local daemon=/etc/systemd/user/default.target.wants/bigsound-daemon.service
+    if [[ -L $daemon ]] || (($(vercmp "$2" 26.11.15) < 0)); then
+        if [[ -L $daemon ]]; then
+            rm -f -- "$daemon"
+        fi
         systemctl --global preset bigsound-sync.service bigsound-faults.path
         echo '==> BigSound no longer runs a service of its own. In a session'
         echo '==> open during the upgrade, log out and back in, or run:'
