@@ -362,7 +362,12 @@ impl SourceController {
         };
         let mut decision = self.decide(&features, peak_dbfs, applied_gain, dt)?;
         let (lower, upper) = self.window_bounds();
-        let target_db = (self.base_db + decision.digital_gain_db).clamp(lower, upper);
+        let mut target_db = (self.base_db + decision.digital_gain_db).clamp(lower, upper);
+        // Peak safety only ever lowers the volume: a boost still pending in
+        // the policy waits for speech.
+        if decision.state == "peak_safety" {
+            target_db = target_db.min(self.applied_db);
+        }
         let at_limit = (target_db - lower).abs() < 1e-8 || (target_db - upper).abs() < 1e-8;
         let tracking = matches!(decision.state, "tracking_speech" | "peak_safety")
             && ((target_db - self.applied_db).abs() >= WRITE_THRESHOLD_DB || at_limit);
