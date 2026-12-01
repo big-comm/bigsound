@@ -445,7 +445,7 @@ pub unsafe fn descriptor_or_null(
     index: c_ulong,
     descriptors: &[&'static Descriptor],
 ) -> *const c_void {
-    catch_unwind(|| {
+    caught(|| {
         usize::try_from(index)
             .ok()
             .and_then(|index| descriptors.get(index))
@@ -454,6 +454,18 @@ pub unsafe fn descriptor_or_null(
             })
     })
     .unwrap_or(std::ptr::null())
+}
+
+/// Runs `body`; `None` when it panics. The panic's payload is leaked, never
+/// dropped: its destructor could panic again, past the C boundary.
+fn caught<T>(body: impl FnOnce() -> T) -> Option<T> {
+    match catch_unwind(AssertUnwindSafe(body)) {
+        Ok(value) => Some(value),
+        Err(payload) => {
+            std::mem::forget(payload);
+            None
+        }
+    }
 }
 
 // Guarded entry points.
@@ -516,7 +528,7 @@ impl<P, const N: usize> Guarded<P, N> {
 
     /// Runs `body` on the plugin, failing the instance if it panics.
     fn guard(&mut self, body: impl FnOnce(&mut P, &Ports<N>)) {
-        if catch_unwind(AssertUnwindSafe(|| body(&mut self.plugin, &self.ports))).is_err() {
+        if caught(|| body(&mut self.plugin, &self.ports)).is_none() {
             self.fail();
         }
     }
@@ -539,7 +551,7 @@ unsafe extern "C" fn instantiate<P: Plugin<N>, const N: usize>(
         Some(d) if !d.label.is_null() => unsafe { CStr::from_ptr(d.label) }.to_bytes(),
         _ => b"unknown",
     };
-    catch_unwind(|| {
+    caught(|| {
         let plugin = P::new(sample_rate as f32);
         let inst = Box::into_raw(Box::new(Guarded {
             plugin,
@@ -610,9 +622,7 @@ unsafe extern "C" fn run<P: Plugin<N>, const N: usize>(handle: *mut c_void, samp
     if inst.failed {
         // A panicking pass-through leaves the output as it is.
         // SAFETY: as for `run` above.
-        let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
-            P::pass_through(&inst.ports, n)
-        }));
+        let _ = caught(|| unsafe { P::pass_through(&inst.ports, n) });
     }
 }
 
@@ -622,13 +632,13 @@ unsafe extern "C" fn run<P: Plugin<N>, const N: usize>(handle: *mut c_void, samp
 /// # Safety
 /// As for [`connect_port`]; `handle` is not used again.
 unsafe extern "C" fn cleanup<P: Plugin<N>, const N: usize>(handle: *mut c_void) {
-    let _ = catch_unwind(AssertUnwindSafe(|| {
+    let _ = caught(|| {
         // SAFETY: `handle` came from `Box::into_raw` in `instantiate`, and the host never uses it again.
         let inst = unsafe { Box::from_raw(handle.cast::<Guarded<P, N>>()) };
         if let (true, Some(file)) = (inst.failed, &inst.fault_file) {
             let _ = std::fs::remove_file(file);
         }
-    }));
+    });
 }
 
 #[cfg(test)]
@@ -740,6 +750,19 @@ mod tests {
         // SAFETY: the test owns these buffers and the instance, live through the call.
         unsafe { ports.copy([0], [1], 2, [0.5]) };
         assert_eq!(buffer, [0.5, -1.0]);
+    }
+
+    /// A panic whose payload panics again when dropped stays inside.
+    #[test]
+    fn panicking_payload_is_contained() {
+        struct Bomb;
+        impl Drop for Bomb {
+            fn drop(&mut self) {
+                panic!("the payload's destructor panics");
+            }
+        }
+        assert!(caught(|| std::panic::panic_any(Bomb)).is_none());
+        assert_eq!(caught(|| 7), Some(7));
     }
 
     /// A host may hand one channel's input to the other's output: each
