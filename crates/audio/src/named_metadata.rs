@@ -54,12 +54,8 @@ pub fn read_metadata(
         pw::main_loop::MainLoopRc::new(None).map_err(|error| format!("main loop: {error}"))?;
     let context = pw::context::ContextRc::new(&mainloop, None)
         .map_err(|error| format!("context: {error}"))?;
-    let core = context
-        .connect_rc(Some(pw::properties::properties! {
-            *pw::keys::APP_NAME => identity.app_name,
-            *pw::keys::APP_ID => identity.app_id,
-        }))
-        .map_err(|error| format!("connecting: {error}"))?;
+    let core =
+        crate::runtime::dial(&context, identity).map_err(|error| format!("PipeWire: {error}"))?;
     let registry = core
         .get_registry_rc()
         .map_err(|error| format!("registry: {error}"))?;

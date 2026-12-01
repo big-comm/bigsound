@@ -385,6 +385,24 @@ pub(crate) fn init_once() {
     INIT.call_once(pw::init);
 }
 
+/// Connect `context` to the server as `identity`. Without a server on its
+/// socket PipeWire says only that creating the core failed, which is said
+/// here as what a person can act on.
+pub(crate) fn dial(
+    context: &pw::context::ContextRc,
+    identity: crate::Identity,
+) -> Result<pw::core::CoreRc, String> {
+    context
+        .connect_rc(Some(pw::properties::properties! {
+            *pw::keys::APP_NAME => identity.app_name,
+            *pw::keys::APP_ID => identity.app_id,
+        }))
+        .map_err(|error| match error {
+            pw::Error::CreationFailed => "not running, or this session cannot reach it".to_owned(),
+            error => format!("connecting: {error}"),
+        })
+}
+
 /// The graph being built, shared with every callback on the loop.
 struct Building {
     graph: RefCell<Graph>,
@@ -731,9 +749,9 @@ fn stay_connected(
             Err(error) => {
                 if !announced_unavailable {
                     announced_unavailable = true;
-                    let _ = building.events.send(AudioEvent::Unavailable {
-                        reason: error.to_string(),
-                    });
+                    let _ = building
+                        .events
+                        .send(AudioEvent::Unavailable { reason: error });
                 }
             }
         }
@@ -758,12 +776,11 @@ fn connect(
     context: &pw::context::ContextRc,
     mainloop: &pw::main_loop::MainLoopRc,
     building: &Rc<Building>,
-) -> Result<Live, pw::Error> {
-    let core = context.connect_rc(Some(pw::properties::properties! {
-        *pw::keys::APP_NAME => building.identity.app_name,
-        *pw::keys::APP_ID => building.identity.app_id,
-    }))?;
-    let registry = core.get_registry_rc()?;
+) -> Result<Live, String> {
+    let core = dial(context, building.identity)?;
+    let registry = core
+        .get_registry_rc()
+        .map_err(|error| format!("registry: {error}"))?;
     building.core.replace(Some(core.clone()));
     building.registry.replace(Some(registry.clone()));
 
