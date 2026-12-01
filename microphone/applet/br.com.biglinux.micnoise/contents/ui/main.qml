@@ -11,7 +11,8 @@ PlasmoidItem {
     id: root
     property bool micEnabled: false
     property bool outputEnabled: false
-    property bool micReady: false
+    // The plugin whose mark keeps a microphone filter out, "" without one.
+    property string micFault: ""
     property bool outputReady: false
     property bool bigsoundInstalled: false
     property bool audioAvailable: false
@@ -21,7 +22,7 @@ PlasmoidItem {
     property bool watcherDisabled: false
     property int watcherBackoff: 1000
     readonly property bool anyEnabled: micEnabled || outputEnabled
-    readonly property bool needsAttention: !audioAvailable || (micEnabled && !micReady) || (outputEnabled && !outputReady)
+    readonly property bool needsAttention: !audioAvailable || micFault.length > 0 || (outputEnabled && !outputReady)
     readonly property string statusCommand: "/usr/bin/biglinux-microphone-cli status"
     // kstart returns once the window started, so the source ends and the
     // next Open settings… runs again, raising the window already open.
@@ -56,7 +57,7 @@ PlasmoidItem {
             micEnabled = data.mic_enabled
             outputEnabled = data.output_enabled
             audioAvailable = data.audio_available === true
-            micReady = data.mic_running === true
+            micFault = typeof data.mic_fault === "string" ? data.mic_fault : ""
             outputReady = data.output_running === true
             bigsoundInstalled = data.bigsound_installed === true
             statusError = ""

@@ -9,13 +9,16 @@ const source = readFileSync(resolve(__dirname,
   "br.com.biglinux.micnoise/contents/ui/main.qml"), "utf8");
 const match = source.match(/function parseStatus\(stdout\) \{([\s\S]*?)\n    \}\n\n    Plasma5Support/);
 assert.ok(match, "production status reducer must be found");
+const attention = source.match(/readonly property bool needsAttention: (.*)\n/);
+assert.ok(attention, "the warning's rule must be found");
 function controller() {
   const state = {
     micEnabled: false, outputEnabled: false, audioAvailable: false,
-    micReady: false, outputReady: false, actionError: "", statusError: "",
+    micFault: "", outputReady: false, actionError: "", statusError: "",
     i18nd: (_domain, message) => message,
   };
   runInNewContext(`this.parse = function(stdout) {${match[1]}\n}`, state);
+  runInNewContext(`this.needsAttention = function() { return ${attention[1]} }`, state);
   return state;
 }
 test("a successful status read clears an obsolete query error", () => {
@@ -28,7 +31,18 @@ test("a successful status read clears an obsolete query error", () => {
   }));
   assert.equal(state.statusError, "");
   assert.equal(state.micEnabled, true);
-  assert.equal(state.micReady, true);
+});
+// Warn on a mark that keeps a filter out, never on a microphone with
+// nothing to filter: none in use, a Bluetooth one, or every filter off.
+test("the applet warns on a fault, not on nothing to filter", () => {
+  const state = controller();
+  const status = { mic_enabled: true, output_enabled: false, audio_available: true };
+  state.parse(JSON.stringify({ ...status, mic_running: false, mic_fault: null }));
+  assert.equal(state.needsAttention(), false);
+  state.parse(JSON.stringify({ ...status, mic_running: false, mic_fault: "spa_aec_gtcrn" }));
+  assert.equal(state.needsAttention(), true);
+  state.parse(JSON.stringify({ ...status, mic_running: true }));
+  assert.equal(state.needsAttention(), false);
 });
 test("a status refresh does not erase a distinct failed-action message", () => {
   const state = controller();
