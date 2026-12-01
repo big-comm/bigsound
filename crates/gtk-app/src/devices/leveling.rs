@@ -127,7 +127,7 @@ impl Leveling {
         leveling
     }
 
-    /// What Adjust volume, Follow my voice, the limits and Aplicar do.
+    /// What Adjust volume, Follow my voice, the limits and Apply volume limits do.
     fn connect(self: &Rc<Self>) {
         let (weak, client) = (Rc::downgrade(self), self.client.clone());
         self.adjust.connect_clicked(move |button| {
@@ -170,7 +170,7 @@ impl Leveling {
         (percent(&self.low), percent(&self.high))
     }
 
-    /// The limits show while the daemon follows the voice, Aplicar while
+    /// The limits show while the daemon follows the voice, Apply volume limits while
     /// they make a range.
     fn show_limits(&self) {
         let following = self.follow.is_active();

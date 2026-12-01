@@ -182,8 +182,10 @@ impl Situation {
 fn improvement(state: &State, away: bool) -> String {
     match Running::of(state, away) {
         Running::Off => gettextrs::pgettext("processing", "Off"),
-        Running::NotLoaded | Running::Faulted => tr("Stopped"),
-        _ => crate::processing::kind_note(state),
+        Running::NotLoaded | Running::Faulted | Running::Stopped => tr("Stopped"),
+        Running::Live | Running::Waiting | Running::NoDevice | Running::Original => {
+            crate::processing::kind_note(state)
+        }
     }
 }
 
@@ -905,6 +907,14 @@ mod tests {
         );
         assert_eq!(fix(Situation::Good), None);
         assert_eq!(fix(Situation::Checking), None);
+    }
+
+    /// With PipeWire away, "Improve the sound" says it stopped, not what a
+    /// profile is tuned for.
+    #[test]
+    fn improvement_stopped_while_away() {
+        assert_eq!(improvement(&loaded(), true), tr("Stopped"));
+        assert_ne!(improvement(&loaded(), false), tr("Stopped"));
     }
 
     /// The brief's rule: three departures within a minute start the loop,

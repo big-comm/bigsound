@@ -882,10 +882,16 @@ def microphone_chain(gui, work):
     session.run('pw-metadata', '-n', 'bigsound-devices', '0', 'microphone', '1')
     key = wait_for(lambda: next(k for k in session.metadata().get('capturing') or {} if k.startswith(SOURCE)),
                    'the microphone told')
+    # The stand-in says VoxLock is not installed: Only my voice rests and says why.
+    standing_file = work / 'voice-print.json'
+    standing_file.write_text(json.dumps({**VOICE_PRINT, 'installed': False}), encoding='utf-8')
     view('microphones-view')
     press('Mais configurações de Microfone interno', 'toggle button')
     wait_for(lambda: accessible('Segue os filtros de todos os microfones', 'label'), 'following the app')
     assert accessible('Voltar ao padrão de Microfone interno', 'button') is None
+    wait_for(lambda: accessible('Só a minha voz: Não instalado.', 'label')
+             and not sensitive('Só a minha voz', 'switch'), 'Only my voice resting with its reason')
+    standing_file.unlink()
     # An expander offers a screen reader no action; Enter opens it from the keyboard.
     scroll_to(wait_for(lambda: topmost('Mais filtros', 'label'), 'the further filters'))
     click(topmost('Mais filtros', 'label'))
@@ -924,13 +930,22 @@ def microphone_chain(gui, work):
         press('Voltar ao padrão de Microfone interno', 'button')
         wait_for(lambda: accessible('Segue os filtros de todos os microfones', 'label'), 'following the app again')
         assert kept() == set() and entry() is None, (kept(), entry())
+        # The default chain has the compressor and the de-esser off: their amounts rest, as on Speak.
+        wait_for(lambda: not sensitive('Quanto igualar (compressor)', 'slider')
+                 and not sensitive('Quanto suavizar (de-esser)', 'slider'), 'the amounts resting with their filters')
         reached = focused_controls(keys, 44)
     print(f'ok - Tab reached {len(reached)} controls in the microphone\'s filters: {reached}', flush=True)
     for control in [('switch', 'Filtro de ruído'), ('slider', 'Intensidade'), ('switch', 'Igualar voz alta e baixa'),
-                    ('slider', 'Quanto igualar (compressor)'), ('switch', 'Suavizar o chiado do S'),
-                    ('slider', 'Quanto suavizar (de-esser)'), ('switch', 'Equalizador')]:
+                    ('switch', 'Suavizar o chiado do S'), ('switch', 'Equalizador')]:
         assert control in reached, (control, reached)
     assert any(name in ('Leve', 'Alta qualidade') for _, name in reached), reached
+    # The noise filter off rests its quality and intensity.
+    press('Filtro de ruído', 'switch')
+    wait_for(lambda: not sensitive('Intensidade', 'slider'), 'the intensity resting with the noise filter off')
+    press('Filtro de ruído', 'switch')
+    wait_for(lambda: sensitive('Intensidade', 'slider'), 'the intensity back with the noise filter')
+    press('Voltar ao padrão de Microfone interno', 'button')
+    wait_for(lambda: kept() == set(), 'following the app once more')
     session.run('pw-metadata', '-n', 'bigsound-devices', '-d', '0', 'microphone')
     wait_for(lambda: 'capturing' not in session.metadata(), 'the microphone switch off')
     return captures
@@ -950,10 +965,14 @@ def microphone_calibration(gui, work):
                              timeout=40)
     assert alone.returncode == 1, (alone.stdout, alone.stderr)
     # How the fake card's pass fails depends on how busy the session is, so
-    # the journey checks the dialog shows the command line's own cause.
-    causes = ('no speech was heard; nothing was saved', 'the microphone sent no audio',
-              'microphone or meter changed during calibration', 'microphone audio stalled for 3 seconds')
-    assert alone.stderr.strip().removeprefix('error: ') in causes, alone.stderr
+    # the journey checks the dialog shows the command line's own cause, in
+    # the person's words.
+    words = {'no speech was heard; nothing was saved': 'Nenhuma voz foi ouvida enquanto ele escutava',
+             'the microphone sent no audio': 'O microfone não enviou som',
+             'microphone or meter changed during calibration': 'O microfone mudou enquanto ele escutava',
+             'microphone audio stalled for 3 seconds': 'O som do microfone parou por 3 segundos'}
+    assert alone.stderr.strip().removeprefix('error: ') in words, alone.stderr
+    causes = tuple(words.values())
     gui.view('microphones-view')
     if not pressed('Mais configurações de Microfone interno', 'toggle button'):
         press('Mais configurações de Microfone interno', 'toggle button')
@@ -1656,8 +1675,10 @@ def headphone_correction(gui, work):
         return entry.get('corrections', {}).get('headphone')
 
     gui.view('output-view')
+    # Its name says whose settings it opens; no description lists part of them.
+    assert accessible('Mais configurações de Alto-falantes', 'toggle button').get_description() == ''
     press('Mais configurações de Alto-falantes', 'toggle button')
-    invitation = 'Importe o arquivo ParametricEQ.txt que o autoeq.app gera para o modelo do seu fone'
+    invitation ='Importe o arquivo ParametricEQ.txt que o autoeq.app gera para o modelo do seu fone'
     wait_for(lambda: accessible('Corrigir meu fone', 'label') and accessible(invitation, 'label'),
              'Correct my headphones in More settings')
     assert accessible('Importar uma correção de fone para Alto-falantes', 'button')
@@ -1667,6 +1688,12 @@ def headphone_correction(gui, work):
     gui.cli('headphone-correction', 'import', str(apo))
     wait_for(lambda: accessible('Correção para Test Phones aplicada · 2 filtros', 'label'), 'the correction shown')
     captures = [gui.shot('output-headphone-correction')]
+    # Under Original sound the correction rests, Remove with Import and the switch.
+    gui.cli('profile', 'apply', 'original')
+    wait_for(lambda: not sensitive('Remover a correção de fone de Alto-falantes', 'button')
+             and not sensitive('Tocar a correção de fone em Alto-falantes', 'switch'), 'the correction resting')
+    gui.cli('profile', 'apply', 'BigSound')
+    wait_for(lambda: sensitive('Remover a correção de fone de Alto-falantes', 'button'), 'Remove back with BigSound')
     press('Tocar a correção de fone em Alto-falantes', 'switch')
     wait_for(lambda: (kept() or {}).get('off') is True
              and accessible('Correção para Test Phones guardada, desligada', 'label'), 'the correction turned off')
@@ -1706,6 +1733,22 @@ def hearing_test(gui, work):
     gui.view('output-view')
     press('Mais configurações de Alto-falantes', 'toggle button')
     wait_for(lambda: accessible('Ajustar à minha audição', 'label'), 'Adjust to my hearing in More settings')
+    # Another program holds the files' lock as the last tone is heard: the
+    # write is refused and the output plays as its files hold it again.
+    press('Testar minha audição com Alto-falantes', 'button')
+    press('Começar o teste', 'button')
+    wait_for(lambda: entry()['params']['hrtf_l:Gain 1'] == 1.0, 'the neutral chain during the test')
+    for number in range(2, 13):
+        press('Estou ouvindo', 'button')
+        wait_for(lambda number=number: accessible(f'Tom {number} de 12', 'label'), f'tone {number}')
+    with (work / 'config/bigsound/.lock').open('a', encoding='utf-8') as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        press('Estou ouvindo', 'button')
+        said = 'Outro programa está alterando as configurações do BigSound há 5 segundos, então nada mudou. Tente de novo.'
+        wait_for(lambda: accessible(said, 'label'), 'the refused write said')
+    wait_for(lambda: entry()['params']['hrtf_l:Gain 1'] == played, 'the chain as the files hold it after a refusal')
+    assert kept() is None, kept()
+    press('Fechar', 'button')
     press('Testar minha audição com Alto-falantes', 'button')
     wait_for(lambda: accessible('Começar o teste', 'button'), 'the test dialog')
     assert accessible('Isto não é um exame médico: equilibra o que cada ouvido escuta com estes fones '

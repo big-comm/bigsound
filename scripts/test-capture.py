@@ -1256,7 +1256,8 @@ def check_fault_blocks_microphones(s):
 
 def check_entry_words(s):
     """A microphone's entry is text a file holds: a model no graph has loads
-    the default one, and only a short word is taken as its fallback."""
+    the default one, only a short word is taken as its fallback, and only
+    finite numbers as its controls."""
     key = f'capture.{MONO_MIC}'
     s.set_entry(key, {'graph': 'voice', 'model': 'rnnoise', 'params': {ATTENUATION: 20}})
     wait_for(lambda: (s.capturing() or {}).get(MONO_MIC) == {'graph': 'voice', 'model': 'dfn3'},
@@ -1267,8 +1268,15 @@ def check_entry_words(s):
         s.set_entry(key, {'graph': 'voice', 'model': 'dfn3', 'params': {ATTENUATION: 30}, 'fallback': word})
         told = {'graph': 'voice', 'model': 'dfn3'} | ({'fallback': word} if taken else {})
         wait_for(lambda told=told: (s.capturing() or {}).get(MONO_MIC) == told, f'the fallback {word!r} told')
+    gate = s.controls(MONO_MIC)[GATE]
+    # JSON has no infinity; SPA JSON reads a number past a float's range as one.
+    text = json.dumps({'graph': 'voice', 'params': {ATTENUATION: 20, GATE: 'infinite'}}).replace('"infinite"', '1e39')
+    s.run('pw-metadata', '-n', DEVICES, '0', key, text, 'Spa:String:JSON')
+    wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 20, 'the finite control beside an infinite one')
+    assert s.controls(MONO_MIC)[GATE] == gate, (gate, s.controls(MONO_MIC))
     s.set_entry(key, {'graph': 'voice', 'params': {ATTENUATION: 30}})
-    print('Entries: an unknown model loads the default graph; a fallback past 64 bytes or not a word is dropped')
+    print('Entries: an unknown model loads the default graph; a fallback past 64 bytes or not a word is dropped; '
+          'an infinite control is left out')
 
 
 def check_fault_blocks_output(s):
@@ -1293,9 +1301,10 @@ def canary_count(s):
     return s.canary_counts().get(DFN3_LABEL, 0)
 
 
-def crash_and_restart(s):
+def crash_and_restart(s, stereo=False):
     """PipeWire killed as a crashing plugin kills it, then the session
-    started again with the mono microphone recorded."""
+    started again with the mono microphone recorded, and before it the
+    stereo one when `stereo`."""
     s.pipewire.kill()
     s.pipewire.wait(timeout=5)
     # A killed PipeWire leaves its sockets, which start_audio waits for.
@@ -1306,8 +1315,11 @@ def crash_and_restart(s):
             proc.terminate()
             proc.wait(timeout=5)
     s.pipewire = s.start_audio()
-    s.create(**{'factory.name': 'audiotestsrc', 'media.class': 'Audio/Source', 'device.api': 'alsa',
-                'node.driver': True, 'node.name': MONO_MIC, 'audio.position': '[ MONO ]', 'audio.channels': 1})
+    common = {'factory.name': 'audiotestsrc', 'media.class': 'Audio/Source', 'device.api': 'alsa',
+              'node.driver': True}
+    if stereo:
+        s.create(**common, **{'node.name': STEREO_MIC, 'audio.position': '[ FL FR ]', 'audio.channels': 2})
+    s.create(**common, **{'node.name': MONO_MIC, 'audio.position': '[ MONO ]', 'audio.channels': 1})
     s.start(['pw-record', '--target', MONO_MIC, os.devnull], 'recorder-after-crash')
 
 
@@ -1382,7 +1394,8 @@ def check_canary(s):
 
 def check_voxlock_canary(s, kept):
     """Two crashes of a graph that holds VoxLock after DFN3 mark VoxLock,
-    the optional plugin, and not the noise filter every microphone plays;
+    the optional plugin, and not the noise filter every microphone plays,
+    even when a microphone whose own graph holds DFN3 alone comes first;
     the voice `kept` from check_voxlock goes back in its place for it."""
     if kept is None:
         print('Canary: VoxLock skipped with check_voxlock')
@@ -1390,21 +1403,58 @@ def check_voxlock_canary(s, kept):
     kept.rename(s.tmp / 'data/voxlock-native/voice.f32')
     s.set_entry(f'capture.{MONO_MIC}', {'graph': 'voice', 'model': 'dfn3-voxlock',
                                          'params': {ATTENUATION: 30, RAW_LEAD: 1919}})
+    s.set_entry(f'capture.{STEREO_MIC}', {'graph': 'voice', 'model': 'dfn3', 'params': {ATTENUATION: 30}})
     wait_for(lambda: s.controls(MONO_MIC).get(RAW_LEAD) == 1919, 'VoxLock after DFN3 in the mono microphone')
     wait_for(lambda: VOXLOCK_LABEL not in s.canary_counts(), 'a start that ran cleanly uncounted')
     wait_for(lambda: mirror_saved(s), 'the mirror saved')
     for count in (1, 2):
-        crash_and_restart(s)
+        crash_and_restart(s, stereo=True)
         wait_for(lambda count=count: s.canary_counts().get(VOXLOCK_LABEL) == count, f'start {count} counted')
-    crash_and_restart(s)
+    crash_and_restart(s, stereo=True)
     wait_for(lambda: str(s.metadata(DEVICES).get(VOXLOCK_MARK)) == '1', 'the canary marks VoxLock')
     assert MARK not in s.metadata(DEVICES), s.metadata(DEVICES)
     refused = {'graph': 'original', 'fault': VOXLOCK_LABEL}
     wait_for(lambda: (s.capturing() or {}).get(MONO_MIC) == refused, 'capturing tells the VoxLock fault')
+    assert s.capturing().get(STEREO_MIC) == {'graph': 'voice', 'model': 'dfn3'}, s.capturing()
     assert s.cli('reset-faults') == VOXLOCK_LABEL
     wait_for(lambda: s.controls(MONO_MIC).get(RAW_LEAD) == 1919, 'VoxLock back after reset-faults')
     s.set_entry(f'capture.{MONO_MIC}', None)
-    print('Canary: two crashes of a graph holding VoxLock after DFN3 mark VoxLock, not the noise filter')
+    s.set_entry(f'capture.{STEREO_MIC}', None)
+    print('Canary: two crashes of a graph holding VoxLock after DFN3 mark VoxLock, not the noise filter, '
+          'with another microphone on DFN3 alone seen first')
+
+
+def check_canceler_voxlock_canary(s, kept):
+    """While the canceler's converter holds a graph of VoxLock, two
+    WirePlumber crashes within 5 s of its load mark VoxLock, not GTCRN: the
+    canceler loads again and the microphone plays without the graph. Runs
+    after check_voxlock_canary, which put the voice back."""
+    if kept is None:
+        print('Canary: VoxLock in the canceler skipped with check_voxlock')
+        return
+    s.run('pactl', 'set-default-source', MONO_MIC)
+    s.set_entry(f'capture.{MONO_MIC}', {'graph': 'voice', 'model': 'dfn3-voxlock',
+                                         'params': {ATTENUATION: 30, RAW_LEAD: 1919}})
+    s.set_entry(ECHO_CANCEL, {'mode': 'on'})
+    told_canceler(s, True, 'on', 'the canceler loaded')
+    wait_for(lambda: s.controls(CANCELER).get(RAW_LEAD) == 1919, 'VoxLock after DFN3 in the canceler')
+    wait_for(lambda: not s.canary_counts(), 'every start counted clean')
+    wait_for(lambda: mirror_saved(s), 'the mirror saved')
+    for count in (1, 2):
+        s.kill_wireplumber()
+        wait_for(lambda count=count: s.canary_counts().get(GTCRN_LABEL) == count
+                 and s.controls(CANCELER).get(RAW_LEAD) == 1919, f'load {count} counted with VoxLock in it')
+    s.kill_wireplumber()
+    wait_for(lambda: str(s.metadata(DEVICES).get(VOXLOCK_MARK)) == '1', 'the canary marks VoxLock')
+    assert GTCRN_MARK not in s.metadata(DEVICES), s.metadata(DEVICES)
+    told_canceler(s, True, 'on', 'the canceler loaded again')
+    refused = {'graph': 'original', 'fault': VOXLOCK_LABEL}
+    wait_for(lambda: (s.capturing() or {}).get(MONO_MIC) == refused, 'capturing tells the VoxLock fault')
+    assert s.cli('reset-faults') == VOXLOCK_LABEL
+    s.set_entry(ECHO_CANCEL, None)
+    told_canceler(s, False, 'off', 'the canceler off')
+    s.set_entry(f'capture.{MONO_MIC}', None)
+    print('Canary: two WirePlumber crashes while the canceler holds a graph of VoxLock mark VoxLock, not GTCRN')
 
 
 def silence_wav(seconds):
@@ -1453,6 +1503,7 @@ def scenario(s):
     check_sync_renders_chains(s)
     check_canary(s)
     check_voxlock_canary(s, kept)
+    check_canceler_voxlock_canary(s, kept)
     s.assert_no_alsa_path()
 
 

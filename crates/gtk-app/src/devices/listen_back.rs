@@ -1,5 +1,5 @@
-//! Listen to the microphone, in a microphone's ⌄ on Microphones, and "Listen como
-//! estou soando" on Home and Speak: while it is on, the microphone app's `listen-back`
+//! Listen to the microphone, in a microphone's ⌄ on Microphones, and "Hear my
+//! voice" on Home and Speak: while it is on, the microphone app's `listen-back`
 //! plays the microphone through the output in use two seconds late. Turning it off, the microphone going (its strip
 //! goes with it) and the window closing close the command's input, on
 //! which it stops; the window's exit closes that input too, a crash

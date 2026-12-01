@@ -160,28 +160,34 @@ impl VolumeLine {
         self.muted.get()
     }
 
-    /// Name the mute and the scale after what they change, `name`.
-    pub fn name(&self, name: &str) {
-        let names = [
-            (
-                self.mute.upcast_ref::<gtk::Widget>(),
+    /// Name the mute and the scale after what they change, `name`, or
+    /// plainly while there is nothing to change.
+    pub fn name(&self, name: Option<&str>) {
+        let labels = match name {
+            Some(name) => [
                 crate::tr("Mute {name}"),
-            ),
-            (self.scale.upcast_ref(), crate::tr("Volume of {name}")),
-            (
-                self.percent.upcast_ref(),
+                crate::tr("Volume of {name}"),
                 crate::tr("Volume of {name}, in percent"),
-            ),
+            ]
+            .map(|label| label.replace("{name}", name)),
+            None => [
+                crate::tr("Mute"),
+                crate::tr("Volume"),
+                crate::tr("Volume, in percent"),
+            ],
+        };
+        let widgets: [&gtk::Widget; 3] = [
+            self.mute.upcast_ref(),
+            self.scale.upcast_ref(),
+            self.percent.upcast_ref(),
         ];
-        for (widget, label) in names {
-            widget.update_property(&[gtk::accessible::Property::Label(
-                &label.replace("{name}", name),
-            )]);
+        for (widget, label) in widgets.into_iter().zip(labels) {
+            widget.update_property(&[gtk::accessible::Property::Label(&label)]);
         }
     }
 
     /// Show `volume`, of `node` when it is a node's, unless the person holds
-    /// the scale.
+    /// the scale; none rests the line at 0, unmuted.
     pub fn show(&self, node: Option<GlobalId>, volume: Option<&Volume>) {
         self.node.set(node);
         self.mute.set_sensitive(volume.is_some());
@@ -194,6 +200,9 @@ impl VolumeLine {
                 self.scale.set_value(percent.round());
             }
             self.mute.set_active(volume.muted);
+        } else {
+            self.scale.set_value(0.0);
+            self.mute.set_active(false);
         }
         self.mute_icon();
         self.show_number();

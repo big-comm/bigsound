@@ -178,7 +178,7 @@ impl Card {
             .update_property(&[gtk::accessible::Property::Label(
                 &tr("Sound level of {device}").replace("{device}", label),
             )]);
-        self.volume.name(label);
+        self.volume.name(Some(label));
         self.set_open(self.revealer.reveals_child());
     }
 

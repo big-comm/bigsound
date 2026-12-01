@@ -19,7 +19,7 @@ use bigsound_core::state::State;
 use gtk::glib;
 use gtk::prelude::*;
 use libadwaita as adw;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 /// Echo removal's mode when it is off, and the one turning it on chooses.
@@ -49,8 +49,7 @@ pub(super) struct Cleaning {
     scope: gtk::Label,
     writer: Rc<Writer>,
     /// Whether Only my voice can be chosen here, once asked.
-    standing: RefCell<Option<Standing>>,
-    asking: Cell<bool>,
+    asked: Rc<voice_print::Asked>,
     /// The microphone in use: its node and `node.name`.
     pub(super) microphone: RefCell<Option<(GlobalId, String)>>,
 }
@@ -312,8 +311,7 @@ impl Cleaning {
             echo_note,
             scope,
             writer: writer.clone(),
-            standing: RefCell::default(),
-            asking: Cell::new(false),
+            asked: Rc::default(),
             microphone: RefCell::default(),
         });
         cleaning.show_standing();
@@ -408,7 +406,7 @@ impl Cleaning {
             return;
         };
         let recorded = matches!(
-            self.standing.borrow().as_ref(),
+            self.asked.standing.borrow().as_ref(),
             Some(Ok(VoicePrint { voice: true, .. }))
         );
         if !switch.is_active() || recorded {
@@ -444,7 +442,7 @@ impl Cleaning {
         let weak = Rc::downgrade(self);
         let told = Rc::new(move |standing: &Standing| {
             if let Some(cleaning) = weak.upgrade() {
-                cleaning.standing.replace(Some(standing.clone()));
+                cleaning.asked.standing.replace(Some(standing.clone()));
                 cleaning.show_standing();
             }
         });
@@ -458,15 +456,9 @@ impl Cleaning {
     /// Ask whether Only my voice can be chosen here, unless that is being
     /// asked already.
     pub(super) fn check(self: &Rc<Self>) {
-        if self.asking.replace(true) {
-            return;
-        }
         let weak = Rc::downgrade(self);
-        glib::spawn_future_local(async move {
-            let standing = voice_print::standing().await;
+        self.asked.ask(move || {
             if let Some(cleaning) = weak.upgrade() {
-                cleaning.asking.set(false);
-                cleaning.standing.replace(Some(standing));
                 cleaning.show_standing();
             }
         });
@@ -476,10 +468,10 @@ impl Cleaning {
     /// unavailable with the reason; unavailable while unknown, and without
     /// a chain to play it on. Playing, it stays usable to be turned off.
     fn show_standing(&self) {
-        let standing = self.standing.borrow();
+        let standing = self.asked.standing.borrow();
         let reason = standing.as_ref().and_then(voice_print::unavailable);
         let line = reason.as_deref().map(voice_print::unavailable_line);
-        let usable = self.voice.is_active() || (standing.is_some() && reason.is_none());
+        let usable = voice_print::offered(standing.as_ref(), self.voice.is_active());
         self.voice
             .set_sensitive(usable && self.writer.chain.borrow().is_some());
         self.voice_off.set_visible(line.is_some());
@@ -488,12 +480,10 @@ impl Cleaning {
     }
 
     /// The quality and the intensity usable while the noise filter is `on`,
-    /// from the switch's click on: they wait for no write. Each control, so a
-    /// screen reader hears them unavailable too.
+    /// from the switch's click on: they wait for no write.
     fn offer_noise_controls(&self, on: bool) {
         self.quality.set_sensitive(on);
-        self.intensity.scale.set_sensitive(on);
-        self.intensity.value.set_sensitive(on);
+        self.intensity.offer(on);
     }
 
     /// Show the noise filter and Only my voice of `chain`, the one the

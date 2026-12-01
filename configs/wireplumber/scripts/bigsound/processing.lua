@@ -196,10 +196,14 @@
 -- `capturing` name the plugin as "fault". A crash in the canceler takes
 -- WirePlumber down instead, graph and all: it counts as the plugin
 -- spa_aec_gtcrn, at each load and each start not within CANARY_MS of the
--- last; two counts left when it loads mark it, and no canceler loads
+-- last, and as VoxLock beside it while its converter holds a graph of
+-- VoxLock; two counts left when it loads mark it, and no canceler loads
 -- while it is marked. A crash in the Voz filter's chain takes WirePlumber
 -- down too: its loads and starts count as VOICE_CANARY, two left when it
 -- loads mark its noise model, and no chain holding a marked plugin loads.
+-- VoxLock is judged first, once a run before any graph loads: two of its
+-- starts left mark it, and every other count goes with its mark (see
+-- blame_voxlock).
 --
 -- Everything is tracked by object.serial, which PipeWire never reuses, and
 -- the node id is read when the node is added: a removed node no longer
@@ -316,6 +320,9 @@ local GTCRN = "spa_aec_gtcrn"
 local VOICE_CANARY = "voice-filter"
 -- The label of VoxLock, Only my voice's plugin.
 local VOXLOCK = "voxlock_native_raw"
+-- The canary's count of VoxLock's starts in the canceler's converter,
+-- which runs in WirePlumber as GTCRN does.
+local CANCELER_VOXLOCK = "canceller-voxlock"
 -- plugin label → the starts of graphs holding it not yet counted clean,
 -- as text, the one of this run included
 local starts = {}
@@ -334,7 +341,7 @@ local same_pipewire = last_run.cookie == cookie
 -- run takes them out of each node when it first handles it.
 local legacy_graph = same_pipewire and (last_run.graph ~= GRAPH_KEY or last_run.legacy == "true")
 for label, count in pairs (canary:load ()) do
-  if label == GTCRN or label == VOICE_CANARY or not same_pipewire then
+  if label == GTCRN or label == CANCELER_VOXLOCK or label == VOICE_CANARY or not same_pipewire then
     starts [label] = count
   end
 end
@@ -346,6 +353,8 @@ if not same_pipewire or last_run.graph ~= GRAPH_KEY then
 end
 -- labels whose start this run counted
 local armed = {}
+-- Whether this run judged VoxLock's starts (see blame_voxlock).
+local voxlock_judged = false
 
 local ECHO_CANCEL = "echo-cancel"
 local CANCELER = "canceller"
@@ -362,6 +371,9 @@ end
 -- text), the settling timeout and the identity it settles to (`pending`),
 -- and whether a start of it is counted in the canary (`armed`).
 local echo = {}
+-- Whether a start of VoxLock in the canceler's converter is counted in the
+-- canary (`armed`).
+local echo_voxlock = {}
 
 local VOICE_FILTER = "voice-filter"
 local CLEANING = "cleaning"
@@ -537,12 +549,14 @@ local function held_within (params, bounds)
   return params
 end
 
--- The controls of `entry`, name → number.
+-- The controls of `entry`, name → finite number: the entry is text a file
+-- holds, and SPA JSON reads a number past a float's range as infinite.
 local function params_of (entry)
   local params = {}
   if entry and type (entry.params) == "table" then
     for name, value in pairs (entry.params) do
-      if type (name) == "string" and type (value) == "number" then
+      if type (name) == "string" and type (value) == "number" and value == value
+          and math.abs (value) ~= math.huge then
         params [name] = value
       end
     end
@@ -758,23 +772,34 @@ local function save_canary ()
   end
 end
 
--- Mark failed the first plugin of `labels` whose last two starts did not
--- run cleanly (see the top), unless this run counted one; its label.
--- VOXLOCK comes first wherever the graph holds it: the optional plugin,
--- and the heaviest, whose crash most likely means a processor short of
--- what it needs, where the denoiser before it runs on every microphone.
--- The crashes are blamed on that plugin alone, so the starts they counted
--- for the graph's other plugins go with its mark.
-local function canary_fault (labels)
-  local suspects = {}
-  for _, label in ipairs (labels) do
-    if label == VOXLOCK then
-      table.insert (suspects, 1, label)
-    else
-      table.insert (suspects, label)
-    end
+-- Mark VoxLock failed when its last two starts, in a microphone's
+-- converter or in the canceler's, did not run cleanly (see the top), once
+-- a run and before any graph loads, so neither a graph without it that
+-- holds the denoiser it follows nor GTCRN is blamed in its place. It goes
+-- first: the optional plugin, and the heaviest, whose crash most likely
+-- means a processor short of what it needs, where the denoiser runs on
+-- every microphone. The crashes are blamed on it alone, so every start
+-- they counted goes with its mark.
+local function blame_voxlock ()
+  if voxlock_judged then
+    return
   end
-  for _, label in ipairs (suspects) do
+  voxlock_judged = true
+  if (tonumber (starts [VOXLOCK]) or 0) < 2 and (tonumber (starts [CANCELER_VOXLOCK]) or 0) < 2 then
+    return
+  end
+  log:warning ("plugin " .. VOXLOCK .. " stopped twice before running cleanly: marked failed")
+  devices:set (FAULT .. VOXLOCK, "1")
+  starts = {}
+  save_canary ()
+end
+
+-- Mark failed the first plugin of `labels` whose last two starts did not
+-- run cleanly (see the top), unless this run counted one; its label. The
+-- crashes are blamed on that plugin alone, so the starts they counted for
+-- the graph's other plugins go with its mark.
+local function canary_fault (labels)
+  for _, label in ipairs (labels) do
     if not armed [label] and (tonumber (starts [label]) or 0) >= 2 then
       log:warning ("plugin " .. label .. " stopped twice before running cleanly: marked failed")
       devices:set (FAULT .. label, "1")
@@ -801,6 +826,39 @@ local function arm (labels)
         save_canary ()
         return false
       end)
+    end
+  end
+end
+
+-- Count a start of `hosted`, a module WirePlumber hosts, as `key` in the
+-- canary until it has run for CANARY_MS: a crash in it takes WirePlumber
+-- down and leaves no file.
+local function arm_hosted (hosted, key)
+  if hosted.armed then
+    return
+  end
+  hosted.armed = true
+  starts [key] = tostring ((tonumber (starts [key]) or 0) + 1)
+  save_canary ()
+  Core.timeout_add (CANARY_MS, function ()
+    hosted.armed = false
+    starts [key] = nil
+    save_canary ()
+    return false
+  end)
+end
+
+-- Count a start of VoxLock with the canceler's while the canceler's
+-- converter, node `key`, holds a graph of it: a crash there takes
+-- WirePlumber down as one in GTCRN does, and is VoxLock's to answer for
+-- (see blame_voxlock).
+local function arm_canceler_voxlock (key)
+  if not echo.armed or held [key] == nil then
+    return
+  end
+  for _, label in ipairs (labels_of (held [key].text)) do
+    if label == VOXLOCK then
+      arm_hosted (echo_voxlock, CANCELER_VOXLOCK)
     end
   end
 end
@@ -974,8 +1032,10 @@ local function apply_microphone (key)
   end
   hold (holder, model, text, params)
   -- A crash in the canceler's converter takes WirePlumber down, which
-  -- the canceler's own count stands for (see arm_hosted).
-  if holder == key and held [key] and nodes [key].proxy:get_state () ~= "suspended" then
+  -- the canceler's own count stands for, with VoxLock's beside it.
+  if holder ~= key then
+    arm_canceler_voxlock (holder)
+  elseif held [key] and nodes [key].proxy:get_state () ~= "suspended" then
     arm (labels_of (text))
   end
 end
@@ -1165,24 +1225,6 @@ local function publish_told (source, hosted, key)
   end
 end
 
--- Count a start of `hosted`, a module WirePlumber hosts, as `key` in the
--- canary until it has run for CANARY_MS: a crash in it takes WirePlumber
--- down and leaves no file.
-local function arm_hosted (hosted, key)
-  if hosted.armed then
-    return
-  end
-  hosted.armed = true
-  starts [key] = tostring ((tonumber (starts [key]) or 0) + 1)
-  save_canary ()
-  Core.timeout_add (CANARY_MS, function ()
-    hosted.armed = false
-    starts [key] = nil
-    save_canary ()
-    return false
-  end)
-end
-
 -- Bring the canceler in line with `plan`: unload it, then load it with
 -- the plan's args, unless its last two starts did not run cleanly, which
 -- marks GTCRN failed instead.
@@ -1201,7 +1243,8 @@ local function settle_canceler (source, plan)
   end
   if plan.args then
     log:info ("loading the echo canceler (" .. plan.reason .. ")")
-    -- Blamed on GTCRN, whatever microphone graph its converter holds.
+    -- Blamed on GTCRN, whatever microphone graph its converter holds but
+    -- VoxLock (see arm_canceler_voxlock).
     arm_hosted (echo, GTCRN)
     echo.module = LocalModule ("libpipewire-module-echo-cancel", plan.args, {})
     if echo.module == nil then
@@ -1257,7 +1300,7 @@ end
 -- chain's `args` to load it with, or none and `reason` (and `fault`) why
 -- not, as `cleaning` tells it (see the top). The entry is text a file
 -- holds: only a model and channel mode the graphs have, controls the graph
--- has with finite numbers, and a short description are taken from it.
+-- has (as params_of takes them), and a short description are taken from it.
 local function voice_plan (source)
   local request = capture_entry (VOICE_FILTER)
   if not voice_chosen (source) then
@@ -1282,7 +1325,7 @@ local function voice_plan (source)
   for _, node in ipairs (graph.nodes) do
     for control in pairs (node.control or {}) do
       local value = params [node.name .. ":" .. control]
-      if value and value == value and math.abs (value) ~= math.huge then
+      if value then
         node.control [control] = value
         table.insert (identity, node.name .. ":" .. control .. "=" .. value)
       end
@@ -1344,6 +1387,7 @@ end
 
 local function sync (source)
   if devices ~= nil then
+    blame_voxlock ()
     local on = devices:get ("enabled") == "true"
     for key, node in pairs (nodes) do
       if node.microphone then
@@ -1549,6 +1593,7 @@ changed ("microphone-started", { microphone ("node-state-changed"), canceler ("n
   local key = serial (event)
   if nodes [key] and nodes [key].canceller then
     arm_hosted (echo, GTCRN)
+    arm_canceler_voxlock (key)
   elseif held [key] then
     arm (labels_of (held [key].text))
   end

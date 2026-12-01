@@ -750,6 +750,28 @@ def check_adjusted_controls(m):
     assert m.processing_entry() is True, 'processing stays on'
 
 
+def check_device_finite_controls(m):
+    """An output's entry is text a file holds: a control in it past a
+    float's range leaves the graph's value, while a finite one beside it is
+    applied."""
+    entries = m.metadata('bigsound-devices')
+    key = next(key for key in entries if key.startswith(f'device.{LAPTOP}'))
+    written = entries[key] if isinstance(entries[key], str) else json.dumps(entries[key])
+    before = m.graph_controls(LAPTOP)
+    assert before and before.get('bigbass:mix') != 0.25, before
+    entry = json.loads(written)
+    params = dict(entry['params'], **{'bigbass:mix': 0.25, 'bigloud:amount': 'infinite'})
+    # JSON has no infinity; SPA JSON reads a number past a float's range as one.
+    text = json.dumps(dict(entry, params=params)).replace('"infinite"', '1e39')
+    m.run('pw-metadata', '-n', 'bigsound-devices', '0', key, text, 'Spa:String:JSON')
+    wait_for(lambda: (m.graph_controls(LAPTOP) or {}).get('bigbass:mix') == 0.25, 'the finite control applied')
+    controls = m.graph_controls(LAPTOP)
+    assert controls['bigloud:amount'] == before['bigloud:amount'], (before, controls)
+    m.run('pw-metadata', '-n', 'bigsound-devices', '0', key, written, 'Spa:String:JSON')
+    wait_for(lambda: m.graph_controls(LAPTOP) == before, 'the graph back on its entry')
+    print("ok - an output keeps the graph's value for an infinite control in its entry")
+
+
 def check_recording_devices(m):
     """An interface in a pro-audio profile plays Original sound in Automatic,
     without a graph; the USB microphone with a jack asks once whether it
@@ -816,6 +838,7 @@ def scenario(m):
     processed = check_default_device(m)
     check_bluetooth(m)
     check_adjusted_controls(m)
+    check_device_finite_controls(m)
     check_recording_devices(m)
     check_off_and_on(m, processed)
 

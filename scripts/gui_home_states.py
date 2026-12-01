@@ -303,6 +303,9 @@ def pipewire_stopped(gui, systemd, work):
     wait_for(lambda: accessible(STOPPED, 'label'), 'Listen saying the service stopped')
     assert accessible(NOT_LOADED_BANNER, 'label') is None, 'Listen blaming WirePlumber'
     assert accessible(RESTART_WIREPLUMBER, 'label') is None, 'Listen restarting WirePlumber alone'
+    # No output to change the volume of: none kept from the last one.
+    volume = wait_for(lambda: accessible('Volume', 'slider'), "Listen's volume named without an output")
+    assert volume.get_value_iface().get_current_value() == 0, volume.get_value_iface().get_current_value()
     captures.append(gui.shot('listen-service-stopped'))
     gui.view('home-view')
     systemd.fail = True
