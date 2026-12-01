@@ -527,8 +527,12 @@ impl Presets {
             return;
         };
         let opener = opener.clone();
+        // The settings in use go out under the name Save as profile would
+        // give them, which an import keeps: never one another choice wears.
+        let shown = name
+            .clone()
+            .unwrap_or_else(|| next_name(&self.state.borrow()));
         glib::spawn_future_local(async move {
-            let shown = name.clone().unwrap_or_else(|| tr("Current settings"));
             let request = Self::file_request(
                 FileRequest::save_file(format!("{shown}{EXTENSION}")),
                 &tr("Export profile"),
@@ -543,8 +547,6 @@ impl Presets {
                     tr("{uri} is not a file on this computer.").replace("{uri}", &file.uri());
                 return show_error(&opener, &tr("Could not export the profile"), &reason);
             };
-            // The settings in use take their name in the file from the window,
-            // in the person's language; a preset keeps its own.
             match client.export_file(name, shown, path).await {
                 Ok(()) => {
                     let base = |file: &gio::File| {

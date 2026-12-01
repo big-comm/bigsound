@@ -2842,6 +2842,33 @@ def preset_name_refused(gui):
     wait_for(lambda: accessible('Nome do perfil', 'text') is None, 'the question closed')
 
 
+def preset_round_trip(gui, work):
+    """The settings in use, exported with no profile saved, go out under
+    the name Save as profile would give them and come back as that
+    profile, which Export then offers apart from the settings in use."""
+    exported = work / 'Downloads/Meu perfil 1.bigsound.json'
+    gui.view('listen-view')
+    press('Menu principal', 'toggle button')
+    press('Exportar perfil…', 'button')
+    wait_for(lambda: next(accessibles('Exportar perfil', 'dialog')), 'the file dialog')
+    press('Salvar', 'button')
+    wait_for(exported.exists, 'the settings in use exported')
+    assert json.loads(exported.read_text(encoding='utf-8'))['name'] == 'Meu perfil 1'
+    press('Menu principal', 'toggle button')
+    press('Importar perfil…', 'button')
+    choose_in_dialog('Importar perfil', exported.name)
+    wait_for(lambda: 'Meu perfil 1' in files(work)['presets'], 'the file imported as a profile')
+    press('Menu principal', 'toggle button')
+    press('Exportar perfil…', 'button')
+    listed = wait_for(lambda: accessible('O que exportar', 'list'), 'what to export')
+    choices = [listed.get_child_at_index(i).get_name() for i in range(listed.get_child_count())]
+    assert choices == ['Configurações atuais', 'Meu perfil 1'], choices
+    press('Cancelar', 'button')
+    gui.cli('profile', 'delete', 'Meu perfil 1')
+    wait_for(lambda: not files(work)['presets'], 'the profile deleted')
+    exported.unlink()
+
+
 def window_changes(gui, work):
     """The window changes BigSound as the
     command does: a slider drag reaches the speakers' entry in the mirror
@@ -3106,6 +3133,7 @@ def every_journey(gui, app, work):
     captures += depth_controls(gui)
     captures += window_changes(gui, work)
     preset_name_refused(gui)
+    preset_round_trip(gui, work)
     captures += refusal(gui, work)
     virtual_default_output(gui)
     captures += plugin_faults(gui)
