@@ -168,15 +168,23 @@ impl Port {
         )
     }
 
-    /// A switch, 0 or 1 to the host, on by default when `default` is above
-    /// 0.5.
+    /// A switch, on by default when `default` is above 0.5; read with
+    /// [`Ports::switch`]. LADSPA allows a toggle no hint but its default.
     pub const fn toggle(name: &'static CStr, default: f64) -> Self {
         let hint = if default > 0.5 {
             LADSPA_HINT_DEFAULT_1
         } else {
             LADSPA_HINT_DEFAULT_0
         };
-        Self::bounded(name, 0.0, 1.0, LADSPA_HINT_TOGGLED | hint)
+        Self {
+            descriptor: LADSPA_PORT_INPUT | LADSPA_PORT_CONTROL,
+            name,
+            hint: PortRangeHint {
+                hint_descriptor: LADSPA_HINT_TOGGLED | hint,
+                lower_bound: 0.0,
+                upper_bound: 1.0,
+            },
+        }
     }
 
     const fn bounded(name: &'static CStr, lower: f32, upper: f32, hints: i32) -> Self {
@@ -329,6 +337,17 @@ impl<const N: usize> Ports<N> {
         }
     }
 
+    /// Whether toggle `port` is on, by LADSPA's rule: above 0; `default`
+    /// while it is unconnected or not finite.
+    ///
+    /// # Safety
+    /// As for [`Plugin::run`].
+    pub unsafe fn switch(&self, port: usize, default: bool) -> bool {
+        let off = if default { 1.0 } else { 0.0 };
+        // SAFETY: the caller's contract.
+        unsafe { self.control(port, off) > 0.0 }
+    }
+
     /// The value of control `port`; `default` while it is unconnected or
     /// not finite.
     ///
@@ -371,14 +390,39 @@ impl<const N: usize> Ports<N> {
         }
     }
 
-    /// Copies audio port `input` to `output`, scaled by `gain`; nothing
-    /// while either is unconnected. The ports may share a buffer.
+    /// Copies audio ports `inputs` to `outputs`, each scaled by its gain.
+    /// With every port connected a frame is read whole before it is written,
+    /// so any port may share a buffer with any other; otherwise each pair
+    /// with both ports connected is copied on its own.
     ///
     /// # Safety
     /// As for [`Plugin::run`].
-    pub unsafe fn copy(&self, input: usize, output: usize, n: usize, gain: f32) {
-        // SAFETY: the caller keeps every connected port live for `n` samples, as `Plugin::run` requires.
-        unsafe { copy_audio(self.0[input], self.0[output], n, gain) };
+    pub unsafe fn copy<const C: usize>(
+        &self,
+        inputs: [usize; C],
+        outputs: [usize; C],
+        n: usize,
+        gains: [f32; C],
+    ) {
+        if inputs
+            .iter()
+            .chain(&outputs)
+            .all(|&port| !self.0[port].is_null())
+        {
+            // SAFETY: the caller's contract, as `process` requires.
+            unsafe {
+                self.process(inputs, outputs, n, |frame| {
+                    for (sample, gain) in frame.iter_mut().zip(gains) {
+                        *sample *= gain;
+                    }
+                });
+            }
+            return;
+        }
+        for ((input, output), gain) in inputs.into_iter().zip(outputs).zip(gains) {
+            // SAFETY: the caller keeps every connected port live for `n` samples, as `Plugin::run` requires.
+            unsafe { copy_audio(self.0[input], self.0[output], n, gain) };
+        }
     }
 }
 
@@ -625,7 +669,7 @@ mod tests {
 
         unsafe fn pass_through(ports: &Ports<2>, n: usize) {
             // SAFETY: the test owns these buffers and the instance, live through the call.
-            unsafe { ports.copy(0, 1, n, 1.0) };
+            unsafe { ports.copy([0], [1], n, [1.0]) };
         }
     }
 
@@ -662,7 +706,7 @@ mod tests {
         // SAFETY: the test owns these buffers and the instance, live through the call.
         unsafe {
             ports.process([0, 1], [2, 2], 2, |frame| *frame = [0.0; 2]);
-            ports.copy(1, 2, 2, 1.0);
+            ports.copy([1], [2], 2, [1.0]);
         }
         assert_eq!(output, [5.0; 2]);
         // SAFETY: the test owns these buffers and the instance, live through the call.
@@ -694,8 +738,36 @@ mod tests {
         ports.connect(0, shared);
         ports.connect(1, shared);
         // SAFETY: the test owns these buffers and the instance, live through the call.
-        unsafe { ports.copy(0, 1, 2, 0.5) };
+        unsafe { ports.copy([0], [1], 2, [0.5]) };
         assert_eq!(buffer, [0.5, -1.0]);
+    }
+
+    /// A host may hand one channel's input to the other's output: each
+    /// channel still copies its own input.
+    #[test]
+    fn copy_reads_frame_before_writing() {
+        let mut left = [1.0_f32, 2.0];
+        let mut right = [10.0_f32, 20.0];
+        let mut ports = Ports::<4>::default();
+        ports.connect(0, left.as_mut_ptr());
+        ports.connect(1, right.as_mut_ptr());
+        ports.connect(2, right.as_mut_ptr());
+        ports.connect(3, left.as_mut_ptr());
+        // SAFETY: the test owns these buffers and the instance, live through the call.
+        unsafe { ports.copy([0, 1], [2, 3], 2, [1.0, 0.5]) };
+        assert_eq!((right, left), ([1.0, 2.0], [5.0, 10.0]));
+    }
+
+    /// LADSPA's toggle rule: any value above 0 is on.
+    #[test]
+    fn switch_is_on_above_zero() {
+        for (value, on) in [(0.25, true), (1.0, true), (0.0, false), (-1.0, false)] {
+            let mut control = value;
+            let mut ports = Ports::<1>::default();
+            ports.connect(0, &raw mut control);
+            // SAFETY: the test owns `control`, live through the call.
+            assert_eq!(unsafe { ports.switch(0, !on) }, on, "{value}");
+        }
     }
 
     #[test]
@@ -748,8 +820,8 @@ mod tests {
     #[test]
     fn toggle_hints_its_default() {
         // Toggled 0x4 and bounded 0x3, default 1 0x240 or 0 0x200.
-        assert_eq!(Port::toggle(c"on", 1.0).hint.hint_descriptor, 0x247);
-        assert_eq!(Port::toggle(c"off", 0.0).hint.hint_descriptor, 0x207);
+        assert_eq!(Port::toggle(c"on", 1.0).hint.hint_descriptor, 0x244);
+        assert_eq!(Port::toggle(c"off", 0.0).hint.hint_descriptor, 0x204);
     }
 
     #[test]

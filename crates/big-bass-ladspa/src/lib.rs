@@ -79,7 +79,11 @@ impl Plugin<PORT_COUNT> for Instance {
                 target_freq: ports.control(PORT_TARGET_FREQ, TARGET_FREQ.default as f32),
                 drive: ports.control(PORT_DRIVE, DRIVE.default as f32),
                 mix: ports.control(PORT_MIX, MIX.default as f32),
-                cut_dry_lows: ports.control(PORT_CUT_DRY, CUT_DRY_LOWS.default as f32),
+                cut_dry_lows: if ports.switch(PORT_CUT_DRY, CUT_DRY_LOWS.default > 0.5) {
+                    1.0
+                } else {
+                    0.0
+                },
                 loudness_db: ports.control(PORT_LOUDNESS, LOUDNESS_DB.default as f32),
                 bypass: false,
             }
@@ -107,8 +111,12 @@ impl Plugin<PORT_COUNT> for Instance {
     unsafe fn pass_through(ports: &Ports<PORT_COUNT>, n: usize) {
         // SAFETY: the host keeps the audio ports live for `n` samples through `run`.
         unsafe {
-            ports.copy(PORT_AUDIO_IN_L, PORT_AUDIO_OUT_L, n, 1.0);
-            ports.copy(PORT_AUDIO_IN_R, PORT_AUDIO_OUT_R, n, 1.0);
+            ports.copy(
+                [PORT_AUDIO_IN_L, PORT_AUDIO_IN_R],
+                [PORT_AUDIO_OUT_L, PORT_AUDIO_OUT_R],
+                n,
+                [1.0, 1.0],
+            );
         }
     }
 }

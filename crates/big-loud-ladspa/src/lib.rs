@@ -110,7 +110,7 @@ impl Plugin<PORT_COUNT> for Instance {
                 ceiling_db: ports.control(PORT_CEILING_DB, CEILING_DB.default as f32),
                 mix: ports.control(PORT_MIX, MIX.default as f32),
                 release_ms: ports.control(PORT_RELEASE_MS, RELEASE_MS.default as f32),
-                limiter: ports.control(PORT_LIMITER, LIMITER.default as f32) > 0.5,
+                limiter: ports.switch(PORT_LIMITER, LIMITER.default > 0.5),
                 bypass: false,
             }
         };
@@ -146,8 +146,12 @@ impl Plugin<PORT_COUNT> for Instance {
         unsafe {
             let (volume_l, volume_r) = volumes(ports);
             report_latency(ports, 0);
-            ports.copy(PORT_AUDIO_IN_L, PORT_AUDIO_OUT_L, n, volume_l);
-            ports.copy(PORT_AUDIO_IN_R, PORT_AUDIO_OUT_R, n, volume_r);
+            ports.copy(
+                [PORT_AUDIO_IN_L, PORT_AUDIO_IN_R],
+                [PORT_AUDIO_OUT_L, PORT_AUDIO_OUT_R],
+                n,
+                [volume_l, volume_r],
+            );
         }
     }
 }
