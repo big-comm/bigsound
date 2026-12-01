@@ -1,14 +1,6 @@
-//! Derived LADSPA control values for the gate and compressor.
-//!
-//! The UI exposes a single intensity slider per effect. Plugins expect
-//! several tuned parameters (threshold, range, attack, release, …) so this
-//! module projects the user intensity onto a coherent parameter set using
-//! curve shapes tuned for voice capture.
+//! The compressor's and the de-esser's settings: a switch and an intensity.
 
-use crate::config::dynamics::Sc4CompressorControls;
 use serde::{Deserialize, Serialize};
-
-// Compressor config + derived parameters
 
 pub use crate::config::dynamics::COMPRESSOR_INTENSITY_DEFAULT;
 
@@ -25,14 +17,6 @@ impl Default for CompressorConfig {
             enabled: false,
             intensity: COMPRESSOR_INTENSITY_DEFAULT,
         }
-    }
-}
-
-impl CompressorConfig {
-    /// Resolve the bit-stable controls consumed by the SC4 LADSPA plugin.
-    #[must_use]
-    pub fn ladspa_controls(&self) -> Sc4CompressorControls {
-        Sc4CompressorControls::from_unit_intensity(self.intensity)
     }
 }
 
