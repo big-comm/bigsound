@@ -1,4 +1,4 @@
-//! The Simulação de profundidade row of Advanced settings: the bundled head models
+//! The "Depth simulation (HRTF)" row of Advanced settings: the bundled head models
 //! and the SOFA files loaded, and loading another one.
 use crate::client::{Client, Command, send};
 use crate::tr;
@@ -11,7 +11,7 @@ use libadwaita::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
-/// The Simulação de profundidade row: the bundled head models, the SOFA files
+/// The "Depth simulation (HRTF)" row: the bundled head models, the SOFA files
 /// loaded, and, after a separator, "Load your head measurements (SOFA)…", which opens a file
 /// dialog instead of being chosen.
 pub struct HeadModels {
