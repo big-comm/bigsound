@@ -729,8 +729,9 @@ mod tests {
     /// What a builder that ends by itself is given: far past its end, so a
     /// loaded machine cannot turn its outcome into a timeout.
     const TIMEOUT: Duration = Duration::from_secs(30);
-    /// What the stalling builder is given before it is killed.
-    const STALL_TIMEOUT: Duration = Duration::from_millis(500);
+    /// What the stalling builder is given before it is killed: long enough
+    /// for a loaded machine to start its sleep and write its pid.
+    const STALL_TIMEOUT: Duration = Duration::from_secs(2);
     const BYTES: &[u8] = b"a SOFA file";
     /// What a stand-in builder writes before it ends: part of a set.
     const PARTIAL: &str = r#"printf part > "$3/hrir-az47-el0-natural.wav""#;
@@ -774,7 +775,7 @@ mod tests {
             (
                 "stalls",
                 format!(
-                    "{partial}; sleep 30 & echo $! > '{}'; wait",
+                    "sleep 30 & echo $! > '{}'; {partial}; wait",
                     sleep_pid.display()
                 ),
                 Error::Refused("the file takes too long to read".into()),
