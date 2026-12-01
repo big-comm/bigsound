@@ -1,0 +1,39 @@
+[package]
+name = "bigsound-core"
+description = "BigSound's state without a service: the files under ~/.config/bigsound, profiles and presets, controls, device entries, head models, and the mirror a change publishes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+
+[dependencies]
+# The modules own the range and default of each control.
+big-bass = { path = "../big-bass" }
+big-clarity = { path = "../big-clarity" }
+big-cross = { path = "../big-cross" }
+big-eq = { path = "../big-eq" }
+big-loud = { path = "../big-loud" }
+big-space = { path = "../big-space" }
+# SHA-256 and base64 of the SOFA files.
+glib = "0.22"
+# The user's folders, processes and atomic writes, shared by the suite.
+big-os-kit.workspace = true
+# PipeWire I/O for the `sound` module; the graph crate never depends back.
+bigsound-audio = { path = "../audio" }
+# The receiver bigsound-audio hands its events through.
+flume = "0.12"
+libc = "0.2"
+# The address patterns of the redaction, matched in time linear in the text.
+regex = "1.12"
+serde.workspace = true
+# Exact float parsing: a preset exported and imported keeps every value.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+
+[dev-dependencies]
+# Scratch folders a test removes however it ends.
+tempfile = "3"
+
+[lints]
+workspace = true
