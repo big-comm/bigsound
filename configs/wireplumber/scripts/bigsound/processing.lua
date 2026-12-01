@@ -650,11 +650,13 @@ local function entry_of (output)
 end
 
 -- The output or microphone (`kind`) that the default metadata's `key`
--- names; nil while it names none of them.
+-- names; nil while it names none of them. Any client may write the key,
+-- so its value may be no object.
 local function default_node (source, key, kind)
   local default = metadata (source, "default")
   local value = default and default:find (0, key)
-  local name = value and Json.Raw (value):parse ().name
+  local parsed = value and Json.Raw (value):parse ()
+  local name = type (parsed) == "table" and type (parsed.name) == "string" and parsed.name or nil
   for _, node in pairs (nodes) do
     if node [kind] and node.name == name then
       return node

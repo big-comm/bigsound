@@ -95,10 +95,12 @@ local function chosen (source)
   return count >= 2 and names or nil, math.max (-200, math.min (200, sync_ms))
 end
 
+-- Any client may write the key, so its value may be no object.
 local function default_sink_name (source)
   local default = metadata (source, "default")
   local value = default and default:find (0, "default.audio.sink")
-  return value and Json.Raw (value):parse ().name
+  local parsed = value and Json.Raw (value):parse ()
+  return type (parsed) == "table" and type (parsed.name) == "string" and parsed.name or nil
 end
 
 -- Whether stream `node` was sent somewhere on purpose.

@@ -31,7 +31,9 @@ local function chosen_name (source, key)
     Constraint { "metadata.name", "=", "default" },
   }
   local value = default and default:find (0, key)
-  return value and Json.Raw (value):parse ().name
+  -- Any client may write the key, so its value may be no object.
+  local parsed = value and Json.Raw (value):parse ()
+  return type (parsed) == "table" and type (parsed.name) == "string" and parsed.name or nil
 end
 
 local function profile_index (device, id, name)

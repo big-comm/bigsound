@@ -772,6 +772,33 @@ def check_device_finite_controls(m):
     print("ok - an output keeps the graph's value for an infinite control in its entry")
 
 
+def check_malformed_default(m):
+    """The default metadata is text any client may write: while its
+    defaults name no node, `listening` names no output, a device plugged in
+    fails no script of BigSound, and the defaults written again bring the
+    laptop back."""
+    def listening_key():
+        return (m.metadata().get('listening') or {}).get('key', '')
+
+    defaults = m.metadata('default')
+    for key, value in (('default.audio.sink', '5'), ('default.audio.source', 'true')):
+        m.run('pw-metadata', '-n', 'default', '0', key, value, 'Spa:String:JSON')
+    wait_for(lambda: not listening_key(), 'listening names no output while the default sink names none')
+    m.connect(INTERFACE)
+    for key in ('default.audio.sink', 'default.audio.source'):
+        if key in defaults:
+            m.run('pw-metadata', '-n', 'default', '0', key, json.dumps(defaults[key]), 'Spa:String:JSON')
+        else:
+            m.run('pw-metadata', '-n', 'default', '-d', '0', key)
+    wait_for(lambda: listening_key().startswith(LAPTOP), 'listening names the laptop again')
+    m.expect(LAPTOP, 'the defaults written again: the laptop plays its graph', others=[SPEAKER])
+    m.disconnect(INTERFACE)
+    log = (m.tmp / 'wireplumber.log').read_text(errors='replace')
+    failed = [line for line in log.splitlines() if 'wplua' in line]
+    assert not failed, failed
+    print('ok - defaults that name no node fail no script')
+
+
 def check_recording_devices(m):
     """An interface in a pro-audio profile plays Original sound in Automatic,
     without a graph; the USB microphone with a jack asks once whether it
@@ -839,6 +866,7 @@ def scenario(m):
     check_bluetooth(m)
     check_adjusted_controls(m)
     check_device_finite_controls(m)
+    check_malformed_default(m)
     check_recording_devices(m)
     check_off_and_on(m, processed)
 
