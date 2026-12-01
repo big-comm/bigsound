@@ -211,7 +211,7 @@ impl Leveling {
             )]);
         let leveling = state.levels.get(name).copied().unwrap_or_default();
         let subtitle = match &state.levels_error {
-            Some(error) => tr("Could not read the settings: {error}").replace("{error}", error),
+            Some(error) => crate::unread_cause(error),
             None if muted => tr("Unmute the microphone to adjust its volume"),
             None if leveling.calibrated => tr("Adjusted for your voice"),
             None => tr("Not adjusted yet: measure once for this microphone"),

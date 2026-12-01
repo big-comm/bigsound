@@ -530,10 +530,11 @@ impl Cleaning {
             &self.echo,
             shared.is_some_and(|shared| shared.mic && shared.echo != ECHO_OFF),
         );
-        let note = match shared {
-            None => tr("Reading the settings"),
-            Some(shared) if shared.echo == ECHO_OFF => echo_off(),
-            Some(shared) => canceler_note(shared, state.canceler.as_ref()),
+        let note = match (shared, &state.shared_error) {
+            (None, Some(error)) => crate::unread_cause(error),
+            (None, None) => tr("Reading the settings"),
+            (Some(shared), _) if shared.echo == ECHO_OFF => echo_off(),
+            (Some(shared), _) => canceler_note(shared, state.canceler.as_ref()),
         };
         self.echo_note.set_text(&note);
         self.echo
