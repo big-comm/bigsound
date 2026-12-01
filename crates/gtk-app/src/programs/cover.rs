@@ -5,10 +5,10 @@
 //!
 //! Any program on the session bus can name any path, so a cover is opened
 //! only when it is a regular file of at most [`COVER_BYTES_LIMIT`], without
-//! blocking on a FIFO put in its place; its dimensions are read before its
-//! pixels, and it is decoded off the main loop by gdk-pixbuf, whose loaders
-//! run in glycin's sandbox, at [`COVER_SIDE`]. Covers are kept by file and
-//! modification time while the page shows, and dropped when it hides.
+//! blocking on a FIFO put in its place; only a PNG, JPEG, WebP or GIF is
+//! decoded, formats gdk-pixbuf hands to glycin's sandbox, its dimensions
+//! before its pixels, off the main loop at [`COVER_SIDE`]. Covers are kept by
+//! file and modification time while the page shows, and dropped when it hides.
 
 use gtk::gdk_pixbuf::Pixbuf;
 use gtk::prelude::*;
@@ -19,6 +19,7 @@ use std::fmt;
 use std::fs::File;
 use std::io;
 use std::os::fd::AsRawFd;
+use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::SystemTime;
@@ -45,6 +46,8 @@ pub(super) enum Refusal {
     NotRegular,
     TooLarge(u64),
     TooManyPixels(i32, i32),
+    /// None of the formats glycin decodes.
+    Format,
     Undecodable(String),
 }
 
@@ -60,6 +63,7 @@ impl fmt::Display for Refusal {
             Refusal::TooManyPixels(width, height) => {
                 write!(f, "{width}x{height} pixels, over {COVER_PIXELS_LIMIT}")
             }
+            Refusal::Format => write!(f, "not PNG, JPEG, WebP or GIF"),
             Refusal::Undecodable(error) => write!(f, "undecodable: {error}"),
         }
     }
@@ -95,11 +99,28 @@ fn open_cover(path: &Path) -> Result<(File, SystemTime), Refusal> {
     Ok((file, modified))
 }
 
+/// Whether the first bytes of a file are those of a format gdk-pixbuf decodes
+/// in glycin's sandbox. Told before gdk-pixbuf picks a loader by its own
+/// sniffing, since an in-process loader another package installs (libwmf's)
+/// would take the file too.
+fn sandboxed_format(head: &[u8; 12]) -> bool {
+    head.starts_with(b"\x89PNG\r\n\x1a\n")
+        || head.starts_with(&[0xFF, 0xD8, 0xFF])
+        || head.starts_with(b"GIF8")
+        || (head.starts_with(b"RIFF") && head.ends_with(b"WEBP"))
+}
+
 /// Decode the cover `file` opened by [`open_cover`] to fit in [`COVER_SIDE`], its dimensions
 /// checked before its pixels are read. Blocking I/O and CPU.
 fn decode(file: &File) -> Result<gdk::Texture, Refusal> {
     // The descriptor's own path: gdk-pixbuf reads the file checked by
     // `open_cover`, whatever has taken its name since.
+    let mut head = [0; 12];
+    file.read_exact_at(&mut head, 0)
+        .map_err(|_| Refusal::Format)?;
+    if !sandboxed_format(&head) {
+        return Err(Refusal::Format);
+    }
     let path = format!("/proc/self/fd/{}", file.as_raw_fd());
     let (_, width, height) = Pixbuf::file_info(&path)
         .ok_or_else(|| Refusal::Undecodable("unknown format".to_owned()))?;
@@ -208,7 +229,9 @@ mod tests {
             Err(Refusal::Unreadable(_)) => "unreadable",
             Err(Refusal::NotRegular) => "not regular",
             Err(Refusal::TooLarge(_)) => "too large",
-            Err(Refusal::TooManyPixels(..) | Refusal::Undecodable(_)) => "undecodable",
+            Err(Refusal::TooManyPixels(..) | Refusal::Format | Refusal::Undecodable(_)) => {
+                "undecodable"
+            }
         }
     }
 
@@ -249,6 +272,27 @@ mod tests {
         let refused = decoded(&past).err().map(|e| e.to_string());
         assert_eq!(refused.as_deref(), Some("4097x4096 pixels, over 16777216"));
         assert!(!matches!(decoded(&at_cap), Err(Refusal::TooManyPixels(..))));
+    }
+
+    /// A Windows Metafile, which an in-process loader would decode, and a file
+    /// too short to tell, are never handed to gdk-pixbuf.
+    #[test]
+    fn unsandboxed_formats_refused() {
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let wmf = scratch.path().join("cover.png");
+        std::fs::write(&wmf, b"\xd7\xcd\xc6\x9a\0\0\0\0\0\0\0\0\0\0").expect("a file");
+        let short = scratch.path().join("short.png");
+        std::fs::write(&short, b"\x89PNG").expect("a file");
+        for path in [wmf, short] {
+            let decoded = decode(&open_cover(&path).expect("a regular file").0);
+            assert!(
+                matches!(decoded, Err(Refusal::Format)),
+                "{}",
+                path.display()
+            );
+        }
+        assert!(sandboxed_format(b"RIFF\0\0\0\0WEBP"));
+        assert!(!sandboxed_format(b"RIFF\0\0\0\0WAVE"));
     }
 
     #[test]
