@@ -44,6 +44,25 @@ test("the applet warns on a fault, not on nothing to filter", () => {
   state.parse(JSON.stringify({ ...status, mic_running: true }));
   assert.equal(state.needsAttention(), false);
 });
+// A status that cannot be read is a damaged settings file or the
+// command failing, never a connection to check.
+test("a status failure names no connection", () => {
+  const state = controller();
+  state.parse("{broken");
+  assert.equal(state.audioAvailable, false);
+  assert.doesNotMatch(state.statusError, /connection/);
+});
+// Exit 16 of `set`: the change is saved, and only the microphones do not
+// follow it yet (EXIT_UNPUBLISHED in bigsound-core's microphone_chains.rs).
+test("a saved change not yet followed is told apart", () => {
+  const failed = source.match(/function failedAction\(code\) \{([\s\S]*?)\n    \}\n/);
+  assert.ok(failed, "the failed action's words must be found");
+  const state = { i18nd: (_domain, message) => message };
+  runInNewContext(`this.failedAction = function(code) {${failed[1]}\n}`, state);
+  assert.match(state.failedAction(16), /saved/);
+  assert.doesNotMatch(state.failedAction(16), /could not be applied/);
+  assert.match(state.failedAction(1), /could not be applied/);
+});
 test("a status refresh does not erase a distinct failed-action message", () => {
   const state = controller();
   state.actionError = "previous action failed";

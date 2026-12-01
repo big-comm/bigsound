@@ -47,6 +47,12 @@ PlasmoidItem {
         executable.exec("/usr/bin/biglinux-microphone-cli set " + key + (enabled ? " on" : " off"))
     }
     function openConfigurator() { executable.exec(openConfigCommand) }
+    // What a `set` that ended with `code` did: 16 saved the change, which
+    // the microphones do not follow yet.
+    function failedAction(code) {
+        if (code === 16) return i18nd("biglinux-microphone", "The change is saved, but the microphones do not follow it yet.")
+        return i18nd("biglinux-microphone", "The change could not be applied. Your previous choices have been kept where possible. Open settings for details.")
+    }
     function startSettingsWatch() {
         if (!watcherDisabled && watcher.connectedSources.length === 0) watcher.connectSource(watchCommand)
     }
@@ -63,7 +69,7 @@ PlasmoidItem {
             statusError = ""
         } catch (error) {
             audioAvailable = false
-            statusError = i18nd("biglinux-microphone", "Could not read the audio status. Open settings to check the connection.")
+            statusError = i18nd("biglinux-microphone", "Could not read the microphone status. Open settings for details.")
         }
     }
 
@@ -80,11 +86,11 @@ PlasmoidItem {
                 if (data["exit code"] === 0) root.parseStatus(data["stdout"])
                 else {
                     root.audioAvailable = false
-                    root.statusError = i18nd("biglinux-microphone", "Could not read the audio status. Open settings to check the connection.")
+                    root.statusError = i18nd("biglinux-microphone", "Could not read the microphone status. Open settings for details.")
                 }
             } else if (sourceName !== root.openConfigCommand) {
                 root.busy = false
-                if (data["exit code"] !== 0) root.actionError = i18nd("biglinux-microphone", "The change could not be applied. Your previous choices have been kept where possible. Open settings for details.")
+                if (data["exit code"] !== 0) root.actionError = root.failedAction(data["exit code"])
                 root.refreshStatus()
             }
         }

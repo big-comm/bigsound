@@ -3,76 +3,81 @@ msgid ""
 msgstr ""
 "Project-Id-Version: biglinux-microphone\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-21 00:31-0300\n"
+"POT-Creation-Date: 2026-12-01 04:54-0300\n"
 "Language: es\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:61
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:78
-msgid "Could not read the audio status. Open settings to check the connection."
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:53
+msgid "The change is saved, but the microphones do not follow it yet."
 msgstr ""
-"No se pudo leer el estado del audio. Abre la configuración para comprobar la "
-"conexión."
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:82
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:54
 msgid ""
 "The change could not be applied. Your previous choices have been kept where "
 "possible. Open settings for details."
 msgstr ""
-"No se pudo aplicar el cambio. Tus elecciones anteriores se mantuvieron cuando"
-" fue posible. Abre la configuración para ver los detalles."
+"No se pudo aplicar el cambio. Tus elecciones anteriores se mantuvieron "
+"cuando fue posible. Abre la configuración para ver los detalles."
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:112
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:135
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:72
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:89
+#, fuzzy
+msgid "Could not read the microphone status. Open settings for details."
+msgstr ""
+"No se pudo leer el estado del audio. Abre la configuración para comprobar la "
+"conexión."
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:123
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:146
 msgid "Microphone filter"
 msgstr "Filtro del micrófono"
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:113
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:124
 msgid "Audio needs attention. Open the controls for details."
 msgstr "El audio necesita atención. Abre los controles para ver los detalles."
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:113
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:124
 msgid "Open audio filter controls"
 msgstr "Abrir los controles de los filtros de audio"
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:122
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:133
 msgid "Filter noise"
 msgstr "Filtro de ruido"
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:129
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:140
 msgid "Some audio filters are not ready. Open settings to check them."
 msgstr ""
 "Algunos filtros de audio no están listos. Abre la configuración para "
 "comprobarlos."
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:137
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:148
 msgid "Turning this off pauses the effects without erasing your preferences."
 msgstr "Apagarlo pausa los efectos sin borrar tus preferencias."
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:144
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:155
 msgid "Cleans your voice for calls and recordings"
 msgstr "Limpia tu voz para llamadas y grabaciones"
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:149
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:160
 msgid "Sound you hear"
 msgstr "Sonido que escuchas"
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:155
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:166
 msgid "Choose the programs and browser tabs to clean in BigSound."
 msgstr ""
 "Elige en BigSound los programas y las pestañas del navegador que se "
 "limpiarán."
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:156
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:167
 msgid "Install BigSound to choose the programs and browser tabs to clean."
 msgstr ""
 "Instala BigSound para elegir los programas y las pestañas del navegador que "
 "se limpiarán."
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:163
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:174
 msgid "Open settings…"
 msgstr "Abrir configuración…"
 

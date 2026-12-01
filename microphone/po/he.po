@@ -3,19 +3,19 @@ msgid ""
 msgstr ""
 "Project-Id-Version: biglinux-microphone\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-21 00:31-0300\n"
+"POT-Creation-Date: 2026-12-01 04:54-0300\n"
 "Language: he\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=4; plural=(n == 1) ? 0 : ((n == 2) ? 1 : ((n > 10 && n % 10 == 0) ? 2 : 3));\n"
+"Plural-Forms: nplurals=4; plural=(n == 1) ? 0 : ((n == 2) ? 1 : ((n > 10 && "
+"n % 10 == 0) ? 2 : 3));\n"
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:61
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:78
-msgid "Could not read the audio status. Open settings to check the connection."
-msgstr "לא ניתן לקרוא את מצב השמע. פתחו את ההגדרות כדי לבדוק את החיבור."
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:53
+msgid "The change is saved, but the microphones do not follow it yet."
+msgstr ""
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:82
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:54
 msgid ""
 "The change could not be applied. Your previous choices have been kept where "
 "possible. Open settings for details."
@@ -23,48 +23,54 @@ msgstr ""
 "לא ניתן היה להחיל את השינוי. הבחירות הקודמות שלכם נשמרו ככל האפשר. פתחו את "
 "ההגדרות לפרטים."
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:112
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:135
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:72
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:89
+#, fuzzy
+msgid "Could not read the microphone status. Open settings for details."
+msgstr "לא ניתן לקרוא את מצב השמע. פתחו את ההגדרות כדי לבדוק את החיבור."
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:123
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:146
 msgid "Microphone filter"
 msgstr "מסנן מיקרופון"
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:113
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:124
 msgid "Audio needs attention. Open the controls for details."
 msgstr "השמע דורש תשומת לב. פתחו את הפקדים לפרטים."
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:113
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:124
 msgid "Open audio filter controls"
 msgstr "פתיחת הפקדים של מסנני השמע"
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:122
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:133
 msgid "Filter noise"
 msgstr "מסנן רעש"
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:129
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:140
 msgid "Some audio filters are not ready. Open settings to check them."
 msgstr "חלק ממסנני השמע אינם מוכנים. פתחו את ההגדרות כדי לבדוק אותם."
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:137
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:148
 msgid "Turning this off pauses the effects without erasing your preferences."
 msgstr "כיבוי משהה את האפקטים בלי למחוק את ההעדפות שלכם."
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:144
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:155
 msgid "Cleans your voice for calls and recordings"
 msgstr "מנקה את הקול שלכם לשיחות ולהקלטות"
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:149
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:160
 msgid "Sound you hear"
 msgstr "הצליל שאתם שומעים"
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:155
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:166
 msgid "Choose the programs and browser tabs to clean in BigSound."
 msgstr "בחרו ב-BigSound את התוכניות ואת לשוניות הדפדפן לניקוי."
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:156
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:167
 msgid "Install BigSound to choose the programs and browser tabs to clean."
 msgstr "התקינו את BigSound כדי לבחור את התוכניות ואת לשוניות הדפדפן לניקוי."
 
-#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:163
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:174
 msgid "Open settings…"
 msgstr "פתיחת ההגדרות…"
 
