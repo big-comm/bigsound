@@ -59,8 +59,10 @@ fn archive_as_seen(path: &Path, metadata: &std::fs::Metadata) -> io::Result<()> 
     // Moved aside, then checked, rather than checked, then removed: a file
     // renamed over `path` between a check and the removal would be lost,
     // and Linux removes no entry by descriptor.
+    // Never over another file: one left by a migration whose put-back found
+    // the path taken holds data of its own.
     let aside = path.with_added_extension("biglinux-migrating");
-    std::fs::rename(path, &aside)?;
+    big_os_kit::file_io::rename_no_replace(path, &aside)?;
     let moved = std::fs::symlink_metadata(&aside)?;
     if !same_regular_file(metadata, &moved) {
         // Put back without replacing what may have taken the path since.
@@ -105,6 +107,19 @@ mod tests {
             "user edits\n"
         );
         archive(&path).unwrap();
+    }
+
+    /// A file left aside by an earlier migration is never replaced.
+    #[test]
+    fn earlier_aside_file_survives() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("biglinux.conf");
+        let aside = dir.path().join("biglinux.conf.biglinux-migrating");
+        std::fs::write(&path, "user edits").unwrap();
+        std::fs::write(&aside, "kept aside").unwrap();
+        assert!(archive(&path).is_err());
+        assert_eq!(std::fs::read_to_string(&aside).unwrap(), "kept aside");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "user edits");
     }
 
     #[test]
