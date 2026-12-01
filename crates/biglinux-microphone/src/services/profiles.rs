@@ -80,7 +80,8 @@ pub fn list(settings: &AppSettings) -> Vec<Listed> {
 /// # Errors
 ///
 /// [`io::ErrorKind::WouldBlock`] while another program holds the settings'
-/// lock; the error of reading or saving the settings.
+/// lock; [`io::ErrorKind::AlreadyExists`] when another label already takes
+/// the same name; the error of reading or saving the settings.
 pub fn save(label: &str) -> io::Result<String> {
     let _lock = SettingsLock::acquire()?;
     let mut settings = AppSettings::load_strict()?;
@@ -106,6 +107,16 @@ pub fn save(label: &str) -> io::Result<String> {
             gain_safety: settings.gain_safety,
         },
     };
+    // "Studio A" and "Studio-A" share a key: saving one never replaces the
+    // other; saving the same label again updates it.
+    if let Some(other) = settings.profiles.profiles.get(&name)
+        && other.label != profile.label
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            format!("the scenario \"{}\" already takes this name", other.label),
+        ));
+    }
     settings.profiles.profiles.insert(name.clone(), profile);
     settings.profiles.active = Some(name.clone());
     settings.save()?;

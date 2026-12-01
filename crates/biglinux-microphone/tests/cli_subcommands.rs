@@ -482,3 +482,24 @@ fn set_exit_statuses() {
     }
     assert_eq!(std::fs::read(&settings).unwrap(), before);
 }
+
+/// "Studio A" and "Studio-A" share a key: the second is refused, and the
+/// first label saved again updates its scenario.
+#[test]
+fn scenario_label_collision_refused() {
+    let dir = tempdir().unwrap();
+    // Saved (16: without PipeWire to publish to).
+    let saved_code = |args: &[&str]| run(args, dir.path()).status.code();
+    let saved = run(&["profile", "save", "Studio A"], dir.path());
+    assert_eq!(
+        saved.status.code(),
+        Some(16),
+        "{}",
+        String::from_utf8_lossy(&saved.stderr)
+    );
+    let other = run(&["profile", "save", "Studio-A"], dir.path());
+    let stderr = String::from_utf8_lossy(&other.stderr);
+    assert_eq!(other.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("Studio A"), "{stderr}");
+    assert_eq!(saved_code(&["profile", "save", "Studio A"]), Some(16));
+}
