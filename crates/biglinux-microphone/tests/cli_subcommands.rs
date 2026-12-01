@@ -179,6 +179,36 @@ fn corrupt_settings_reported_and_kept() {
     assert_eq!(std::fs::read_to_string(path).unwrap(), "{broken");
 }
 
+/// `autostart`, the command of the reconcile unit, keeps the status the unit
+/// does not restart on, though the mirror it publishes after a reconcile would
+/// fail on the same file.
+#[test]
+fn autostart_damaged_settings_final() {
+    let dir = tempdir().unwrap();
+    let config = dir.path().join("biglinux-microphone");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(config.join("settings.json"), "{broken").unwrap();
+    // Already purged: no `systemctl --user` reaches the session running the test.
+    std::fs::write(config.join("legacy-purged-4"), "").unwrap();
+    let runtime = dir.path().join("runtime");
+    std::fs::create_dir(&runtime).unwrap();
+    let program = cli_path();
+    let out = BigSubprocessSpec::builder()
+        .program(program.clone())
+        .arg("autostart")
+        .env("XDG_CONFIG_HOME", dir.path())
+        .env("XDG_STATE_HOME", dir.path())
+        .env("XDG_RUNTIME_DIR", &runtime)
+        .env_inherit(false)
+        .allow_list([program])
+        .build()
+        .run()
+        .expect("failed to spawn cli");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(17), "{stderr}");
+    assert!(!stderr.contains("are saved"), "{stderr}");
+}
+
 /// A damaged microphone-chains.json is reported by `microphone show`, so
 /// the window says the settings cannot be read instead of showing a chain
 /// that follows every microphone; the file stays as it was.

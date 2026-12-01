@@ -430,6 +430,11 @@ fn autostart() -> ExitCode {
     // notices the picker is empty.
     recover_capture();
     let code = reconcile_saved_locked();
+    // A failed reconcile keeps its status, which the unit reads: the mirror
+    // reads the same settings and would only fail with them.
+    if code != ExitCode::SUCCESS {
+        return code;
+    }
     reported(
         code,
         biglinux_microphone::services::mirror::publish_mirror_within(STARTUP_PATIENCE),
