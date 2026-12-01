@@ -3,8 +3,17 @@ name = "ladspa-wrapper"
 description = "Shared FFI scaffolding for the BigSound LADSPA plugin wrappers"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 repository.workspace = true
 
 [lib]
 name = "ladspa_wrapper"
+
+[dev-dependencies]
+# Scratch folders a test removes however it ends.
+tempfile = "3"
+
+[lints]
+workspace = true

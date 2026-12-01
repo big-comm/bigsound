@@ -1,53 +1,53 @@
-//! BigClarity — treble exciter / harmonic enhancer.
+//! BigClarity: treble exciter.
 //!
-//! Adds "air" and "presence" to recorded audio by synthesising odd-order
-//! harmonics of the high-mid band (typically 3-6 kHz). The technique is
-//! the same as classic hardware exciters (BBE Sonic Maximizer, Aphex
-//! Aural Exciter): isolate a band, run it through a symmetric saturator
-//! (`tanh`) so 3rd/5th/7th harmonics fall in 6-30 kHz, lowpass the
-//! result so anything above the audible range is killed, mix back in.
-//!
-//! Result: cymbals shimmer, vocals get sibilance, recordings sound
-//! "expensive" rather than "muffled". This is FxSound's "Fidelity" knob.
+//! Adds "air" and "presence" by synthesizing the 2nd harmonic of the
+//! high-mid band, as classic exciters do. The band above `target_freq` is
+//! band-limited to a quarter of the sample rate, so its 2nd harmonic stays
+//! below Nyquist and nothing aliases. The band is normalized by its peak
+//! envelope, `u = band / env`, and the Chebyshev polynomial `T2(u) = 2u² - 1`
+//! turns a full-scale sine `u = cos(θ)` into `cos(2θ)`: `env * T2(u)` is a
+//! clean octave whose level follows the band level. A high-pass at
+//! `target_freq` removes the slow envelope term before the mix.
 
-use big_bass::biquad::{Biquad, BiquadCoeffs};
+use big_bass::biquad::{BiquadCoeffs, Biquads, INPUT_LIMIT, finite_clamp};
+use big_bass::control::Control;
 
-/// Anti-denormal DC seed (see big-bass for rationale).
-const DENORMAL_SEED: f32 = 1.0e-20;
+/// [`ClarityParams::target_freq`] in Hz.
+pub const TARGET_FREQ: Control = Control::new(1500.0, 8000.0, 4000.0);
+/// [`ClarityParams::drive`].
+pub const DRIVE: Control = Control::new(0.0, 1.0, 0.3);
+/// [`ClarityParams::mix`].
+pub const MIX: Control = Control::new(0.0, 1.0, 0.2);
+use big_bass::PeakHold;
+use big_bass::smooth::{Smoothed, SmoothedFreq};
 
-/// Drive knob (0..=1) maps to a tanh pre-gain in [DRIVE_MIN..=DRIVE_MAX].
-const DRIVE_MIN: f32 = 1.0;
-const DRIVE_MAX: f32 = 10.0;
+/// The band is low-passed at a quarter of the sample rate, capped here.
+const BAND_LP_MAX_HZ: f32 = 12000.0;
 
-/// Anti-alias low-pass on the saturator output. Cap at ANTI_ALIAS_MAX_HZ
-/// (16 kHz: above the brilliance band, below the most fragile region of
-/// hearing) but always stay ANTI_ALIAS_NYQUIST_MARGIN_HZ below Nyquist so
-/// higher-order tanh harmonics don't fold into the audible band.
-const ANTI_ALIAS_MAX_HZ: f32 = 16000.0;
-const ANTI_ALIAS_NYQUIST_MARGIN_HZ: f32 = 200.0;
-
-use big_bass::biquad::finite_clamp;
+/// The envelope holds a peak for 20 ms, longer than the repeat of the
+/// sampled waveform of steady treble, so the envelope stays flat and adds no
+/// sidebands to the harmonic.
+const ENVELOPE_HOLD_MS: f32 = 20.0;
+const ENVELOPE_RELEASE_MS: f32 = 100.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ClarityParams {
-    /// Lower edge of the band that gets excited (Hz). Above this, the
-    /// saturator generates harmonic content. Range 1500..=8000.
+    /// Lower edge of the band that gets excited (Hz).
     pub target_freq: f32,
-    /// Saturator drive — how hard the input is pushed into `tanh`.
-    /// Higher = richer harmonics + more saturation. Range 0..=1.
+    /// Level of the 2nd harmonic relative to the band.
     pub drive: f32,
-    /// Mix amount of synthesised harmonics into the dry signal.
-    /// Range 0..=1. Subtle defaults — too much sounds harsh.
+    /// Mix amount of synthesized harmonics into the dry signal. Subtle
+    /// defaults; too much sounds harsh.
     pub mix: f32,
     /// Pass-through.
     pub bypass: bool,
 }
 
 impl ClarityParams {
-    fn sanitised(mut self) -> Self {
-        self.target_freq = finite_clamp(self.target_freq, 3500.0, 1500.0, 8000.0);
-        self.drive = finite_clamp(self.drive, 0.4, 0.0, 1.0);
-        self.mix = finite_clamp(self.mix, 0.3, 0.0, 1.0);
+    fn sanitized(mut self) -> Self {
+        self.target_freq = TARGET_FREQ.sanitize(self.target_freq);
+        self.drive = DRIVE.sanitize(self.drive);
+        self.mix = MIX.sanitize(self.mix);
         self
     }
 }
@@ -55,141 +55,143 @@ impl ClarityParams {
 impl Default for ClarityParams {
     fn default() -> Self {
         Self {
-            target_freq: 3500.0,
-            drive: 0.4,
-            mix: 0.3,
+            target_freq: TARGET_FREQ.default as f32,
+            drive: DRIVE.default as f32,
+            mix: MIX.default as f32,
             bypass: false,
         }
     }
 }
 
+/// Every channel's filters and envelope, one lane per channel.
 #[derive(Debug)]
-pub struct ClarityChannel {
-    /// Cascade of two Q=0.707 HP biquads, a 4th-order response.
-    /// Isolates the high-mid band that will be saturated.
-    sidechain_hp: [Biquad; 2],
-    /// Output LP capped at 16 kHz and below Nyquist to reduce HF energy.
-    /// Post-filtering cannot undo aliasing introduced by the nonlinearity.
-    output_lp: [Biquad; 2],
+struct ClarityChannels<const N: usize> {
+    band_hp: [Biquads<N>; 2],
+    band_lp: [Biquads<N>; 2],
+    envelope: [PeakHold; N],
+    harmonic_hp: [Biquads<N>; 2],
 }
 
-impl ClarityChannel {
-    pub fn new() -> Self {
+impl<const N: usize> ClarityChannels<N> {
+    fn new(sample_rate: f32) -> Self {
+        let lp =
+            BiquadCoeffs::lowpass(sample_rate, (sample_rate * 0.25).min(BAND_LP_MAX_HZ), 0.707);
         Self {
-            sidechain_hp: [Biquad::default(); 2],
-            output_lp: [Biquad::default(); 2],
+            band_hp: [Biquads::default(); 2],
+            band_lp: [Biquads::new(lp); 2],
+            envelope: [PeakHold::new(sample_rate, ENVELOPE_HOLD_MS, ENVELOPE_RELEASE_MS); N],
+            harmonic_hp: [Biquads::default(); 2],
         }
     }
 
-    pub fn reset(&mut self) {
-        for f in &mut self.sidechain_hp {
+    fn reset(&mut self) {
+        for f in self
+            .band_hp
+            .iter_mut()
+            .chain(&mut self.band_lp)
+            .chain(&mut self.harmonic_hp)
+        {
             f.reset();
         }
-        for f in &mut self.output_lp {
-            f.reset();
+        for envelope in &mut self.envelope {
+            envelope.reset();
         }
     }
 
-    fn update_coeffs(&mut self, sample_rate: f32, params: &ClarityParams) {
-        let hp = BiquadCoeffs::highpass(sample_rate, params.target_freq, 0.707);
-        for f in &mut self.sidechain_hp {
+    fn set_target(&mut self, sample_rate: f32, target: f32) {
+        let hp = BiquadCoeffs::highpass(sample_rate, target, 0.707);
+        for f in self.band_hp.iter_mut().chain(&mut self.harmonic_hp) {
             f.set_coeffs(hp);
-        }
-
-        let lp_freq = (sample_rate * 0.5 - ANTI_ALIAS_NYQUIST_MARGIN_HZ).min(ANTI_ALIAS_MAX_HZ);
-        let lp = BiquadCoeffs::lowpass(sample_rate, lp_freq, 0.707);
-        for f in &mut self.output_lp {
-            f.set_coeffs(lp);
         }
     }
 
     #[inline]
-    pub fn process(&mut self, input: f32, params: &ClarityParams) -> f32 {
-        let input = if input.is_finite() {
-            input.clamp(-16.0, 16.0)
-        } else {
-            0.0
-        };
-        if params.bypass {
-            return input;
+    fn process(&mut self, input: [f32; N], gain: f32) -> [f32; N] {
+        let mut band = input;
+        for f in self.band_hp.iter_mut().chain(&mut self.band_lp) {
+            band = f.process(band);
         }
-
-        let input_safe = input + DENORMAL_SEED;
-
-        // Isolate the high-mid band.
-        let mut hf = input_safe;
-        for f in &mut self.sidechain_hp {
-            hf = f.process(hf);
+        let mut harmonic = [0.0; N];
+        for lane in 0..N {
+            let env = self.envelope[lane].process(band[lane]);
+            harmonic[lane] = if env > 0.0 {
+                let u = band[lane] / env;
+                env * (2.0 * u * u - 1.0)
+            } else {
+                0.0
+            };
         }
-
-        // Symmetric saturation. `tanh` produces ONLY odd-order harmonics
-        // (3rd, 5th, 7th…) — the kind that sound "expensive". Even
-        // harmonics would sound "fuzzy" / "tube-warm" — wrong vibe for
-        // sparkle. Dividing by drive normalises the output level so the
-        // drive knob doesn't double as a volume knob.
-        let drive = DRIVE_MIN + params.drive * (DRIVE_MAX - DRIVE_MIN);
-        let saturated = (drive * hf).tanh() / drive;
-
-        // Reduce HF energy; this does not undo aliasing already generated.
-        let mut harmonics = saturated;
-        for f in &mut self.output_lp {
-            harmonics = f.process(harmonics);
+        for f in &mut self.harmonic_hp {
+            harmonic = f.process(harmonic);
         }
-
-        input + params.mix * harmonics
+        let mut out = [0.0; N];
+        for lane in 0..N {
+            out[lane] = input[lane] + gain * harmonic[lane];
+        }
+        out
     }
 }
 
-impl Default for ClarityChannel {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
+/// BigClarity on `N` channels with the same controls.
 #[derive(Debug)]
-pub struct ClarityProcessor {
-    channels: Vec<ClarityChannel>,
+pub struct ClarityProcessor<const N: usize> {
+    channels: ClarityChannels<N>,
     sample_rate: f32,
-    params: ClarityParams,
+    bypass: bool,
+    target_freq: SmoothedFreq,
+    gain: Smoothed,
 }
 
-impl ClarityProcessor {
-    pub fn new(num_channels: usize, sample_rate: f32, params: ClarityParams) -> Self {
+impl<const N: usize> ClarityProcessor<N> {
+    /// # Panics
+    ///
+    /// When `sample_rate` is not finite or lies outside 8 kHz to 768 kHz.
+    pub fn new(sample_rate: f32, params: ClarityParams) -> Self {
         assert!(
             sample_rate.is_finite() && (8000.0..=768000.0).contains(&sample_rate),
             "unsupported sample rate"
         );
-        let params = params.sanitised();
         let mut s = Self {
-            channels: (0..num_channels).map(|_| ClarityChannel::new()).collect(),
+            channels: ClarityChannels::new(sample_rate),
             sample_rate,
-            params,
+            bypass: false,
+            target_freq: SmoothedFreq::new(sample_rate, 3500.0),
+            gain: Smoothed::new(sample_rate, 0.0),
         };
-        for ch in &mut s.channels {
-            ch.update_coeffs(sample_rate, &s.params);
-        }
+        s.set_params(params);
+        s.reset();
         s
     }
 
+    /// Controls ramp to the new values over ~20 ms.
     pub fn set_params(&mut self, params: ClarityParams) {
-        let params = params.sanitised();
-        self.params = params;
-        for ch in &mut self.channels {
-            ch.update_coeffs(self.sample_rate, &self.params);
-        }
+        let p = params.sanitized();
+        self.bypass = p.bypass;
+        self.target_freq.set(p.target_freq);
+        self.gain.set(p.mix * p.drive);
     }
 
+    /// Clears the audio state and lands every control on its target.
     pub fn reset(&mut self) {
-        for ch in &mut self.channels {
-            ch.reset();
-        }
+        self.gain.snap();
+        let target = self.target_freq.snap();
+        self.channels.reset();
+        self.channels.set_target(self.sample_rate, target);
     }
 
     #[inline]
-    pub fn process_frame(&mut self, frame: &mut [f32]) {
-        for (ch, sample) in self.channels.iter_mut().zip(frame.iter_mut()) {
-            *sample = ch.process(*sample, &self.params);
+    pub fn process_frame(&mut self, frame: &mut [f32; N]) {
+        for sample in frame.iter_mut() {
+            *sample = finite_clamp(*sample, 0.0, -INPUT_LIMIT, INPUT_LIMIT);
         }
+        if self.bypass {
+            return;
+        }
+        if let Some(target) = self.target_freq.tick() {
+            self.channels.set_target(self.sample_rate, target);
+        }
+        let gain = self.gain.tick();
+        *frame = self.channels.process(*frame, gain);
     }
 }
 
@@ -205,7 +207,7 @@ mod tests {
             .collect()
     }
 
-    fn process_mono(p: &mut ClarityProcessor, input: &[f32]) -> Vec<f32> {
+    fn process_mono(p: &mut ClarityProcessor<1>, input: &[f32]) -> Vec<f32> {
         input
             .iter()
             .map(|&x| {
@@ -218,8 +220,7 @@ mod tests {
 
     #[test]
     fn bypass_passes_input_through() {
-        let mut p = ClarityProcessor::new(
-            1,
+        let mut p = ClarityProcessor::<1>::new(
             SR,
             ClarityParams {
                 bypass: true,
@@ -233,98 +234,55 @@ mod tests {
 
     #[test]
     fn zero_mix_is_identity() {
-        let mut p = ClarityProcessor::new(
-            1,
+        let mut p = ClarityProcessor::<1>::new(
             SR,
             ClarityParams {
                 mix: 0.0,
                 ..Default::default()
             },
         );
+        // The octave enters scaled by mix times drive: zero adds nothing.
         let input = sine(2000.0, 4096, SR);
-        let output = process_mono(&mut p, &input);
-        // input + 0 * harmonics ≈ input (within denormal seed).
-        for (a, b) in input[2048..].iter().zip(output[2048..].iter()) {
-            assert!((a - b).abs() < 1.0e-3, "{a} vs {b}");
-        }
+        assert_eq!(process_mono(&mut p, &input), input);
     }
 
     #[test]
-    fn silence_in_silence_out() {
-        let mut p = ClarityProcessor::new(1, SR, ClarityParams::default());
+    fn silence_stays_exactly_silent() {
+        let mut p = ClarityProcessor::<1>::new(SR, ClarityParams::default());
         let output = process_mono(&mut p, &vec![0.0; 4096]);
-        let tail_max = output[2048..].iter().fold(0.0_f32, |a, &x| a.max(x.abs()));
-        assert!(tail_max < 1.0e-3, "tail max = {tail_max}");
+        assert!(output.iter().all(|&x| x == 0.0));
     }
 
     #[test]
-    fn output_is_finite_under_extreme_input() {
-        let mut p = ClarityProcessor::new(1, SR, ClarityParams::default());
-        let input: Vec<f32> = (0..4096)
-            .map(|i| if i % 2 == 0 { 5.0 } else { -5.0 })
-            .collect();
-        let output = process_mono(&mut p, &input);
-        assert!(output.iter().all(|x| x.is_finite()));
+    fn reset_matches_fresh_processor() {
+        let params = ClarityParams {
+            target_freq: 6000.0,
+            drive: 1.0,
+            mix: 0.8,
+            bypass: false,
+        };
+        let mut used = ClarityProcessor::<1>::new(SR, ClarityParams::default());
+        let _ = process_mono(&mut used, &sine(5000.0, 4800, SR));
+        // Mid-ramp toward new controls when the reset comes.
+        used.set_params(params);
+        let _ = process_mono(&mut used, &sine(5000.0, 100, SR));
+        used.reset();
+        let mut fresh = ClarityProcessor::<1>::new(SR, params);
+        let probe = sine(7000.0, 4800, SR);
+        assert_eq!(
+            process_mono(&mut used, &probe),
+            process_mono(&mut fresh, &probe)
+        );
     }
 
     #[test]
-    fn set_params_works_under_sweep() {
-        let mut p = ClarityProcessor::new(1, SR, ClarityParams::default());
-        for f in [2000.0, 3500.0, 6000.0] {
-            p.set_params(ClarityParams {
-                target_freq: f,
-                drive: 0.5,
-                mix: 0.3,
-                bypass: false,
-            });
-            let _ = process_mono(&mut p, &sine(f, 256, SR));
-        }
-    }
-
-    #[test]
-    fn reset_clears_filter_state() {
-        let mut p = ClarityProcessor::new(1, SR, ClarityParams::default());
-        let _ = process_mono(&mut p, &vec![1.0; 1024]);
-        p.reset();
-        let output = process_mono(&mut p, &vec![0.0; 2048]);
-        let late_max = output[1024..].iter().fold(0.0_f32, |a, &x| a.max(x.abs()));
-        assert!(late_max < 1.0e-3);
-    }
-
-    #[test]
-    fn multi_channel_processes_independently() {
-        let mut p = ClarityProcessor::new(2, SR, ClarityParams::default());
-        let l = sine(440.0, 512, SR);
-        let r = sine(880.0, 512, SR);
-        let mut out_l = Vec::with_capacity(l.len());
-        let mut out_r = Vec::with_capacity(r.len());
-        for i in 0..l.len() {
-            let mut frame = [l[i], r[i]];
-            p.process_frame(&mut frame);
-            out_l.push(frame[0]);
-            out_r.push(frame[1]);
-        }
-        // The two outputs must differ (independent channel state).
-        let diff: f32 = out_l
-            .iter()
-            .zip(out_r.iter())
-            .map(|(a, b)| (a - b).abs())
-            .sum();
-        assert!(diff > 1.0);
-    }
-    #[test]
-    fn nonfinite_audio_does_not_poison_state() {
-        let mut p = ClarityProcessor::new(1, SR, ClarityParams::default());
-        for x in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 0.3, 0.0] {
-            let mut frame = [x];
-            p.process_frame(&mut frame);
-            assert!(frame[0].is_finite());
-        }
-        for _ in 0..4096 {
-            let x = 0.1;
-            let mut frame = [x];
-            p.process_frame(&mut frame);
-            assert!(frame[0].is_finite());
+    fn channels_keep_separate_state() {
+        let mut stereo = ClarityProcessor::<2>::new(SR, ClarityParams::default());
+        let mut mono = ClarityProcessor::<1>::new(SR, ClarityParams::default());
+        for x in sine(5000.0, 4800, SR) {
+            let mut frame = [x, 0.0];
+            stereo.process_frame(&mut frame);
+            assert_eq!(frame, [process_mono(&mut mono, &[x])[0], 0.0]);
         }
     }
 }
