@@ -59,7 +59,11 @@ context.modules = [
             capture.props = {{
                 node.name = biglinux-mic-monitor-capture
                 media.class = Stream/Input/Audio
-                node.latency = 1024/48000
+                # The microphone's card drives the output's while this runs,
+                # and PipeWire resyncs the output, a click, once their clocks
+                # drift a period apart: a long period gives a busy machine's
+                # timing room, and the two seconds of delay hide it.
+                node.latency = 2048/48000
                 target.object = {target}
                 node.dont-fallback = true
                 node.dont-reconnect = true
@@ -69,7 +73,7 @@ context.modules = [
                 node.name = biglinux-mic-monitor
                 media.name = "Listen back"
                 media.class = Stream/Output/Audio
-                node.latency = 1024/48000
+                node.latency = 2048/48000
             }}
         }}
     }}
