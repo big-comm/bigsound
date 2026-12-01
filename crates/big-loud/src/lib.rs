@@ -92,6 +92,18 @@ fn knee_start(threshold_db: f32) -> f32 {
     10.0_f32.powf((threshold_db - KNEE_DB * 0.5 + DETECTOR_OFFSET_DB) / 20.0)
 }
 
+/// Threshold in dBFS and ratio for a compression `amount`, and the makeup
+/// in dB that brings a 0 dBFS level to `ceiling_db` after them.
+fn curve(amount: f32, ceiling_db: f32) -> (f32, f32, f32) {
+    let a = amount.clamp(0.0, 1.0);
+    let threshold_db = THRESHOLD_AT_ZERO_DB - THRESHOLD_RANGE_DB * a;
+    let ratio = RATIO_AT_ZERO + RATIO_RANGE * a;
+    // Expected gain reduction for a 0 dBFS input peak, in dB.
+    let max_gr = -threshold_db * (1.0 - 1.0 / ratio);
+    // Add slope = 0 → 0 makeup, so amount=0 stays unity.
+    (threshold_db, ratio, (ceiling_db + max_gr).max(0.0))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LoudnessParams {
     /// Compression amount. Internally maps to threshold + ratio +
@@ -110,6 +122,20 @@ pub struct LoudnessParams {
     pub limiter: bool,
     /// Bypass the entire processor.
     pub bypass: bool,
+}
+
+impl LoudnessParams {
+    /// The largest gain the processor applies ahead of its limiter at unit
+    /// volume: the compressor's whole makeup, which a sudden peak meets
+    /// before the attack pulls it down.
+    #[must_use]
+    pub fn largest_gain(&self) -> f32 {
+        let (_, _, makeup_db) = curve(
+            AMOUNT.sanitize(self.amount),
+            CEILING_DB.sanitize(self.ceiling_db),
+        );
+        10.0_f32.powf(makeup_db / 20.0)
+    }
 }
 
 impl Default for LoudnessParams {
@@ -181,16 +207,11 @@ impl Compressor {
     /// the maximum perceivable loudness for any chosen compression amount
     /// (the FxSound trick).
     fn set_amount(&mut self, amount: f32, target_ceiling_db: f32) {
-        let a = amount.clamp(0.0, 1.0);
-        self.threshold_db = THRESHOLD_AT_ZERO_DB - THRESHOLD_RANGE_DB * a;
-        self.knee_start = knee_start(self.threshold_db);
-        self.ratio = RATIO_AT_ZERO + RATIO_RANGE * a;
-
-        // Expected gain reduction for a 0 dBFS input peak, in dB.
-        let max_over = -self.threshold_db;
-        let max_gr = max_over * (1.0 - 1.0 / self.ratio);
-        // Add slope = 0 → 0 makeup, so amount=0 stays unity.
-        self.makeup_db.set((target_ceiling_db + max_gr).max(0.0));
+        let (threshold_db, ratio, makeup_db) = curve(amount, target_ceiling_db);
+        self.threshold_db = threshold_db;
+        self.knee_start = knee_start(threshold_db);
+        self.ratio = ratio;
+        self.makeup_db.set(makeup_db);
     }
 
     #[inline]
@@ -621,6 +642,30 @@ mod tests {
         let mut p = LoudnessProcessor::new(SR, params);
         let floor = lift_db(&mut p, &noise(96000, -60.0));
         assert!(floor.abs() < 0.5, "-60 dBFS lifted by {floor} dB");
+    }
+
+    /// With the limiter off, a peak after a quiet stretch meets the whole
+    /// makeup: the output exceeds the input clamp, and stays within
+    /// [`LoudnessParams::largest_gain`] of it.
+    #[test]
+    fn sudden_peak_stays_within_largest_gain() {
+        let params = LoudnessParams {
+            amount: 1.0,
+            ceiling_db: 0.0,
+            mix: 1.0,
+            release_ms: 10.0,
+            limiter: false,
+            bypass: false,
+        };
+        let mut p = LoudnessProcessor::new(SR, params);
+        let mut loudest = 0.0_f32;
+        for n in 0..96_000 {
+            let x = if n < 95_000 { 0.02 } else { 2.0 };
+            let (l, r) = p.process_stereo(x, x);
+            loudest = loudest.max(l.abs()).max(r.abs());
+        }
+        assert!(loudest > 2.0 * 4.0, "{loudest}");
+        assert!(loudest <= 2.0 * params.largest_gain() * 1.0001, "{loudest}");
     }
 
     #[test]

@@ -115,13 +115,20 @@ pub fn limiter_on(params: &HashMap<String, f32>) -> bool {
 }
 
 /// The largest sample `params` let through once settled: the limiter's
-/// ceiling, or with the limiter off the ±16 every module clamps its input to.
+/// ceiling, or with the limiter off the ±16 every module clamps its input
+/// to, raised by the most BigLoud's compressor lifts a sudden peak.
 pub fn output_bound(params: &HashMap<String, f32>) -> f32 {
     if limiter_on(params) {
-        10.0_f32.powf(params["bigloud:ceiling_db"] / 20.0)
-    } else {
-        big_bass::biquad::INPUT_LIMIT
+        return 10.0_f32.powf(params["bigloud:ceiling_db"] / 20.0);
     }
+    let get =
+        |key: &str, control: Control| params.get(key).copied().unwrap_or(control.default as f32);
+    let loud = LoudnessParams {
+        amount: get("bigloud:amount", big_loud::AMOUNT),
+        ceiling_db: get("bigloud:ceiling_db", big_loud::CEILING_DB),
+        ..LoudnessParams::default()
+    };
+    big_bass::biquad::INPUT_LIMIT * loud.largest_gain()
 }
 
 /// Every profile bigsound-core ships, by file name order.
