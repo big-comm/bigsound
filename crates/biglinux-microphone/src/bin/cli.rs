@@ -493,7 +493,7 @@ fn profile(verb: Option<String>, name: Option<String>) -> ExitCode {
 /// say a sentence, short enough that nobody wonders whether it is stuck.
 const CALIBRATION_SECONDS: f64 = 8.0;
 
-/// Set by SIGTERM once [`catch_sigterm`] ran: a command that watches it ends
+/// Set by SIGTERM or SIGINT once [`catch_termination`] ran: a command that watches it ends
 /// cleanly, putting back what it changed, instead of dying.
 static TERMINATED: AtomicBool = AtomicBool::new(false);
 
@@ -501,15 +501,19 @@ extern "C" fn terminated(_signal: libc::c_int) {
     TERMINATED.store(true, Ordering::Relaxed);
 }
 
-/// Make SIGTERM set [`TERMINATED`] instead of killing the command.
-fn catch_sigterm() -> &'static AtomicBool {
-    // SAFETY: the handler only stores to an atomic, which is async-signal-safe,
-    // and it is a valid `extern "C" fn(c_int)` for the life of the program.
-    unsafe {
-        libc::signal(
-            libc::SIGTERM,
-            terminated as extern "C" fn(libc::c_int) as libc::sighandler_t,
-        );
+/// Make SIGTERM, and SIGINT from Ctrl+C in a terminal, set [`TERMINATED`]
+/// instead of killing the command.
+fn catch_termination() -> &'static AtomicBool {
+    for signal in [libc::SIGTERM, libc::SIGINT] {
+        // SAFETY: the handler only stores to an atomic, which is
+        // async-signal-safe, and it is a valid `extern "C" fn(c_int)` for the
+        // life of the program.
+        unsafe {
+            libc::signal(
+                signal,
+                terminated as extern "C" fn(libc::c_int) as libc::sighandler_t,
+            );
+        }
     }
     &TERMINATED
 }
@@ -547,7 +551,7 @@ fn calibrate(pass: Option<String>, microphone: Option<String>) -> ExitCode {
     let completed = match biglinux_microphone::agc::calibrate_held(
         CALIBRATION_SECONDS,
         microphone.as_deref(),
-        catch_sigterm(),
+        catch_termination(),
         &heard,
     ) {
         Ok(outcome) => outcome,
@@ -699,7 +703,7 @@ fn listen_back(microphone: Option<String>) -> ExitCode {
     let Some(microphone) = microphone else {
         return exit_with_error("listen-back: name the microphone by its node.name");
     };
-    match listen_back::play_back(&microphone, catch_sigterm()) {
+    match listen_back::play_back(&microphone, catch_termination()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => exit_with_error(&format!("listen-back: {error}")),
     }
