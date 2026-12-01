@@ -204,6 +204,11 @@ fn remembered_entries(
             continue;
         };
         let (profile, chosen) = restore(profiles, Some(entry), base);
+        // An entry from before version 2 counts as chosen whenever Automatic
+        // picks something else, and as Automatic's own pick when it picks
+        // this: either way the output plays this profile, as a chosen
+        // entry always does, and `processing.lua` alone knows the pick.
+        let chosen = chosen || entry.chosen.is_none();
         let controls = with_defaults(&profile.params);
         let model = if profile.name == ORIGINAL {
             profile.hrtf.model.clone()
@@ -781,6 +786,32 @@ mod tests {
             mirror_writes(&written, Vec::new(), &unchanged, &profiles, Clone::clone),
             wanted
         );
+    }
+
+    /// An entry saved before version 2 says nothing of who chose it; the
+    /// script plays its profile either way, so it is published as chosen,
+    /// never as Automatic's pick, which would lose it when the rules pick
+    /// another.
+    #[test]
+    fn unversioned_entry_published_chosen() {
+        let profiles = crate::profiles::bundled_profiles();
+        let mut adjustments = Adjustments::default();
+        adjustments.remember(crate::adjustments::Adjustment {
+            device: "alsa_output.a".into(),
+            profile: "Studio Reference".into(),
+            chosen: None,
+            ..Default::default()
+        });
+        let files = Files::changed_to((true, Adjustments::default()), (true, adjustments));
+        let writes = mirror_writes(&mirror(&[]), Vec::new(), &files, &profiles, Clone::clone);
+        let (_, entry) = writes
+            .iter()
+            .find(|(key, _)| key == "device.alsa_output.a")
+            .expect("the device's entry");
+        let entry: serde_json::Value =
+            serde_json::from_str(entry.as_deref().expect("a value")).expect("JSON");
+        assert_eq!(entry["chosen"], true, "{entry}");
+        assert!(entry.get("automatic").is_none(), "{entry}");
     }
 
     /// voice-cleanup.lua reads `voice.program.<program>` = `1` in the
