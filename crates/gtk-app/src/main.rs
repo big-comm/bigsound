@@ -207,7 +207,7 @@ pub(crate) fn unread_cause(said: &str) -> String {
 
 /// The sentence for a file the strict reader refused, as `said` names it
 /// (core's state_files and the microphone app's config end their error so).
-fn damaged_file(said: &str) -> Option<String> {
+pub(crate) fn damaged_file(said: &str) -> Option<String> {
     const DAMAGED: &str = " cannot be read (";
     const DAMAGED_END: &str = "so nothing was changed: fix the file or move it away";
     let at = said.find(DAMAGED).filter(|_| said.ends_with(DAMAGED_END))?;

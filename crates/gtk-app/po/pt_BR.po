@@ -1707,6 +1707,9 @@ msgstr "O programa do microfone não conseguiu ajustar o volume"
 msgid "The microphone app refused the change."
 msgstr "O programa do microfone recusou a mudança."
 
+msgid "the microphone app did not answer"
+msgstr "o programa do microfone não respondeu"
+
 msgid "No voice is recorded"
 msgstr "Nenhuma voz gravada"
 

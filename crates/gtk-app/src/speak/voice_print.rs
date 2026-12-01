@@ -30,10 +30,20 @@ pub(crate) struct Choice {
     pub(crate) told: Rc<dyn Fn(&Standing)>,
 }
 
-/// What the window says of the microphone app's failure `error`, without
-/// its arguments or paths.
+/// What the window says of the microphone app's failure `error` to answer
+/// a check, without its arguments or paths, and without a final period:
+/// [`unavailable_line`] ends the sentence.
 fn said(error: bigsound_core::Error) -> String {
-    crate::cause(&crate::client::Failure::State(error))
+    let cause = match error {
+        bigsound_core::Error::Failed(said)
+            if said.starts_with(bigsound_core::tool::MICROPHONE_CLI) =>
+        {
+            eprintln!("bigsound-app: {said}");
+            crate::damaged_file(&said).unwrap_or_else(|| tr("the microphone app did not answer"))
+        }
+        error => crate::cause(&crate::client::Failure::State(error)),
+    };
+    cause.trim_end_matches('.').to_owned()
 }
 
 /// Whether Only my voice can be turned on here, asked off the main loop: the first
@@ -199,6 +209,10 @@ mod tests {
         let cause = said(failed);
         assert!(!cause.contains("voice-print"), "{cause}");
         assert!(!cause.contains("biglinux-microphone-cli"), "{cause}");
+        // A check changes nothing, so no change was refused.
+        assert!(!cause.contains("refused"), "{cause}");
+        let line = unavailable_line(&unavailable(&Err(cause)).unwrap());
+        assert!(line.ends_with("answer.") && !line.ends_with(".."), "{line}");
     }
 
     /// Each standing `voice-print show` prints against whether Only my
