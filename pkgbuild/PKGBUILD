@@ -7,9 +7,6 @@ depends=(
     'pipewire>=1:1.6.10'
     'wireplumber>=0.5.18'
     'pipewire-pulse'
-    # Real-time priority for PipeWire's audio threads where the account has
-    # no realtime limits: without it any load on the machine cuts the sound.
-    'rtkit'
     'gtk4>=1:4.24'
     'libadwaita>=1:1.10'
     'glibc'
