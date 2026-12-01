@@ -181,7 +181,7 @@ fn too_large() -> String {
 }
 
 /// The child's work: read SOFA file `sofa`, confine itself to writing in
-/// `out`, and write the Natural and Intense sets of every angle of the
+/// `out`, and write the set of each of [`VOICINGS`] at every angle of the
 /// grid there: about 2.5 s for SADIE II's 36 MB files. Exits 0,
 /// [`REFUSED`] for a file it cannot use, 1 when it cannot confine itself
 /// or writing fails. It limits and confines the whole process that calls
