@@ -36,6 +36,9 @@ pub(crate) fn format_from_pod(pod: &Pod) -> Option<AudioFormat> {
     if sample_format == SpaAudioFormat::Unknown
         || sample_format == SpaAudioFormat::Encoded
         || info.channels() == 0
+        // SPA reads both as signed integers: -1 arrives as u32::MAX.
+        || i32::try_from(info.channels()).is_err()
+        || i32::try_from(info.rate()).is_err()
     {
         return None;
     }
