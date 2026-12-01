@@ -70,6 +70,27 @@ fn help_names_every_set_key() {
     }
 }
 
+/// voice-gate sets the gate of the model the change chooses, whichever
+/// order the pairs come in.
+#[test]
+fn voice_gate_follows_model_in_any_order() {
+    let dir = tempdir().unwrap();
+    let render = |args: &[&str]| {
+        let out = run(&[&["render"], args].concat(), dir.path());
+        assert!(out.status.success(), "{args:?}");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let model_first = render(&["model", "dpdfnet", "voice-gate", "on"]);
+    assert!(
+        model_first.contains("\"voice:Voice gate depth (dB)\":40"),
+        "{model_first}"
+    );
+    assert_eq!(
+        render(&["voice-gate", "on", "model", "dpdfnet"]),
+        model_first
+    );
+}
+
 #[test]
 fn unknown_subcommand_exits_with_failure() {
     let dir = tempdir().unwrap();

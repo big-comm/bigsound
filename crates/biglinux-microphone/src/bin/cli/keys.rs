@@ -142,6 +142,9 @@ pub(super) fn named_pairs<'a>(
         };
         named.push((key, name.as_str(), value.as_str()));
     }
+    // voice-gate sets the gate of the model chosen: the change's own model
+    // goes first, the other pairs keep their order.
+    named.sort_by_key(|(key, _, _)| !matches!(key, Key::Model));
     Ok(named)
 }
 
