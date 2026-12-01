@@ -158,10 +158,16 @@ fn measure() -> Result<f64, String> {
         drain(&mut output, PROBE_TIMEOUT)?;
         cpu_seconds(child.id())
     });
-    if cost.is_err() {
-        // A child that already exited has nothing to kill.
-        let _ = child.kill();
-    }
+    let cost = match cost {
+        Ok(cost) => cost,
+        Err(error) => {
+            // A child that already exited has nothing to kill; a killed one
+            // failed for the reason `cost` gives, not its own.
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(error);
+        }
+    };
     let status = child.wait().map_err(|e| e.to_string())?;
     if !status.success() {
         return Err(format!(
@@ -173,7 +179,7 @@ fn measure() -> Result<f64, String> {
         .join()
         .map_err(|_| "the input thread panicked".to_owned())?
         .map_err(|e| e.to_string())?;
-    Ok(cost? * 60.0 / PROBE_SECONDS as f64)
+    Ok(cost * 60.0 / PROBE_SECONDS as f64)
 }
 
 /// Read `output` to its end within `timeout`, each read waited for with
@@ -258,6 +264,25 @@ mod tests {
         let drained = receiver.recv_timeout(Duration::from_secs(5));
         drop(writer);
         assert!(matches!(drained, Ok(Err(_))), "{drained:?}");
+
+        // A byte every 100 ms for 2 s does not move a 300 ms deadline: it
+        // bounds the run, not each read.
+        let (mut reader, mut writer) = std::io::pipe().unwrap();
+        let trickle = std::thread::spawn(move || {
+            for _ in 0..20 {
+                std::thread::sleep(Duration::from_millis(100));
+                if writer.write_all(b"x").is_err() {
+                    return;
+                }
+            }
+        });
+        let started = Instant::now();
+        let drained = drain(&mut reader, Duration::from_millis(300));
+        let took = started.elapsed();
+        drop(reader);
+        trickle.join().unwrap();
+        assert!(drained.is_err(), "{drained:?}");
+        assert!(took < Duration::from_secs(1), "{took:?}");
     }
 
     /// Oracle: proc(5), where utime and stime are fields 14 and 15 and the
