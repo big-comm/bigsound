@@ -459,8 +459,6 @@ mod tests {
         }
     }
 
-    /// The texts are the window's msgids, translated in its catalog: a
-    /// msgid the window renames would leave the notification in English.
     /// The server's signal `member` from `sender` about notification `id`:
     /// `text` its action or token.
     fn signal(sender: &str, member: &str, id: u32, text: &str) -> zbus::Message {
@@ -546,6 +544,8 @@ mod tests {
         assert_eq!(heard(&click, None, SHOWN), None, "no server owns the name");
     }
 
+    /// The texts are the window's msgids, translated in its catalog: a
+    /// msgid the window renames would leave the notification in English.
     #[test]
     fn texts_in_the_catalog() {
         let catalog = include_str!("../../gtk-app/po/pt_BR.po");

@@ -76,8 +76,10 @@ pub struct Sound {
 
 impl Sound {
     /// Connect as `identity`, read the graph and BigSound's runtime
-    /// metadata, waiting at most 5 s for it to appear: once that passes
-    /// without it, the reading says so (see [`Sound::runtime_entries`]).
+    /// metadata, waiting at most 5 s for PipeWire and for that metadata to
+    /// appear (once that passes without it, the reading says so, see
+    /// [`Sound::runtime_entries`]), then at most 5 s more for WirePlumber to
+    /// answer its reading.
     ///
     /// # Errors
     ///
