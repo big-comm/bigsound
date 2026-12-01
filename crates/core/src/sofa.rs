@@ -319,6 +319,14 @@ mod tests {
     /// A row: what it tries, and the change it makes to a valid layout.
     type Change = (&'static str, fn(&mut Layout));
 
+    /// `layout` with `m` measurements of `n` samples, its arrays sized to
+    /// match, so only the limit a row tries refuses it.
+    fn sized(layout: &mut Layout, m: u32, n: u32) {
+        (layout.m, layout.n) = (m, n);
+        layout.ir = vec![0.5; (layout.r * m * n) as usize];
+        layout.positions = vec![0.0; 3 * m as usize];
+    }
+
     fn check_layout_of(layout: &mut Layout) -> Result<(), String> {
         let array = |values: &mut Vec<f32>| Array {
             values: values.as_mut_ptr(),
@@ -370,11 +378,14 @@ mod tests {
             ("rate 1 GHz", |l| l.rates = vec![1e9]),
             ("two rates", |l| l.rates = vec![48000.0, 44100.0]),
             ("no rate", |l| l.rates = vec![]),
-            ("no samples", |l| l.n = 0),
-            ("measurements too long", |l| l.n = TAPS_LIMIT + 1),
-            ("too many measurements", |l| l.m = MEASUREMENTS_LIMIT + 1),
+            ("no samples", |l| sized(l, 1, 0)),
+            ("measurements too long", |l| sized(l, 1, TAPS_LIMIT + 1)),
+            ("too many measurements", |l| {
+                sized(l, MEASUREMENTS_LIMIT + 1, 4)
+            }),
             ("too many samples resampled", |l| {
-                (l.rates, l.n, l.m) = (vec![8000.0], TAPS_LIMIT, 100);
+                l.rates = vec![8000.0];
+                sized(l, 100, TAPS_LIMIT);
             }),
             ("IR shorter than r*m*n", |l| l.ir = vec![0.5; 7]),
             ("IR longer than r*m*n", |l| l.ir = vec![0.5; 9]),
