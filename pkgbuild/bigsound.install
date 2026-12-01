@@ -4,7 +4,9 @@ post_install() {
     _retire_microphone_links || :
     systemctl --global preset bigsound-sync.service bigsound-faults.path biglinux-microphone.service
     echo '==> BigSound processes the output device in use from the next login.'
-    echo '==> To start now, run: systemctl --user restart wireplumber.service'
+    echo '==> To start now, run:'
+    echo '==>   systemctl --user start bigsound-faults.path'
+    echo '==>   systemctl --user restart wireplumber.service'
 }
 
 # biglinux-noise-reduction-pipewire, the microphone filter's package before it
@@ -73,6 +75,10 @@ post_upgrade() {
         # Up to 26.11.10 the chain ran in a "BigSound (DSP)" output of its own.
         if (($(vercmp "$2" 26.11.11) < 0)); then
             echo '==>   systemctl --user stop bigsound-filter-chain.service'
+        fi
+        # Up to 0.7.2 that output's unit had the plain name.
+        if (($(vercmp "$2" 0.8) < 0)); then
+            echo '==>   systemctl --user stop filter-chain.service'
         fi
         echo '==>   systemctl --user daemon-reload'
         echo '==>   systemctl --user start bigsound-faults.path'
