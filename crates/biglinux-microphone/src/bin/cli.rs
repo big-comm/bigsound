@@ -702,6 +702,15 @@ fn set_settings(pairs: &[String]) -> ExitCode {
         }
         Err(code) => return code,
     };
+    // Judged on scratch settings before the lock: the first check of Only
+    // my voice after VoxLock's package changed measures it for seconds,
+    // which would hold every other writer of the settings back.
+    let mut scratch = AppSettings::default();
+    for (key, name, value) in &sets {
+        if let Err(code) = set_key(*key, name, value, &mut scratch) {
+            return code;
+        }
+    }
     let _settings_lock = match biglinux_microphone::config::storage::SettingsLock::acquire() {
         Ok(lock) => lock,
         Err(error) => return io_failed(&error),
