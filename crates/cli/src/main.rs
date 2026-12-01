@@ -415,8 +415,9 @@ fn run(cmd: Cmd) -> Result<ExitCode> {
 const RETIRED_SOURCE: &str = "mic-biglinux";
 
 /// How long `sync` waits for WirePlumber, started a moment before it, to
-/// create BigSound's metadata.
-const SYNC_PATIENCE: Duration = Duration::from_secs(10);
+/// create BigSound's metadata, and for each answer after: at boot PipeWire
+/// loads every device's graph at once and answers in more than 10 s.
+const SYNC_PATIENCE: Duration = Duration::from_secs(30);
 
 /// `sync`, run by `bigsound-sync.service` at each start of WirePlumber:
 /// render the mirror and the microphone app's entries again, then build the

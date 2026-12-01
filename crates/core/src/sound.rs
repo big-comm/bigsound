@@ -54,13 +54,13 @@ pub fn sink_in_use<'a>(graph: &'a Graph, listening: &Listening) -> Option<Sink<'
 ///
 /// [`Error::Failed`] when the server is not there or does not answer.
 pub fn read_runtime(identity: Identity) -> Result<Option<Entries>, Error> {
-    read(identity, METADATA)
+    read(identity, METADATA, OWNER_WAIT)
 }
 
-/// The entries of metadata object `name` as WirePlumber holds them now;
-/// `None` without it.
-fn read(identity: Identity, name: &str) -> Result<Option<Entries>, Error> {
-    bigsound_audio::read_metadata(identity, name, OWNER_WAIT)
+/// The entries of metadata object `name` as WirePlumber holds them now,
+/// waiting at most `wait`; `None` without it.
+fn read(identity: Identity, name: &str, wait: Duration) -> Result<Option<Entries>, Error> {
+    bigsound_audio::read_metadata(identity, name, wait)
         .map_err(|e| Error::Failed(format!("reading the {name} metadata: {e}")))
 }
 
@@ -72,6 +72,8 @@ pub struct Sound {
     /// The entries of BigSound's runtime metadata when connecting; `None`
     /// while WirePlumber does not run BigSound's configuration.
     runtime: Option<Entries>,
+    /// How long each answer of the server is waited for.
+    patience: Duration,
 }
 
 impl Sound {
@@ -90,8 +92,9 @@ impl Sound {
     }
 
     /// [`Sound::connect`], waiting at most `patience` for PipeWire and for
-    /// both of BigSound's metadata objects: a WirePlumber just started
-    /// creates them once it has loaded BigSound's script.
+    /// both of BigSound's metadata objects, and as long for each answer
+    /// after: a WirePlumber just started creates them once it has loaded
+    /// BigSound's script.
     ///
     /// # Errors
     ///
@@ -104,6 +107,7 @@ impl Sound {
             audio,
             graph: Graph::default(),
             runtime: None,
+            patience,
         };
         if !sound.next_graph(deadline)? {
             return Err(Error::Failed(format!(
@@ -282,7 +286,7 @@ impl Sound {
     /// [`Error::Failed`] when the metadata cannot be read, or the removal is
     /// not there afterwards.
     pub fn forget_default(&mut self, key: &str, node: &str) -> Result<bool, Error> {
-        let named = read(self.identity, DEFAULT)?
+        let named = read(self.identity, DEFAULT, self.patience)?
             .and_then(|entries| entries.get(key).cloned())
             .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
             .is_some_and(|value| value["name"] == node);
@@ -308,8 +312,8 @@ impl Sound {
     /// [`Error::Failed`] when the server does not answer, [`Error::NotLoaded`]
     /// when WirePlumber has no such object.
     fn entries_now(&mut self, name: &str) -> Result<Entries, Error> {
-        self.roundtrip(Instant::now() + OWNER_WAIT)?;
-        read(self.identity, name)?.ok_or(Error::NotLoaded)
+        self.roundtrip(Instant::now() + self.patience)?;
+        read(self.identity, name, self.patience)?.ok_or(Error::NotLoaded)
     }
 
     /// Write `writes` into metadata object `name`, each `(key, value)`, a
