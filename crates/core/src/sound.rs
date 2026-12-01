@@ -16,7 +16,7 @@ use crate::change::{Profiles, playable};
 use crate::metadata::{DEVICES, Entries, Listening, METADATA, mirror_writes};
 use crate::profiles::load_profiles;
 use crate::state::{Reading, Sink, State};
-use crate::state_files::{Files, write};
+use crate::state_files::{Files, Publishing, write};
 use bigsound_audio::{AudioCommand, AudioConnection, AudioEvent, Graph, Identity, NodeState};
 use std::time::{Duration, Instant};
 
@@ -237,15 +237,21 @@ impl Sound {
         extra: impl FnOnce(&Files, &Entries) -> Result<Vec<(String, Option<String>)>, Error>,
     ) -> Result<T, Error> {
         let runtime = self.runtime.clone();
+        let mut extra = Some(extra);
         #[expect(
             clippy::disallowed_methods,
             reason = "the owner of a change: it publishes the mirror under the lock"
         )]
         write(
             |files| change(files, &load_profiles(), runtime.as_ref()),
-            |files| {
+            |files, publishing| {
                 let written = self.entries_now(DEVICES)?;
-                let extra = extra(files, &written)?;
+                // Restoring renders the files alone: the keys `extra` wrote
+                // belong to no file.
+                let extra = match (publishing, extra.take()) {
+                    (Publishing::Change, Some(extra)) => extra(files, &written)?,
+                    _ => Vec::new(),
+                };
                 // The profiles read again: a preset the change wrote is one.
                 let writes = mirror_writes(&written, extra, files, &load_profiles(), playable);
                 self.publish(DEVICES, &writes).map(drop)

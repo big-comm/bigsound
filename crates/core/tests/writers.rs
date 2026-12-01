@@ -9,7 +9,7 @@
 
 use bigsound_core::Error;
 use bigsound_core::adjustments::Adjustment;
-use bigsound_core::state_files::{Files, write};
+use bigsound_core::state_files::{Files, Publishing, write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -74,7 +74,7 @@ fn increment() -> Result<(), Error> {
             });
             Ok(())
         },
-        |_| Ok(()),
+        |_, _| Ok(()),
     )
 }
 
@@ -130,7 +130,7 @@ fn role_writes_forever() {
                     }
                     Ok(())
                 },
-                |_| Ok(()),
+                |_, _| Ok(()),
             )
             .unwrap();
         }
@@ -262,7 +262,14 @@ fn role_fails_to_publish() {
                 files.save_preset(&preset, r#"{"name": "Mine", "params": {}}"#)?;
                 Ok(())
             },
-            |_| Err(Error::Failed("injected".into())),
+            |files, publishing| {
+                // The mirror is rendered again from the files put back.
+                println!("published {publishing:?} enabled={}", files.enabled);
+                match publishing {
+                    Publishing::Change => Err(Error::Failed("injected".into())),
+                    Publishing::Restore => Ok(()),
+                }
+            },
         );
         println!("result: {failed:?}");
     }
@@ -281,6 +288,11 @@ fn failed_publish_undoes_files() {
     let output = child("role_fails_to_publish", &dir).output().unwrap();
     let said = String::from_utf8_lossy(&output.stdout);
     assert!(said.contains("result: Err(Failed(\"injected\"))"), "{said}");
+    assert!(
+        said.contains("published Change enabled=false")
+            && said.contains("published Restore enabled=true"),
+        "{said}"
+    );
     assert_eq!(
         std::fs::read_to_string(dir.join("bigsound/enabled")).unwrap(),
         "1\n"

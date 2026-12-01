@@ -407,11 +407,23 @@ fn lock() -> Result<std::fs::File, Error> {
     }
 }
 
+/// Why [`write`] runs its `publish`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Publishing {
+    /// The files as the change left them.
+    Change,
+    /// The files put back after the change's publish failed: the mirror may
+    /// hold part of the change, and is rendered again from them.
+    Restore,
+}
+
 /// Change the files as `change` does, under the lock: read them again,
 /// run `change`, write the files it changed, then run `publish` with them
 /// before letting go of the lock, so the caller writes the mirror (see
 /// [`crate::metadata::mirror_writes`]) while no other writer can. When
-/// `publish` fails, every file written is put back as it was.
+/// `publish` fails, every file written is put back as it was, and
+/// `publish` runs once more with the files read back, so the mirror
+/// follows them; a failure then is logged.
 ///
 /// # Errors
 ///
@@ -420,17 +432,29 @@ fn lock() -> Result<std::fs::File, Error> {
 /// of `change`, writing or `publish`; after one, the files are as they were.
 pub fn write<T>(
     change: impl FnOnce(&mut Files) -> Result<T, Error>,
-    publish: impl FnOnce(&Files) -> Result<(), Error>,
+    mut publish: impl FnMut(&Files, Publishing) -> Result<(), Error>,
 ) -> Result<T, Error> {
     let _lock = lock()?;
     let mut files = Files::read_files(true)?;
-    let done = change(&mut files)
-        .and_then(|done| files.save().map(|()| done))
-        .and_then(|done| publish(&files).map(|()| done));
-    if done.is_err() {
-        files.undo();
+    let saved = change(&mut files).and_then(|done| files.save().map(|()| done));
+    let done = match saved {
+        Ok(done) => done,
+        Err(e) => {
+            files.undo();
+            return Err(e);
+        }
+    };
+    let Err(e) = publish(&files, Publishing::Change) else {
+        return Ok(done);
+    };
+    files.undo();
+    let restored = Files::read_files(true).and_then(|back| publish(&back, Publishing::Restore));
+    if let Err(again) = restored {
+        crate::redact::warn(&format!(
+            "the mirror may still hold the change undone: {again}"
+        ));
     }
-    done
+    Err(e)
 }
 
 /// The state file at `path` as `parse` reads it. `None` when there is no
