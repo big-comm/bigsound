@@ -60,6 +60,8 @@ const GATE_MS: f32 = 20.0;
 use crate::biquad::{INPUT_LIMIT, finite_clamp, flush_denormal};
 use crate::control::Control;
 
+/// The sample rates [`BassEnhancer::new`] takes, in Hz.
+pub const SAMPLE_RATES: std::ops::RangeInclusive<f32> = 8000.0..=768_000.0;
 /// [`BassEnhancerParams::target_freq`] in Hz.
 pub const TARGET_FREQ: Control = Control::new(40.0, 300.0, 90.0);
 /// [`BassEnhancerParams::drive`].
@@ -150,7 +152,7 @@ impl PeakHold {
         } else if self.countdown > 0 {
             self.countdown -= 1;
         } else {
-            self.env = flush_denormal((self.env * self.release_coef).max(abs));
+            self.env = flush_denormal(self.env * self.release_coef).max(abs);
         }
         self.env
     }
@@ -292,7 +294,7 @@ impl<const N: usize> BassEnhancer<N> {
     /// When `sample_rate` is not finite or lies outside 8 kHz to 768 kHz.
     pub fn new(sample_rate: f32, params: BassEnhancerParams) -> Self {
         assert!(
-            sample_rate.is_finite() && (8000.0..=768000.0).contains(&sample_rate),
+            SAMPLE_RATES.contains(&sample_rate),
             "unsupported sample rate"
         );
         let mut s = Self {

@@ -63,8 +63,9 @@ impl Cli {
         if !(0.0..=100.0).contains(&self.mix) {
             bail!("--mix must be in 0..=100");
         }
-        if !(20.0..=500.0).contains(&self.target) {
-            bail!("--target must be in 20..=500 Hz");
+        let target = big_bass::TARGET_FREQ;
+        if !(target.min..=target.max).contains(&f64::from(self.target)) {
+            bail!("--target must be in {}..={} Hz", target.min, target.max);
         }
         if !(-12.0..=12.0).contains(&self.loudness) {
             bail!("--loudness must be in -12..=+12 dB");
@@ -141,19 +142,29 @@ fn main() -> anyhow::Result<()> {
     let (spec, mut samples) = read_wav(&cli.input)?;
     // hound refuses a file with zero channels.
     let channels = usize::from(spec.channels);
-
-    // One enhancer per channel: any channel count, each as the plugin runs it.
-    let mut enhancers: Vec<BassEnhancer<1>> = (0..channels)
-        .map(|_| BassEnhancer::new(spec.sample_rate as f32, params))
-        .collect();
-    for frame in samples.chunks_exact_mut(channels) {
-        for (enhancer, sample) in enhancers.iter_mut().zip(frame) {
-            let mut lane = [*sample];
-            enhancer.process_frame(&mut lane);
-            *sample = lane[0];
-        }
+    let rate = spec.sample_rate as f32;
+    if !big_bass::SAMPLE_RATES.contains(&rate) {
+        bail!(
+            "{} Hz is outside the {}..={} Hz the enhancer takes",
+            spec.sample_rate,
+            big_bass::SAMPLE_RATES.start(),
+            big_bass::SAMPLE_RATES.end()
+        );
     }
+
+    // Bypass copies the input as it is, unclamped.
     if !params.bypass {
+        // One enhancer per channel: any channel count, each as the plugin runs it.
+        let mut enhancers: Vec<BassEnhancer<1>> = (0..channels)
+            .map(|_| BassEnhancer::new(rate, params))
+            .collect();
+        for frame in samples.chunks_exact_mut(channels) {
+            for (enhancer, sample) in enhancers.iter_mut().zip(frame) {
+                let mut lane = [*sample];
+                enhancer.process_frame(&mut lane);
+                *sample = lane[0];
+            }
+        }
         soft_clip(&mut samples);
     }
     write_wav(&cli.output, spec, &samples)?;
