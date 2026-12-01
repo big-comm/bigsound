@@ -3022,6 +3022,9 @@ msgstr "Surround {channels} para receiver"
 msgid "{channels} surround for a receiver, other format"
 msgstr "Surround {channels} para receiver, outro formato"
 
+msgid "{channels} surround for a receiver, other format, output {number}"
+msgstr "Surround {channels} para receiver, outro formato, saída {number}"
+
 msgid "Digital stereo output"
 msgstr "Saída digital estéreo"
 
