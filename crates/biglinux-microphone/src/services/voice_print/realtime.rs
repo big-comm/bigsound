@@ -3,11 +3,11 @@
 //! one thread, kept in the cache by the identity of the plugin's file, so a
 //! package update measures again.
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -155,12 +155,7 @@ fn measure() -> Result<f64, String> {
         .take_stdout()
         .ok_or_else(|| "no output pipe".to_owned());
     let cost = output.and_then(|mut output| {
-        let done = crate::services::poll_readable(output.as_raw_fd(), PROBE_TIMEOUT)
-            .map_err(|e| e.to_string())?;
-        if !done {
-            return Err(format!("{ISOLATE} did not finish in {PROBE_TIMEOUT:?}"));
-        }
-        std::io::copy(&mut output, &mut std::io::sink()).map_err(|e| e.to_string())?;
+        drain(&mut output, PROBE_TIMEOUT)?;
         cpu_seconds(child.id())
     });
     if cost.is_err() {
@@ -179,6 +174,27 @@ fn measure() -> Result<f64, String> {
         .map_err(|_| "the input thread panicked".to_owned())?
         .map_err(|e| e.to_string())?;
     Ok(cost? * 60.0 / PROBE_SECONDS as f64)
+}
+
+/// Read `output` to its end within `timeout`, each read waited for with
+/// what is left of it: a tool may stall after it began to write.
+fn drain(output: &mut (impl Read + AsRawFd), timeout: Duration) -> Result<(), String> {
+    let deadline = Instant::now() + timeout;
+    let mut buffer = [0_u8; 16 * 1024];
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let readable =
+            crate::services::poll_readable(output.as_raw_fd(), left).map_err(|e| e.to_string())?;
+        if !readable {
+            return Err(format!("{ISOLATE} did not finish in {timeout:?}"));
+        }
+        match output.read(&mut buffer) {
+            Ok(0) => return Ok(()),
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error.to_string()),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -220,6 +236,28 @@ mod tests {
             .map(|bytes| f32::from_le_bytes(*bytes).abs())
             .fold(0.0_f32, f32::max);
         assert!((0.05..=0.1).contains(&peak), "{peak}");
+    }
+
+    /// Guards: regression: a tool that stalls after its first byte ends
+    /// the measurement at the deadline instead of holding it for good.
+    #[test]
+    fn output_drained_within_deadline() {
+        let (mut reader, mut writer) = std::io::pipe().unwrap();
+        let writing = std::thread::spawn(move || writer.write_all(&vec![0; 200_000]));
+        assert_eq!(drain(&mut reader, Duration::from_secs(5)), Ok(()));
+        writing.join().unwrap().unwrap();
+
+        let (mut reader, mut writer) = std::io::pipe().unwrap();
+        writer.write_all(b"x").unwrap();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            sender
+                .send(drain(&mut reader, Duration::from_millis(200)))
+                .unwrap();
+        });
+        let drained = receiver.recv_timeout(Duration::from_secs(5));
+        drop(writer);
+        assert!(matches!(drained, Ok(Err(_))), "{drained:?}");
     }
 
     /// Oracle: proc(5), where utime and stime are fields 14 and 15 and the
