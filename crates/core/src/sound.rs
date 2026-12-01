@@ -238,6 +238,8 @@ impl Sound {
     ) -> Result<T, Error> {
         let runtime = self.runtime.clone();
         let mut extra = Some(extra);
+        // Each key the change's writes touched, with the value it held.
+        let mut before: Vec<(String, Option<String>)> = Vec::new();
         #[expect(
             clippy::disallowed_methods,
             reason = "the owner of a change: it publishes the mirror under the lock"
@@ -245,15 +247,20 @@ impl Sound {
         write(
             |files| change(files, &load_profiles(), runtime.as_ref()),
             |files, publishing| {
+                if publishing == Publishing::Restore {
+                    return self.publish(DEVICES, &before).map(drop);
+                }
                 let written = self.entries_now(DEVICES)?;
-                // Restoring renders the files alone: the keys `extra` wrote
-                // belong to no file.
-                let extra = match (publishing, extra.take()) {
-                    (Publishing::Change, Some(extra)) => extra(files, &written)?,
-                    _ => Vec::new(),
+                let extra = match extra.take() {
+                    Some(extra) => extra(files, &written)?,
+                    None => Vec::new(),
                 };
                 // The profiles read again: a preset the change wrote is one.
                 let writes = mirror_writes(&written, extra, files, &load_profiles(), playable);
+                before = writes
+                    .iter()
+                    .map(|(key, _)| (key.clone(), written.get(key).cloned()))
+                    .collect();
                 self.publish(DEVICES, &writes).map(drop)
             },
         )

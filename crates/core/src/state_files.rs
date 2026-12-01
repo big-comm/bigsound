@@ -412,8 +412,8 @@ fn lock() -> Result<std::fs::File, Error> {
 pub enum Publishing {
     /// The files as the change left them.
     Change,
-    /// The files put back after the change's publish failed: the mirror may
-    /// hold part of the change, and is rendered again from them.
+    /// The change's publish failed and the files are put back: the mirror
+    /// may hold part of the change, which the caller takes back.
     Restore,
 }
 
@@ -422,7 +422,7 @@ pub enum Publishing {
 /// before letting go of the lock, so the caller writes the mirror (see
 /// [`crate::metadata::mirror_writes`]) while no other writer can. When
 /// `publish` fails, every file written is put back as it was, and
-/// `publish` runs once more with the files read back, so the mirror
+/// `publish` runs once more, as [`Publishing::Restore`], so the mirror
 /// follows them; a failure then is logged.
 ///
 /// # Errors
@@ -448,8 +448,7 @@ pub fn write<T>(
         return Ok(done);
     };
     files.undo();
-    let restored = Files::read_files(true).and_then(|back| publish(&back, Publishing::Restore));
-    if let Err(again) = restored {
+    if let Err(again) = publish(&files, Publishing::Restore) {
         crate::redact::warn(&format!(
             "the mirror may still hold the change undone: {again}"
         ));
