@@ -15,7 +15,8 @@
 
 use std::io::{self, Read, Write};
 use std::os::fd::AsRawFd;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use super::PW_CAT;
@@ -30,6 +31,9 @@ const SAMPLE_BYTES: usize = 4;
 
 /// How late the microphone plays.
 const DELAY_SECONDS: usize = 2;
+
+/// The most seconds of the recording held for the playback.
+const HELD_AT_MOST: usize = DELAY_SECONDS + 1;
 
 /// The recording of `microphone`, onto its standard output.
 fn recorder(microphone: &str) -> BigSubprocessSpec {
@@ -89,21 +93,64 @@ pub fn play_back(microphone: &str, stop: &AtomicBool) -> Result<(), String> {
 }
 
 /// Copy the recording into the playback after [`DELAY_SECONDS`] of silence,
-/// on a thread of its own, which ends as either stream does.
+/// on two threads of their own, which end as either stream does.
+///
+/// The reading never waits for the playback: the recording's pipe holds a
+/// third of a second, and a recorder that cannot write stalls its stream.
+/// What waits is held here, and past [`HELD_AT_MOST`] seconds, when the
+/// microphone's clock runs ahead of the output's, the oldest is dropped.
 fn join(streams: &mut [(&str, BigSubprocessChild)]) -> Result<(), String> {
     let [(_, player), (_, recorder)] = streams else {
         return Err("the streams did not start".into());
     };
-    let mut output = player.take_stdin().ok_or("no playback pipe")?;
-    let mut input = recorder.take_stdout().ok_or("no recording pipe")?;
+    let output = player.take_stdin().ok_or("no playback pipe")?;
+    let input = recorder.take_stdout().ok_or("no recording pipe")?;
+    relay(input, output).map_err(|e| e.to_string())
+}
+
+/// [`join`]'s two threads, from `input` to `output`.
+fn relay(
+    mut input: impl Read + Send + 'static,
+    mut output: impl Write + Send + 'static,
+) -> io::Result<()> {
+    let (heard, held) = std::sync::mpsc::channel::<Vec<u8>>();
+    let waiting = Arc::new(AtomicUsize::new(0));
+    let counted = waiting.clone();
+    std::thread::Builder::new()
+        .name("listen-back-read".into())
+        .spawn(move || -> io::Result<()> {
+            let mut buffer = vec![0_u8; 16 * 1024];
+            let mut kept = 0;
+            loop {
+                let read = input.read(&mut buffer[kept..])?;
+                if read == 0 {
+                    return Ok(());
+                }
+                kept += read;
+                // Whole samples only, so dropping a chunk keeps the framing.
+                let whole = kept - kept % SAMPLE_BYTES;
+                counted.fetch_add(whole, Ordering::Relaxed);
+                if heard.send(buffer[..whole].to_vec()).is_err() {
+                    return Ok(());
+                }
+                buffer.copy_within(whole..kept, 0);
+                kept -= whole;
+            }
+        })?;
     std::thread::Builder::new()
         .name("listen-back".into())
-        .spawn(move || -> io::Result<u64> {
+        .spawn(move || -> io::Result<()> {
             output.write_all(&vec![0; RATE * SAMPLE_BYTES * DELAY_SECONDS])?;
-            io::copy(&mut input, &mut output)
+            for chunk in held {
+                let late = waiting.fetch_sub(chunk.len(), Ordering::Relaxed);
+                if late > RATE * SAMPLE_BYTES * HELD_AT_MOST {
+                    continue;
+                }
+                output.write_all(&chunk)?;
+            }
+            Ok(())
         })
         .map(drop)
-        .map_err(|e| e.to_string())
 }
 
 /// Until standard input closes or `stop` is set; an error once a stream
@@ -129,6 +176,36 @@ fn wait(streams: &mut [(&str, BigSubprocessChild)], stop: &AtomicBool) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The recording is read while the playback still takes its silence:
+    /// a second of it passes through a pipe that holds a fraction, and the
+    /// playback gets the silence, then the recording as it was.
+    #[test]
+    fn recording_read_while_playback_waits() {
+        let (recorded, recording) = io::pipe().unwrap();
+        let (mut played, playback) = io::pipe().unwrap();
+        relay(recorded, playback).unwrap();
+        let second: Vec<u8> = (0..RATE * SAMPLE_BYTES).map(|i| (i % 251) as u8).collect();
+        let sent = second.clone();
+        let writer = std::thread::spawn(move || {
+            let mut recording = recording;
+            recording.write_all(&sent)
+        });
+        let started = std::time::Instant::now();
+        while !writer.is_finished() {
+            assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "the recording waited for the playback"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        writer.join().unwrap().unwrap();
+        let mut out = vec![0_u8; RATE * SAMPLE_BYTES * DELAY_SECONDS + second.len()];
+        played.read_exact(&mut out).unwrap();
+        let (silence, heard) = out.split_at(RATE * SAMPLE_BYTES * DELAY_SECONDS);
+        assert!(silence.iter().all(|&byte| byte == 0));
+        assert_eq!(heard, second);
+    }
 
     /// The recording stays on its microphone: never another one, never
     /// moved; the playback is linked to nothing of it.
