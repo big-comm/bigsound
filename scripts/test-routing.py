@@ -659,6 +659,7 @@ def check_default_device(m):
     wait_for(lambda: 'graph: live' in m.cli('status'), 'status shows the playing graph live', seconds=5)
     print('ok - the graph shows live once it plays again, with no later event')
     assert m.processing_entry() is True
+    check_graph_while_suspended(m)
 
     # An echo canceler's reference, as the microphone app's loader names it,
     # capturing the laptop's monitor. The app's WirePlumber policy, when it
@@ -684,6 +685,24 @@ def check_default_device(m):
     m.run('pactl', 'set-sink-volume', LAPTOP, '100%')
     m.expect_level(True, 'full volume again')
     return processed
+
+
+def check_graph_while_suspended(m):
+    """A graph loaded while its output is suspended plays the output's
+    controls once it starts: PipeWire drops those sent before the node has
+    a format."""
+    m.stop_playing()
+    wait_for(lambda: m.node_state(LAPTOP) == 'suspended', 'the laptop suspends with nothing playing')
+    # Studio Reference plays no HRTF set: another graph than the laptop's.
+    m.cli('profile', 'apply', 'Studio Reference')
+    wait_for(lambda: '/' not in (m.metadata().get('listening') or {}).get('graph', '/'),
+             'the graph without a set loaded while suspended')
+    m.play()
+    wait_for(lambda: m.graph_holds(LAPTOP, m.profiles['Studio Reference']),
+             'the laptop starts with the controls of Studio Reference')
+    m.cli('profile', 'apply', PROFILE[LAPTOP])
+    m.expect(LAPTOP, 'the laptop profile again')
+    print('ok - a graph loaded while its output is suspended starts with its controls')
 
 
 def check_bluetooth(m):

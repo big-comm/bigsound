@@ -1591,22 +1591,29 @@ changed ("node-removed", { output ("node-removed"), reference ("node-removed"), 
 end)
 
 -- A microphone that leaves "suspended" starts its plugins (see the top).
-changed ("microphone-started", { microphone ("node-state-changed"), canceler ("node-state-changed") },
+-- A graph sent before its node had a format starts with it, but the
+-- controls sent with it are lost and Props keeps none: they go again as
+-- the node leaves "suspended".
+changed ("node-started", { output ("node-state-changed"), reference ("node-state-changed"),
+    microphone ("node-state-changed"), canceler ("node-state-changed") },
     function (event)
-  if event:get_properties () ["event.subject.new-state"] == "suspended" then
-    return
-  end
+  local properties = event:get_properties ()
   local key = serial (event)
-  if nodes [key] and nodes [key].canceller then
+  local node = nodes [key]
+  if node == nil or properties ["event.subject.new-state"] == "suspended" then
+    return
+  elseif node.canceller then
     arm_hosted (echo, GTCRN)
     arm_canceler_voxlock (key)
-  elseif held [key] then
-    arm (labels_of (held [key].text))
+  elseif node.microphone then
+    if held [key] then
+      arm (labels_of (held [key].text))
+    end
+  elseif properties ["event.subject.old-state"] ~= "suspended" then
+    return
   end
-  -- A graph sent before the node had a format starts with it, but the
-  -- controls sent with it are lost and Props keeps none: send them again.
   if held [key] and next (held [key].params) then
-    set_controls (nodes [key].proxy, held [key].params)
+    set_controls (node.proxy, held [key].params)
   end
 end)
 
