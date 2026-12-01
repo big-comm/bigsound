@@ -41,6 +41,21 @@ jobs:
           persist-credentials: false
       - name: Trust the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Install BigLinux's noise filters
+        # The microphone graphs load the denoisers and the echo canceler of
+        # speech-enhancement-native, which BigLinux ships and Arch does not;
+        # its packages are signed by this key.
+        run: |
+          key=0AA022108998AA79A5C4997C45EC44879815E2A6
+          pacman-key --keyserver hkps://keyserver.ubuntu.com --recv-keys "$key"
+          pacman-key --lsign-key "$key"
+          cat >> /etc/pacman.conf <<'EOF'
+
+          [biglinux-stable]
+          SigLevel = PackageRequired
+          Server = https://packages.biglinux.com.br/$repo/$arch
+          EOF
+          pacman -Sy --noconfirm deepfilternet3-native dpdfnet-native gtcrn-aec-native
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
       - name: Validation suite
         env:
