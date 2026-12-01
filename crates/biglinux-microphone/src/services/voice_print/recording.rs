@@ -279,6 +279,16 @@ pub fn record(
         ));
     }
     let voice = super::voice_file().ok_or("no data directory to keep the voice in")?;
+    // Held from the unfiltered graph to its restoration: a second recording
+    // would have its take filtered by the first one's restore.
+    let _recording = crate::config::storage::SettingsLock::at(
+        &crate::config::settings_file().with_extension("recording.lock"),
+        std::time::Duration::ZERO,
+    )
+    .map_err(|e| match e.kind() {
+        std::io::ErrorKind::WouldBlock => "another voice recording is running".to_owned(),
+        _ => e.to_string(),
+    })?;
     let key = mirror::script_key(microphone);
     let recorded = mirror::publish_for_voice_recording(key.as_deref())
         .map_err(|e| e.to_string())
