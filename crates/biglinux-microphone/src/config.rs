@@ -121,15 +121,27 @@ impl AppSettings {
         let content = match read_to_string(path) {
             Ok(content) => content,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
-            Err(error) => return Err(error),
+            Err(error) => {
+                return Err(io::Error::new(
+                    error.kind(),
+                    format!("{}: {error}", path.display()),
+                ));
+            }
         };
-        let mut value: serde_json::Value = serde_json::from_str(&content)
-            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        if !value.is_object() {
-            return Err(io::Error::new(
+        // BigSound's window words a file refused this way as damaged.
+        let damaged = |error: &dyn std::fmt::Display| {
+            io::Error::new(
                 io::ErrorKind::InvalidData,
-                "settings must be a JSON object",
-            ));
+                format!(
+                    "{} cannot be read ({error}), so nothing was changed: fix the file or move it away",
+                    path.display()
+                ),
+            )
+        };
+        let mut value: serde_json::Value =
+            serde_json::from_str(&content).map_err(|error| damaged(&error))?;
+        if !value.is_object() {
+            return Err(damaged(&"settings must be a JSON object"));
         }
         // Older standalone settings only had the switch. An explicit off
         // remains off when the automatic mode is introduced.
@@ -154,8 +166,7 @@ impl AppSettings {
             output.remove("requested");
             retired_global_filter = output.remove("enabled") == Some(serde_json::Value::Bool(true));
         }
-        let mut settings: Self = serde_json::from_value(value)
-            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        let mut settings: Self = serde_json::from_value(value).map_err(|error| damaged(&error))?;
         settings.ui.output_filter_notice |= retired_global_filter;
         // Only my voice is a microphone's alone.
         settings.output_filter.noise_reduction.only_my_voice = false;
@@ -172,7 +183,7 @@ impl AppSettings {
     /// Read-only compatibility entry point. Writers use load_strict instead.
     pub fn load_from(path: &Path) -> Self {
         Self::load_from_strict(path).unwrap_or_else(|error| {
-            error!("settings: could not read {}: {error}", path.display());
+            error!("settings: {error}");
             Self::default()
         })
     }
@@ -300,6 +311,30 @@ mod tests {
         assert_eq!(kept["noise_reduction"]["only_my_voice"], true);
         assert_eq!(MicrophoneChain::parse(&kept).unwrap(), chain);
         assert!(chain.view(true).only_my_voice);
+    }
+
+    /// Each way a file fails to parse is refused naming it, in the words
+    /// BigSound's window reads as a damaged file (core's state_files.rs).
+    #[test]
+    fn damaged_file_refused_by_name() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        for damaged in [
+            &b"{\"mic\":"[..],
+            b"[]",
+            br#"{"compressor":{"enabled":"yes"}}"#,
+        ] {
+            atomic_write_private(&path, damaged).unwrap();
+            let error = AppSettings::load_from_strict(&path)
+                .unwrap_err()
+                .to_string();
+            let named = format!("{} cannot be read (", path.display());
+            assert!(error.starts_with(&named), "{error}");
+            assert!(
+                error.ends_with("so nothing was changed: fix the file or move it away"),
+                "{error}"
+            );
+        }
     }
 
     #[test]

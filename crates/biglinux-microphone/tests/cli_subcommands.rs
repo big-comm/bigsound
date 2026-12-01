@@ -146,17 +146,27 @@ fn settings_dump_returns_pretty_json() {
     }
 }
 
+/// The error names the file in the words BigSound's window reads as a
+/// damaged file (core's state_files.rs).
 #[test]
 fn corrupt_settings_reported_and_kept() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("biglinux-microphone/settings.json");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, "{broken").unwrap();
+    let damaged = format!("error: {} cannot be read (", path.display());
     for args in [&["settings"][..], &["profile", "list"][..]] {
         let out = run(args, dir.path());
         assert_eq!(out.status.code(), Some(1), "{args:?}");
         assert!(out.stdout.is_empty(), "{args:?}");
-        assert!(!out.stderr.is_empty(), "{args:?}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.starts_with(&damaged), "{args:?}: {stderr}");
+        assert!(
+            stderr
+                .trim_end()
+                .ends_with("so nothing was changed: fix the file or move it away"),
+            "{args:?}: {stderr}"
+        );
     }
     // The doctor names the file it cannot read rather than judge defaults.
     let doctor = run(&["doctor"], dir.path());
