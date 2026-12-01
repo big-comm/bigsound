@@ -279,7 +279,10 @@ const FILE_KEYS: [&str; 6] = ["version", "name", "description", "base", "params"
 /// When serde cannot write the profile, which holds only finite numbers
 /// and strings.
 pub fn preset_file(profile: &Profile, sofa_file: Option<&[u8]>) -> serde_json::Result<String> {
-    let json = serde_json::to_value(profile)?;
+    let mut json = serde_json::to_value(profile)?;
+    // A profile an older release or a person named past the preset rule
+    // goes out under a name an import takes.
+    json["name"] = file_name(&profile.name).into();
     let mut file: serde_json::Value = FILE_KEYS
         .iter()
         .filter_map(|&key| Some((key.to_string(), json.get(key)?.clone())))
@@ -289,6 +292,13 @@ pub fn preset_file(profile: &Profile, sofa_file: Option<&[u8]>) -> serde_json::R
         sofa["data"] = glib::base64_encode(bytes).to_string().into();
     }
     serde_json::to_string_pretty(&file)
+}
+
+/// `name` as a preset file carries it: without spaces at either end and
+/// cut to [`PRESET_NAME_LIMIT`] characters.
+fn file_name(name: &str) -> String {
+    let cut: String = name.trim().chars().take(PRESET_NAME_LIMIT).collect();
+    cut.trim_end().to_owned()
 }
 
 /// What a device playing `preset` takes once it is deleted, and whether
@@ -713,6 +723,25 @@ mod tests {
             assert_eq!(read.hrtf, profile.hrtf, "{label}");
             assert_eq!(read.version, PROFILE_VERSION, "{label}");
             assert_eq!(embedded, sofa_file, "{label}");
+        }
+    }
+
+    /// A listed profile whose name breaks the preset rule exports under one
+    /// an import takes.
+    #[test]
+    fn exported_old_names_import() {
+        let profiles = crate::profiles::bundled_profiles();
+        for (name, wanted) in [
+            (" padded ".to_owned(), "padded".to_owned()),
+            ("x".repeat(70), "x".repeat(PRESET_NAME_LIMIT)),
+        ] {
+            let profile = Profile {
+                name,
+                preset: None,
+                ..profiles["Headphones"].clone()
+            };
+            let file = preset_file(&profile, None).unwrap();
+            assert_eq!(parse_preset(&file).unwrap().0.name, wanted);
         }
     }
 
