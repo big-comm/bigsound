@@ -187,7 +187,8 @@ impl VolumeLine {
     }
 
     /// Show `volume`, of `node` when it is a node's, unless the person holds
-    /// the scale; none rests the line at 0, unmuted.
+    /// the scale. No node rests the line at 0, unmuted; a node whose level
+    /// has not arrived keeps the value shown.
     pub fn show(&self, node: Option<GlobalId>, volume: Option<&Volume>) {
         self.node.set(node);
         self.mute.set_sensitive(volume.is_some());
@@ -200,7 +201,7 @@ impl VolumeLine {
                 self.scale.set_value(percent.round());
             }
             self.mute.set_active(volume.muted);
-        } else {
+        } else if node.is_none() && !mixer::held(&self.scale) {
             self.scale.set_value(0.0);
             self.mute.set_active(false);
         }
