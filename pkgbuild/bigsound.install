@@ -44,7 +44,9 @@ _retire_microphone_links() {
 post_upgrade() {
     # The microphone filter came into BigSound in 26.11.18. Where its old
     # package had enabled it, or this BigSound predates it, the reconcile unit
-    # is enabled; where an administrator had disabled it, it stays off.
+    # is enabled; where an administrator disabled it in BigSound, it stays off.
+    # The old package enabled it again at each of its upgrades, so there only a
+    # mask kept it off, and a preset leaves a masked unit alone.
     if _retire_microphone_links || (($(vercmp "$2" 26.11.18) < 0)); then
         systemctl --global preset biglinux-microphone.service
     fi
@@ -52,15 +54,18 @@ post_upgrade() {
     # user by a link in /etc (by one in /usr/lib before 26.11.15). Its link
     # goes, by hand as no unit file is left for it. Coming from such a package
     # where it was enabled, the units that replace it are enabled; where an
-    # administrator had disabled it, they stay off. A link a later package
-    # failed to remove says nothing of them, which an administrator may have
-    # disabled since. A second run finds no link and changes nothing.
+    # administrator had disabled it, or masked it, which was the only way while
+    # /usr/lib wanted it, they stay off. A link a later package failed to
+    # remove says nothing of them, which an administrator may have disabled
+    # since. A second run finds no link and changes nothing.
     local daemon=/etc/systemd/user/default.target.wants/bigsound-daemon.service linked=0
     if [[ -L $daemon ]]; then
         rm -f -- "$daemon"
         linked=1
     fi
-    if (($(vercmp "$2" 26.11.15) < 0)) || ((linked && $(vercmp "$2" 26.11.18) < 0)); then
+    if [[ $(readlink /etc/systemd/user/bigsound-daemon.service) == /dev/null ]]; then
+        :
+    elif (($(vercmp "$2" 26.11.15) < 0)) || ((linked && $(vercmp "$2" 26.11.18) < 0)); then
         systemctl --global preset bigsound-sync.service bigsound-faults.path
         echo '==> BigSound no longer runs a service of its own. In a session'
         echo '==> open during the upgrade, log out and back in, or run:'

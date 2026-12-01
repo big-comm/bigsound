@@ -83,7 +83,15 @@ if [[ -L $daemon || $(<"$root/systemctl.log") != *'--global preset bigsound-sync
     echo 'an upgrade from the daemon did not enable the units that replace it' >&2
     exit 1
 fi
-printf 'Install: %d links of retired units removed, %d others and a plain file kept, a second upgrade changes nothing, units preset only coming from the daemon\n' \
+# Before 26.11.15 /usr/lib wanted the daemon, and a mask was the only way off.
+: >"$root/systemctl.log"
+ln -s /dev/null "$etc/bigsound-daemon.service"
+upgrade 26.11.14-0000 >/dev/null
+if [[ $(<"$root/systemctl.log") == *bigsound-sync* ]]; then
+    echo 'an upgrade from a masked daemon enabled the units that replace it' >&2
+    exit 1
+fi
+printf 'Install: %d links of retired units removed, %d others and a plain file kept, a second upgrade changes nothing, units preset only coming from an unmasked daemon\n' \
     "${#retired[@]}" "${#kept[@]}"
 
 # scripts/install.sh for a person: the stand-ins take the place of the build,
