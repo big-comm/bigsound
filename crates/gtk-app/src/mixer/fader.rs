@@ -30,14 +30,14 @@ impl Fader {
         scale.add_mark(100.0, gtk::PositionType::Top, None);
         let hint = gtk::Revealer::new();
         hint.set_halign(gtk::Align::End);
-        let value = volume_number(&hint, &scale.adjustment());
-        value.add_css_class("strip-value");
         let band = Band::new(&scale);
         let overlay = gtk::Overlay::builder()
             .child(&scale)
             .hexpand(true)
             .valign(gtk::Align::Center)
             .build();
+        let value = volume_number(&hint, &scale.adjustment(), &overlay);
+        value.add_css_class("strip-value");
         overlay.add_overlay(&band.area);
         let fader = Rc::new(Fader {
             scale,

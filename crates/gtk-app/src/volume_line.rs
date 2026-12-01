@@ -66,7 +66,7 @@ impl VolumeLine {
         scale.set_draw_value(false);
         scale.add_css_class("volume");
         let hint = gtk::Revealer::builder().halign(gtk::Align::End).build();
-        let percent = mixer::volume_number(&hint, &scale.adjustment());
+        let percent = mixer::volume_number(&hint, &scale.adjustment(), &scale);
         let line = gtk::Box::builder().spacing(10).build();
         line.append(&mute);
         line.append(&scale);
@@ -193,7 +193,6 @@ impl VolumeLine {
         self.node.set(node);
         self.mute.set_sensitive(volume.is_some());
         self.scale.set_sensitive(volume.is_some());
-        self.percent.set_sensitive(volume.is_some());
         self.muted.set(volume.is_some_and(|volume| volume.muted));
         self.updating.set(true);
         if let Some(volume) = volume {
