@@ -578,7 +578,7 @@ fn level_and_mute_land(audio: &AudioConnection, speakers: u32) {
         node: speakers,
         percent: 40.0,
     });
-    wait_for_graph(audio, "the level after the unmute", |graph| {
+    let graph = wait_for_graph(audio, "the level after the unmute", |graph| {
         graph
             .volume_of(speakers)
             .is_some_and(|level| (level.percent() - 40.0).abs() < 1.0)
@@ -586,6 +586,24 @@ fn level_and_mute_land(audio: &AudioConnection, speakers: u32) {
     assert_eq!(
         witness(&["pactl", "get-sink-mute", "test_speakers"]),
         "Mute: no"
+    );
+
+    // A command read from another connection's graph is dropped: its ids
+    // could name other objects now.
+    audio.send(AudioCommand::Within {
+        generation: graph.generation() + 1,
+        command: Box::new(AudioCommand::SetVolume {
+            node: speakers,
+            percent: 10.0,
+        }),
+    });
+    audio.send(AudioCommand::Roundtrip);
+    wait_for(audio, "the roundtrip", |event| {
+        matches!(event, AudioEvent::RoundtripDone).then_some(())
+    });
+    assert!(
+        (witnessed_percent("test_speakers") - 40.0).abs() < 1.5,
+        "a command of another connection was applied"
     );
 }
 

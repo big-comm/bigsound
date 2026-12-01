@@ -102,7 +102,8 @@ pub(super) fn apply(building: &Rc<Building>, command: &AudioCommand) {
         AudioCommand::Extension(_)
         | AudioCommand::Roundtrip
         | AudioCommand::Reconnect
-        | AudioCommand::Shutdown => {}
+        | AudioCommand::Shutdown
+        | AudioCommand::Within { .. } => {}
     }
 }
 
@@ -196,7 +197,8 @@ fn level_change(command: &AudioCommand) -> Option<(Level, LevelChange<'_>)> {
         | AudioCommand::Roundtrip
         | AudioCommand::Extension(_)
         | AudioCommand::Reconnect
-        | AudioCommand::Shutdown => return None,
+        | AudioCommand::Shutdown
+        | AudioCommand::Within { .. } => return None,
         #[cfg(feature = "spectrum")]
         AudioCommand::WatchSpectrum { .. } => return None,
     })

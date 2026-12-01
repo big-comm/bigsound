@@ -349,6 +349,60 @@ pub enum AudioCommand {
     Reconnect,
     /// Stop the thread. Sent for you when the connection is dropped.
     Shutdown,
+    /// `command`, read from the graph of connection `generation`
+    /// ([`Graph::generation`]); dropped once another connection holds the
+    /// server, which hands its ids to other objects. See
+    /// [`AudioCommand::names_objects`].
+    Within {
+        /// The generation of the graph `command` was read from.
+        generation: u64,
+        /// A command that [`AudioCommand::names_objects`].
+        command: Box<AudioCommand>,
+    },
+}
+
+impl AudioCommand {
+    /// Whether the command names a node or card by its id, which only the
+    /// connection that read it can resolve.
+    #[must_use]
+    pub fn names_objects(&self) -> bool {
+        match self {
+            Self::SetVolume { .. }
+            | Self::SetMuted { .. }
+            | Self::SetDefaultSink { .. }
+            | Self::SetDefaultSource { .. }
+            | Self::PlayOn { .. }
+            | Self::RecordFrom { .. }
+            | Self::ChooseOutput { .. }
+            | Self::ChooseProfile { .. }
+            | Self::SetChannels { .. }
+            | Self::SetLatencyOffset { .. }
+            | Self::SetFormats { .. }
+            | Self::SetBluetoothCodec { .. }
+            | Self::SetMonitorVolume { .. }
+            | Self::SetMonitorMuted { .. }
+            | Self::SetMonitorChannels { .. }
+            | Self::TestTone { .. }
+            | Self::HearingTone { .. }
+            | Self::TestDevice { .. }
+            | Self::End { .. } => true,
+            // A meter on an id gone shows nothing, and the reader asks again
+            // with each reading.
+            Self::WatchLevels { .. }
+            | Self::SetSetting { .. }
+            | Self::SetSystemSoundsVolume { .. }
+            | Self::SetSystemSoundsMuted { .. }
+            | Self::SetSystemSoundsChannels { .. }
+            | Self::SetMetadata { .. }
+            | Self::Roundtrip
+            | Self::Extension(_)
+            | Self::Reconnect
+            | Self::Shutdown
+            | Self::Within { .. } => false,
+            #[cfg(feature = "spectrum")]
+            Self::WatchSpectrum { .. } => false,
+        }
+    }
 }
 
 /// `-ENOENT` as the server reports it: the object a message named is not there.
@@ -446,6 +500,8 @@ struct Building {
     /// A shutdown had the extension undo its changes: nothing settles them
     /// again on the way out.
     undone: Cell<bool>,
+    /// The connection's number, one more for each: see [`Graph::generation`].
+    generation: Cell<u64>,
     /// The sequence numbers of the roundtrips [`AudioCommand::Roundtrip`]
     /// asked for and the server has not answered yet.
     roundtrips: RefCell<Vec<i32>>,
@@ -596,6 +652,7 @@ impl Building {
             extension: RefCell::new(extension),
             leaving: Cell::new(None),
             undone: Cell::new(false),
+            generation: Cell::new(0),
             roundtrips: RefCell::new(Vec::new()),
         }
     }
@@ -704,6 +761,16 @@ pub(crate) fn run(
             }
             AudioCommand::Extension(own) => building.extension_command(own),
             AudioCommand::Roundtrip => building.roundtrip(),
+            AudioCommand::Within {
+                generation,
+                command,
+            } => {
+                if generation == building.generation.get() && command.names_objects() {
+                    command::apply(&building, &command);
+                } else {
+                    log::info!("audio: dropping {command:?}, read from an earlier connection");
+                }
+            }
             command => command::apply(&building, &command),
         }
     });
@@ -797,6 +864,9 @@ fn connect(
     let registry = core
         .get_registry_rc()
         .map_err(|error| format!("registry: {error}"))?;
+    let generation = building.generation.get() + 1;
+    building.generation.set(generation);
+    building.graph.borrow_mut().set_generation(generation);
     building.core.replace(Some(core.clone()));
     building.registry.replace(Some(registry.clone()));
 

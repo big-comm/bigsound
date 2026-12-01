@@ -298,6 +298,9 @@ pub struct Link {
 /// The whole graph, as one live reading.
 #[derive(Debug, Default, Clone)]
 pub struct Graph {
+    /// Which connection read it: one more for each, since a server that
+    /// comes back hands the same ids to other objects.
+    generation: u64,
     nodes: HashMap<GlobalId, Node>,
     ports: HashMap<GlobalId, Port>,
     links: HashMap<GlobalId, Link>,
@@ -500,6 +503,16 @@ impl Graph {
     #[must_use]
     pub fn bluetooth_codec(&self, card: GlobalId) -> Option<u32> {
         self.bluetooth_codec.get(&card).copied()
+    }
+
+    /// Which connection read this graph; see [`crate::AudioCommand::Within`].
+    #[must_use]
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    pub(crate) fn set_generation(&mut self, generation: u64) {
+        self.generation = generation;
     }
 
     /// Which job a card is doing, once it has said.

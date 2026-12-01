@@ -231,8 +231,20 @@ impl Audio {
         self.announce();
     }
 
+    /// Send `command`; one naming objects goes with the generation of the
+    /// reading it was made from, so a server that came back since drops it
+    /// instead of applying it to whatever now holds those ids.
     pub fn send(&self, command: AudioCommand) {
-        self.connection.send(command);
+        let generation = self.graph.borrow().as_ref().map(Graph::generation);
+        match generation {
+            Some(generation) if command.names_objects() => {
+                self.connection.send(AudioCommand::Within {
+                    generation,
+                    command: Box::new(command),
+                });
+            }
+            _ => self.connection.send(command),
+        }
     }
 
     /// Where every reading goes, and `None` while there is none.
