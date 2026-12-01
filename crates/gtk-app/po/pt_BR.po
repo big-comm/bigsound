@@ -1189,11 +1189,11 @@ msgstr "A pasta Meus arquivos não está definida, então suas cópias da config
 msgid "BigSound's configuration is not installed."
 msgstr "A configuração do BigSound não está instalada."
 
-msgid "BigSound's enhancements script is not installed."
-msgstr "O script de processamento do BigSound não está instalado."
+msgid "BigSound's script {file} is not installed."
+msgstr "O script {file} do BigSound não está instalado."
 
-msgid "An old copy of BigSound's enhancements script hides the current one."
-msgstr "Uma cópia antiga do script de processamento do BigSound esconde o atual."
+msgid "An old copy of BigSound's script {file} hides the current one."
+msgstr "Uma cópia antiga do script {file} do BigSound esconde o atual."
 
 msgid "The script that highlights the voice is not installed."
 msgstr "O script da voz mais clara não está instalado."

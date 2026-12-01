@@ -223,7 +223,7 @@ between versions:
 | `id` | What it checks | `values` |
 |---|---|---|
 | `files.home` | `HOME` points to a folder (only appears as a problem) | `variables`: the variables without an absolute path |
-| `files.drop-in`, `files.script`, `files.voice-script` | WirePlumber's configuration, scripts (`files.script` once per script) and voice script are installed once | `path` (or `null` if missing), `shadowed`: the copies it hides |
+| `files.drop-in`, `files.script`, `files.voice-script` | WirePlumber's configuration, scripts (`files.script` once per script) and voice script are installed once | `file`: the file's name, `path` (or `null` if missing), `shadowed`: the copies it hides |
 | `pipewire.dump` | `pw-dump` answered (only appears as a problem) | `error` |
 | `plugins.load` | The plugins load and describe themselves | `count`; in a problem, `path`, `label` and `error` |
 | `plugins.search-path` | PipeWire and WirePlumber find the plugins on the LADSPA path | `host`, `search_path`, `outside`: the plugins outside it |

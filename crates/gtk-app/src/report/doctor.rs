@@ -161,7 +161,7 @@ impl Fix {
 }
 
 /// A problem with WirePlumber's files, `files.*`, in plain words: one of
-/// the three missing, or shadowed by an old copy, or HOME unset.
+/// them missing, or shadowed by an old copy, or HOME unset.
 fn file_point(check: &Check) -> String {
     let missing = check
         .values
@@ -173,10 +173,10 @@ fn file_point(check: &Check) -> String {
         ),
         "files.drop-in" if missing => tr("BigSound's configuration is not installed."),
         "files.drop-in" => tr("An old copy of BigSound's configuration hides the current one."),
-        "files.script" if missing => tr("BigSound's enhancements script is not installed."),
-        "files.script" => {
-            tr("An old copy of BigSound's enhancements script hides the current one.")
-        }
+        "files.script" if missing => tr("BigSound's script {file} is not installed.")
+            .replace("{file}", fault_label(check, "file")),
+        "files.script" => tr("An old copy of BigSound's script {file} hides the current one.")
+            .replace("{file}", fault_label(check, "file")),
         "files.voice-script" if missing => {
             tr("The script that highlights the voice is not installed.")
         }
@@ -217,7 +217,8 @@ fn graph_point(check: &Check) -> (String, Option<Fix>) {
     }
 }
 
-/// The plugin label in value `name` of `check`, "" without one.
+/// The text of value `name` of `check`, a plugin label or a file name, ""
+/// without one.
 fn fault_label<'a>(check: &'a Check, name: &str) -> &'a str {
     check
         .values
@@ -508,8 +509,16 @@ mod tests {
         let cases = [
             (
                 "files.script",
-                json!({"path": null}),
-                "BigSound's enhancements script is not installed.",
+                json!({"file": "multi-output.lua", "path": null, "shadowed": []}),
+                "BigSound's script multi-output.lua is not installed.",
+                None,
+            ),
+            (
+                "files.script",
+                json!({"file": "reopen-chosen.lua",
+                    "path": "/home/ana/.local/share/wireplumber/scripts/bigsound/reopen-chosen.lua",
+                    "shadowed": ["/usr/share/wireplumber/scripts/bigsound/reopen-chosen.lua"]}),
+                "An old copy of BigSound's script reopen-chosen.lua hides the current one.",
                 None,
             ),
             (
