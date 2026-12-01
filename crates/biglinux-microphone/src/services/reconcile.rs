@@ -8,7 +8,7 @@ use bigsound_core::microphone_chains::MicrophoneChains;
 use serde_json::Value;
 
 use super::pipewire;
-use crate::config::{AppSettings, NoiseModel};
+use crate::config::AppSettings;
 use crate::pipeline::{self, capture};
 
 /// Configuration and observed endpoints are separate: an idle source is ready
@@ -99,7 +99,8 @@ fn status_from_graph(
         .flatten();
     let model = told
         .and_then(|(_, told)| told.model.as_deref())
-        .and_then(NoiseModel::parse)
+        .and_then(capture::graph_parts)
+        .and_then(|(model, _)| model)
         .map(u8::from);
     let hosted = |told: &Hosted| serde_json::json!({ "loaded": told.loaded, "reason": told.reason, "fault": told.fault });
     serde_json::json!({
@@ -160,7 +161,7 @@ pub fn apply(settings: &AppSettings) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::MicrophoneChain;
+    use crate::config::{MicrophoneChain, NoiseModel};
 
     const MICROPHONE: &str = "alsa_input.usb-mic.mono";
 
@@ -273,6 +274,20 @@ mod tests {
             status_of(&settings, None, Some(&voice))["audio_available"],
             false
         );
+    }
+
+    /// Only my voice after the noise filter plays `dfn3-voxlock`, whose noise
+    /// model is DFN3; VoxLock alone runs none.
+    #[test]
+    fn status_reads_the_model_before_voxlock() {
+        let mut settings = AppSettings::default();
+        settings.noise_reduction.only_my_voice = true;
+        let chained = told(capture::VOICE_GRAPH, Some("dfn3-voxlock"), None);
+        let status = status_of(&settings, Some(&graph_with(Some(30.0))), Some(&chained));
+        assert_eq!(status["effective_model"], u8::from(NoiseModel::Dfn3));
+        let alone = told(capture::VOICE_GRAPH, Some(capture::VOXLOCK_GRAPH), None);
+        let status = status_of(&settings, Some(&graph_with(Some(30.0))), Some(&alone));
+        assert!(status["effective_model"].is_null());
     }
 
     /// While the canceler captures the microphone, the graph and its

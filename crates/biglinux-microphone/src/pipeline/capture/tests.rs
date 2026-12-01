@@ -393,6 +393,11 @@ fn graph_texts_start_at_rendered_defaults() {
             serde_json::from_value(json!({ "noise_reduction": noise })).unwrap();
         let rendered = every_microphone(&settings, None);
         assert_eq!(rendered["model"], model);
+        let nr = &settings.noise_reduction;
+        assert_eq!(
+            graph_parts(model),
+            Some((nr.enabled.then_some(nr.model), nr.only_my_voice))
+        );
         let mut wanted: BTreeMap<String, f64> = rendered["params"]
             .as_object()
             .unwrap()
