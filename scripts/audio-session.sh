@@ -34,10 +34,16 @@ if [[ $# -lt 1 ]] || ! command -v "$1" >/dev/null 2>&1; then
 	echo "usage: audio-session.sh [--fixtures] <command> [args…]" >&2
 	exit 2
 fi
-if [[ $fixtures == 1 ]] && ! command -v pw-loopback >/dev/null 2>&1; then
-	echo "SKIP audio-session: --fixtures needs pw-loopback." >&2
-	exit 2
+if [[ $fixtures == 1 ]]; then
+	for tool in pw-loopback pactl pipewire-pulse; do
+		if ! command -v "$tool" >/dev/null 2>&1; then
+			echo "SKIP audio-session: --fixtures needs $tool." >&2
+			exit 2
+		fi
+	done
 fi
+
+exec 3<&0
 
 # Terse: this stands in for XDG_RUNTIME_DIR and socket paths under it have to
 # fit 108 bytes.
@@ -45,8 +51,9 @@ runtime_dir="$(mktemp -d "${TMPDIR:-/tmp}/ba.XXXXXX")"
 chmod 700 "$runtime_dir"
 
 cleanup() {
-	# Reverse order of starting: the clients before the daemon that serves them.
-	for pid in "${mic_pid:-}" "${hdmi_pid:-}" "${speakers_pid:-}" "${pulse_pid:-}" \
+	# Reverse order of starting: the command, then the clients before the
+	# daemon that serves them.
+	for pid in "${command_pid:-}" "${mic_pid:-}" "${hdmi_pid:-}" "${speakers_pid:-}" "${pulse_pid:-}" \
 		"${wireplumber_pid:-}" "${pipewire_pid:-}" "${bus_pid:-}"; do
 		if [[ -n "$pid" ]]; then
 			kill "$pid" 2>/dev/null || true
@@ -59,7 +66,11 @@ cleanup() {
 # the same reason: bash defers a trap until the foreground child finishes, so a
 # session with `sleep 900` in front would ignore the signal meant to tear it
 # down and leave a daemon behind.
-trap cleanup EXIT INT TERM
+# A signal ends the script with its status, through the one EXIT cleanup,
+# rather than returning into the setup or the wait after the teardown.
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # A private session bus with an empty servicedir: WirePlumber asks for
 # `org.freedesktop.ReserveDevice1` and for BlueZ, and neither may reach the real
@@ -85,6 +96,12 @@ export DBUS_SESSION_BUS_ADDRESS
 bus_pid="$(<"$runtime_dir/bus.pid")"
 
 export XDG_RUNTIME_DIR="$runtime_dir"
+# Every client of this session, the command's included, reaches its daemons
+# and no other: an inherited remote, runtime directory or Pulse server would
+# name the person's own session.
+unset PIPEWIRE_REMOTE PULSE_RUNTIME_PATH
+export PIPEWIRE_RUNTIME_DIR="$runtime_dir"
+export PULSE_SERVER="unix:$runtime_dir/pulse/native"
 export XDG_CONFIG_HOME="$runtime_dir/config"
 export XDG_STATE_HOME="$runtime_dir/state"
 mkdir -p "$XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d" "$XDG_STATE_HOME"
@@ -178,7 +195,7 @@ if [[ $fixtures == 1 ]]; then
 		fi
 		sleep 0.1
 	done
-	if [[ $nodes != *test_mic* ]]; then
+	if [[ $nodes != *test_speakers* || $nodes != *test_hdmi* || $nodes != *test_mic* ]]; then
 		echo "FAIL audio-session: the fixture nodes never appeared" >&2
 		exit 1
 	fi
@@ -208,8 +225,11 @@ export AUDIO_SESSION_PIPEWIRE_PID="$pipewire_pid"
 # `setsid`, a subshell forked for a redirection), and killing that leaves the
 # script orphaned with its daemons alive. This is the pid to signal.
 echo "audio-session: private session at $runtime_dir (pid $$)" >&2
-"$@" &
+# The caller's standard input, which bash would replace with /dev/null for a
+# command in the background.
+"$@" <&3 &
+command_pid=$!
 # `wait` rather than running it in front: bash cannot act on a signal while a
 # foreground child is running, and `set -e` hands the command's exit code on
 # from here, so nothing is lost by stepping aside.
-wait $!
+wait "$command_pid"
