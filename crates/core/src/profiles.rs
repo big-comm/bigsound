@@ -7,6 +7,7 @@ use crate::controls::{
 };
 use crate::correction::Corrections;
 use crate::head_model::Hrtf;
+use crate::presets::{preset_name_rule, valid_preset_name};
 use crate::redact::warn;
 use crate::state_files::{load_state, user_profiles_dir};
 use big_bass::control::hrtf;
@@ -214,10 +215,6 @@ pub(crate) const PROFILE_FILE_LIMIT: usize = 64 * 1024;
 /// is logged.
 pub(crate) const DIRECTORY_LIMIT: usize = 1024;
 
-pub(crate) fn valid_display_name(name: &str) -> bool {
-    !name.trim().is_empty() && name.len() <= 128 && !name.chars().any(char::is_control)
-}
-
 /// Drop any `params` key that doesn't appear in the canonical PARAMS
 /// list, and reject keys that obviously look hostile (control chars,
 /// excessively long). Loaded profiles can come from anywhere on disk,
@@ -264,11 +261,13 @@ pub fn load_profiles() -> HashMap<String, Profile> {
             let Some(mut p) = read else {
                 continue;
             };
-            if !valid_display_name(&p.name) {
+            // The rule a save and a rename follow, so every preset written
+            // is listed again.
+            if !valid_preset_name(&p.name) {
                 warn(&format!(
-                    "ignoring {}: its name is empty, longer than 128 bytes \
-                     or has control characters",
-                    path.display()
+                    "ignoring {}: {}",
+                    path.display(),
+                    preset_name_rule()
                 ));
                 continue;
             }
@@ -445,7 +444,7 @@ mod tests {
             );
         }
         for profile in bundled_profiles().into_values() {
-            assert!(valid_display_name(&profile.name));
+            assert!(valid_preset_name(&profile.name));
             assert_eq!(profile.params.len(), PARAMS.len());
             for (name, value) in &profile.params {
                 assert_eq!(
