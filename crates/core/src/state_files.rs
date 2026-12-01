@@ -150,6 +150,18 @@ impl Files {
         Self::read_files(false)
     }
 
+    /// The files as [`Files::read`] reads them, but a malformed one is
+    /// refused, for a reader that must not show its default as the
+    /// person's choice.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Files::read`], and [`Error::Failed`] naming a file that
+    /// cannot be parsed.
+    pub fn read_strict() -> Result<Self, Error> {
+        Self::read_files(true)
+    }
+
     /// The files as [`Files::read`] reads them; `strict`, for a writer,
     /// refuses a malformed file instead, which saving would replace with
     /// the default.

@@ -168,6 +168,22 @@ fn corrupt_settings_reported_and_kept() {
     assert_eq!(std::fs::read_to_string(path).unwrap(), "{broken");
 }
 
+/// A damaged microphone-chains.json is reported by `microphone show`, so
+/// the window says the settings cannot be read instead of showing a chain
+/// that follows every microphone; the file stays as it was.
+#[test]
+fn damaged_chains_reported() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("bigsound/microphone-chains.json");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, "{broken").unwrap();
+    let out = run(&["microphone", "show", "alsa_input.internal"], dir.path());
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("microphone-chains.json"));
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "{broken");
+}
+
 #[test]
 fn status_prints_one_json_line() {
     let dir = tempdir().unwrap();

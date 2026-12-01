@@ -841,7 +841,7 @@ fn show_chains(keys: &[String]) -> ExitCode {
         Ok(settings) => settings,
         Err(error) => return exit_with_error(&error.to_string()),
     };
-    let files = match bigsound_core::state_files::Files::read() {
+    let files = match bigsound_core::state_files::Files::read_strict() {
         Ok(files) => files,
         Err(error) => return exit_with_error(&error.to_string()),
     };
