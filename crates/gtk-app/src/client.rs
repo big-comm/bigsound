@@ -476,6 +476,10 @@ pub struct Client {
     /// The watch on the plugins' fault files: a plugin failing or its
     /// graph going changes the state.
     faults: OnceCell<gio::FileMonitor>,
+    /// "Restart the sound service" under way: the tasks waiting for its end.
+    restarting: RefCell<Option<Vec<Waker>>>,
+    /// How the last restart ended: the cause of its failure, in words.
+    restarted: RefCell<Result<(), String>>,
     ui: OnceCell<Ui>,
 }
 
@@ -505,6 +509,8 @@ impl Client {
             settle: big_gtk_kit::timer::OnceTimer::new(),
             settling: RefCell::default(),
             faults: OnceCell::new(),
+            restarting: RefCell::default(),
+            restarted: RefCell::new(Ok(())),
             ui: OnceCell::new(),
         })
     }
@@ -709,6 +715,15 @@ impl Client {
             save.set_enabled(state.profile != ORIGINAL);
         }
         self.confirmed.replace(Some(state));
+    }
+
+    /// Show the state again, the same state, once the writes are done:
+    /// what the window shows beside it changed.
+    fn present_again(&self) {
+        self.confirmed.replace(None);
+        if self.settled_now() {
+            self.present();
+        }
     }
 
     /// Queue `command` after the writes before it; a failure shows over
@@ -1019,13 +1034,38 @@ impl Client {
 
     /// Restart PipeWire, pipewire-pulse and WirePlumber through systemd,
     /// then dial PipeWire at once: the window's connection would otherwise
-    /// wait out its pause between tries.
+    /// wait out its pause between tries. One restart runs at a time, which
+    /// the window shows: a call meanwhile waits for it and ends as it does.
     pub async fn restart_sound_service(&self) -> Result<(), Failure> {
-        restart_units(&SOUND_SERVICE).await?;
-        if let Some(audio) = self.audio.upgrade() {
+        if self.restarting() {
+            poll_fn(|cx| match self.restarting.borrow_mut().as_mut() {
+                Some(waiting) => {
+                    waiting.push(cx.waker().clone());
+                    Poll::Pending
+                }
+                None => Poll::Ready(()),
+            })
+            .await;
+            return self.restarted.borrow().clone().map_err(Failure::Restart);
+        }
+        self.restarting.replace(Some(Vec::new()));
+        self.present_again();
+        let restarted = restart_units(&SOUND_SERVICE).await;
+        if restarted.is_ok()
+            && let Some(audio) = self.audio.upgrade()
+        {
             audio.send(AudioCommand::Reconnect);
         }
-        Ok(())
+        *self.restarted.borrow_mut() = restarted.as_ref().copied().map_err(crate::cause);
+        for waker in self.restarting.take().into_iter().flatten() {
+            waker.wake();
+        }
+        self.present_again();
+        restarted
+    }
+
+    fn restarting(&self) -> bool {
+        self.restarting.borrow().is_some()
     }
 }
 
@@ -1185,6 +1225,12 @@ pub fn restart_sound_service(client: &Weak<Client>, widget: &impl IsA<gtk::Widge
             );
         }
     });
+}
+
+/// Whether "Restart the sound service" is under way (see
+/// [`Client::restart_sound_service`]).
+pub fn restarting(client: &Weak<Client>) -> bool {
+    client.upgrade().is_some_and(|client| client.restarting())
 }
 
 /// Whether the window's connection says PipeWire is away (see

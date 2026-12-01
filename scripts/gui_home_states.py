@@ -330,6 +330,36 @@ def pipewire_stopped(gui, systemd, work):
     return captures
 
 
+def listen_restart(gui, systemd, work):
+    """Listen's Restart the sound service, PipeWire stopped: the banner's
+    button waits, saying so, as Home's does for the same restart, and the
+    three units restart once; the volume number comes back with the
+    output."""
+    session = gui.session
+    stop_pipewire(session, work)
+    gui.view('listen-view')
+    wait_for(lambda: accessible(STOPPED, 'label'), 'Listen saying the service stopped')
+    systemd.asked.clear()
+    systemd.going.clear()
+    try:
+        press(RESTART, 'button')
+        wait_for(lambda: accessible(RESTARTING, 'button'), "the banner's button saying the restart")
+        assert not sensitive(RESTARTING, 'button'), "the banner's button waits for the restart"
+        captures = [gui.shot('listen-restarting')]
+        gui.view('home-view')
+        wait_for(lambda: accessible(RESTARTING, 'button'), "Home's button saying the same restart")
+        assert not sensitive(RESTARTING, 'button'), "Home's button waits for the same restart"
+    finally:
+        systemd.going.set()
+    # WirePlumber left three times within the minute since pipewire_stopped:
+    # Home calls it unstable until it has run for a minute.
+    back_to_good(80)
+    assert systemd.asked == UNITS, systemd.asked
+    gui.view('listen-view')
+    wait_for(lambda: sensitive('Volume de Alto-falantes, em porcentagem', 'text'), 'the volume number back')
+    return captures
+
+
 def stopped_at_start(gui, app, work, launch):
     """The window opened with PipeWire stopped says so on Home, never
     that the settings could not be read, and comes back with Restart.
@@ -360,6 +390,7 @@ def service_states(gui, app, work, launch):
         captures += not_loaded(gui, systemd)
         captures += restart_loop(gui, app, systemd)
         captures += pipewire_stopped(gui, systemd, work)
+        captures += listen_restart(gui, systemd, work)
         wait_for(lambda: children(app) == gui.idle_children, 'the child processes as before')
         wait_for(lambda: app_connections(gui, app) == connections, 'the PipeWire connections as before')
         app = stopped_at_start(gui, app, work, launch)

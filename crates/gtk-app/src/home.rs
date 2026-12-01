@@ -256,8 +256,6 @@ pub struct Home {
     /// The fix of a silence, in place of the sound test.
     fix: gtk::Button,
     listen: Rc<ListenBack>,
-    /// "Restart the sound service" runs.
-    restarting: Cell<bool>,
     /// WirePlumber restarting in a loop, while Home says so.
     looping: Cell<Option<Restarting>>,
     /// Ends the loop's state once WirePlumber has run for a minute; armed
@@ -316,7 +314,6 @@ impl Home {
             hearing,
             fix,
             listen,
-            restarting: Cell::new(false),
             looping: Cell::new(None),
             calm: big_gtk_kit::timer::OnceTimer::new(),
             situation: RefCell::new(Situation::Checking),
@@ -392,10 +389,6 @@ impl Home {
         };
         let enabled = self.state.borrow().enabled;
         let (button, home) = (button.clone(), Rc::downgrade(self));
-        if repair == Repair::Restart {
-            self.restarting.set(true);
-            self.show_again();
-        }
         glib::spawn_future_local(async move {
             let (title, done) = match repair {
                 Repair::Restart => (
@@ -407,11 +400,10 @@ impl Home {
                     fix.apply(&client, enabled).await,
                 ),
             };
-            if let Some(home) = home.upgrade().filter(|_| repair == Repair::Restart) {
-                home.restarting.set(false);
-                if done.is_ok() {
-                    home.restarted();
-                }
+            if let Some(home) = home.upgrade().filter(|_| repair == Repair::Restart)
+                && done.is_ok()
+            {
+                home.restarted();
                 home.show_again();
             }
             if let Err(error) = done {
@@ -514,7 +506,7 @@ impl Home {
             words
                 .as_ref()
                 .map(|(phrase, meaning)| (phrase.as_str(), meaning.as_str())),
-            self.restarting.get(),
+            crate::client::restarting(&self.client),
         );
         self.show_cards(&situation, said.as_ref());
         self.situation.replace(situation);

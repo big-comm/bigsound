@@ -89,6 +89,8 @@ pub struct Processing {
     pub banner: adw::Banner,
     /// What the banner's button does, for the problem it shows.
     banner_fix: Cell<Option<Fix>>,
+    /// The banner's button, which waits while its fix runs.
+    fix_action: gio::SimpleAction,
     /// Improve the sound and Enveloping sound, side by side.
     pub cards: gtk::Box,
     enhance: EnhanceCard,
@@ -421,9 +423,16 @@ impl Processing {
         taste_page.add(&quick);
         let (more, advanced) = more_group();
         taste_page.add(&more);
+        let banner = fault_banner();
+        let fix_action = gio::SimpleAction::new("fix", None);
+        let banner_actions = gio::SimpleActionGroup::new();
+        banner_actions.add_action(&fix_action);
+        banner.insert_action_group("banner", Some(&banner_actions));
+        banner.set_action_name(Some("banner.fix"));
         let processing = Rc::new(Processing {
-            banner: fault_banner(),
+            banner,
             banner_fix: Cell::new(None),
+            fix_action,
             cards,
             enhance,
             surround,
@@ -510,10 +519,11 @@ impl Processing {
     /// anew.
     fn connect_banner(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
-        self.banner.connect_button_clicked(move |banner| {
+        self.fix_action.connect_activate(move |_, _| {
             let Some(page) = weak.upgrade() else {
                 return;
             };
+            let banner = &page.banner;
             match page.banner_fix.get() {
                 Some(Fix::RestartWirePlumber) => crate::client::restart_wireplumber(banner),
                 Some(Fix::RestartSoundService) => {
@@ -735,7 +745,15 @@ impl Processing {
         if let Some((title, fix)) = problem {
             // A banner's title is markup.
             self.banner.set_title(&glib::markup_escape_text(&title));
-            self.banner.set_button_label(Some(&fix.label()));
+            let waiting =
+                fix == Fix::RestartSoundService && crate::client::restarting(&self.client);
+            let label = if waiting {
+                tr("Restarting the sound service…")
+            } else {
+                fix.label()
+            };
+            self.banner.set_button_label(Some(&label));
+            self.fix_action.set_enabled(!waiting);
         }
     }
 
