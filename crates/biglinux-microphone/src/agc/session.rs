@@ -197,6 +197,30 @@ mod tests {
         clock.after_write();
         assert_eq!(clock.take(&frame, 0.05, Instant::now()), None);
     }
+    /// The meter's node changed generation after the volume was read: the
+    /// write stops before wpctl runs. A node id no graph has keeps a write
+    /// that does run away from the session's microphones.
+    #[test]
+    fn meter_change_refuses_write() {
+        let microphone = Source {
+            node_id: u32::MAX,
+            object_serial: Some("7".into()),
+            core_cookie: Some(1),
+            node_name: "alsa_input.test".into(),
+            description: "test".into(),
+        };
+        let watch = SourceWatch::of_microphone(&microphone, 1.0);
+        let stale_meter = Source {
+            object_serial: Some("6".into()),
+            ..microphone.clone()
+        };
+        let mut controller = SourceController::new(1.0, -12.0, Some(-50.0)).unwrap();
+        assert_eq!(
+            write_owned(&microphone, &stale_meter, &watch, &mut controller, 1.2),
+            Err("meter generation changed before write".into())
+        );
+        assert_eq!(controller.applied_volume(), 1.0);
+    }
     #[test]
     fn calibrations_never_share_lock() {
         let dir = tempfile::tempdir().unwrap();

@@ -113,6 +113,30 @@ impl SourceWatch {
         }
     }
 
+    /// A watch actuating `microphone` at `volume`, with no PipeWire behind it.
+    #[cfg(test)]
+    pub(crate) fn of_microphone(microphone: &Source, volume: f32) -> Self {
+        let mut state = State {
+            ready: true,
+            cookie: microphone.core_cookie,
+            target: Some(microphone.node_name.clone()),
+            ..State::default()
+        };
+        state
+            .nodes
+            .insert(microphone.node_id, (microphone.clone(), true));
+        state.volumes.insert(microphone.node_id, (volume, false));
+        Self {
+            shared: Arc::new(Shared {
+                state: Mutex::new(state),
+                changed: Condvar::new(),
+                on_change: Box::new(|| {}),
+            }),
+            stop: pw::channel::channel().0,
+            worker: None,
+        }
+    }
+
     /// Whether the connection behind this watch is still being served.
     pub(crate) fn is_alive(&self) -> bool {
         self.worker
