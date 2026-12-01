@@ -456,13 +456,20 @@ fn about_dialog() -> adw::AboutDialog {
             "https://www.york.ac.uk/sadie-project/database.html",
         )],
     );
+    let technique = |authors: &str, role: String| format!("{authors}: {role}");
     about.add_credit_section(
         Some(&tr("Sound processing techniques (DSP)")),
         &[
-            "Aarts/Larsen — psychoacoustic bass synthesis (BigBass)",
-            "Aphex / BBE — exciter topology (BigClarity)",
-            "Benjamin Bauer (1961) — stereo crossfeed (BigCross)",
-            "Robert Bristow-Johnson — RBJ biquad cookbook (all filters)",
+            &technique(
+                "Aarts/Larsen",
+                tr("Psychoacoustic bass synthesis (BigBass)"),
+            ),
+            &technique("Aphex / BBE", tr("Exciter topology (BigClarity)")),
+            &technique("Benjamin Bauer (1961)", tr("Stereo crossfeed (BigCross)")),
+            &technique(
+                "Robert Bristow-Johnson",
+                tr("RBJ biquad cookbook (all filters)"),
+            ),
         ],
     );
     about.add_credit_section(
@@ -557,8 +564,8 @@ mod tests {
     }
 
     /// The command line's failures as the microphone app and the files'
-    /// strict reader word them (biglinux-microphone's voice_print.rs,
-    /// core's state_files.rs): never its arguments or a home path.
+    /// strict readers word them (biglinux-microphone's voice_print.rs and
+    /// config.rs, core's state_files.rs): never its arguments or a home path.
     #[test]
     fn cause_words_the_microphone_app() {
         let failed = |said: &str| {
@@ -577,6 +584,14 @@ mod tests {
                  (invalid type: string, expected a map), so nothing was changed: fix the file or move it away"
             )),
             "microphone-chains.json cannot be read, so nothing changed: fix the file or move it away."
+        );
+        assert_eq!(
+            failed(
+                "biglinux-microphone-cli render: error: /home/ana/.config/biglinux-microphone/settings.json \
+                 cannot be read (EOF while parsing a value at line 1 column 7), so nothing was changed: \
+                 fix the file or move it away"
+            ),
+            "settings.json cannot be read, so nothing changed: fix the file or move it away."
         );
         assert_eq!(
             failed(&format!("{set} denoiser off: error: something new")),

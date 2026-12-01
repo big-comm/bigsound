@@ -453,6 +453,11 @@ def about(gui):
         wait_for(lambda project=project: any(node.get_name().startswith(project + ': ')
                                              for node in accessibles(None, 'label')), project)
     wait_for(lambda: accessible('Filtros de voz', 'label'), 'the filters\' section')
+    for technique in ('Aarts/Larsen: Síntese psicoacústica de graves (BigBass)',
+                      'Aphex / BBE: Topologia de excitador (BigClarity)',
+                      'Benjamin Bauer (1961): Crossfeed estéreo (BigCross)',
+                      'Robert Bristow-Johnson: Fórmulas de biquad RBJ (todos os filtros)'):
+        wait_for(lambda technique=technique: accessible(technique, 'label', showing=False), technique)
     capture = gui.shot('help-about')
     press('Voltar', 'button')
     press('Fechar', 'button')

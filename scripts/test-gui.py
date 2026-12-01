@@ -2826,6 +2826,67 @@ def preset_journey(gui, work):
     return capture
 
 
+def preset_name_refused(gui):
+    """A profile name holding a line break, as a paste or a screen reader
+    sets it, is refused under the field before Save, and stays to be
+    fixed."""
+    gui.view('listen-view')
+    press('Menu principal', 'toggle button')
+    press('Salvar como perfil…', 'button')
+    set_text('Nome do perfil', 'Primeira\nlinha')
+    wait_for(lambda: accessible('O nome não pode ter quebras de linha nem tabulações', 'label'),
+             'the line break refused')
+    assert not sensitive('Salvar', 'button'), 'Save waits for a name it can keep'
+    assert Atspi.Text.get_text(accessible('Nome do perfil', 'text'), 0, -1) == 'Primeira\nlinha'
+    press('Cancelar', 'button')
+    wait_for(lambda: accessible('Nome do perfil', 'text') is None, 'the question closed')
+
+
+def preset_round_trip(gui, work):
+    """The settings in use, exported with no profile saved, go out under
+    the name Save as profile would give them and come back as that
+    profile, which Export then offers apart from the settings in use."""
+    exported = work / 'Downloads/Meu perfil 1.bigsound.json'
+    gui.view('listen-view')
+    press('Menu principal', 'toggle button')
+    press('Exportar perfil…', 'button')
+    wait_for(lambda: next(accessibles('Exportar perfil', 'dialog')), 'the file dialog')
+    press('Salvar', 'button')
+    wait_for(exported.exists, 'the settings in use exported')
+    assert json.loads(exported.read_text(encoding='utf-8'))['name'] == 'Meu perfil 1'
+    press('Menu principal', 'toggle button')
+    press('Importar perfil…', 'button')
+    choose_in_dialog('Importar perfil', exported.name)
+    wait_for(lambda: 'Meu perfil 1' in files(work)['presets'], 'the file imported as a profile')
+    press('Menu principal', 'toggle button')
+    press('Exportar perfil…', 'button')
+    listed = wait_for(lambda: accessible('O que exportar', 'list'), 'what to export')
+    choices = [listed.get_child_at_index(i).get_name() for i in range(listed.get_child_count())]
+    assert choices == ['Configurações atuais', 'Meu perfil 1'], choices
+    press('Cancelar', 'button')
+    gui.cli('profile', 'delete', 'Meu perfil 1')
+    wait_for(lambda: not files(work)['presets'], 'the profile deleted')
+    exported.unlink()
+
+
+def preset_damaged(gui, work):
+    """A damaged profile file is refused in the person's words. Returns
+    the capture of the alert."""
+    damaged = work / 'Downloads/estragado.bigsound.json'
+    damaged.write_text('{"name": "x", "version": 99', encoding='utf-8')
+    gui.view('listen-view')
+    press('Menu principal', 'toggle button')
+    press('Importar perfil…', 'button')
+    choose_in_dialog('Importar perfil', damaged.name)
+    wait_for(lambda: accessible('O arquivo está danificado ou não é um perfil do BigSound.', 'label'),
+             'the damaged file refused')
+    assert accessible('“estragado.bigsound.json” não é um perfil que o BigSound consiga usar.', 'label')
+    captures = [gui.shot('preset-refused')]
+    answer_alert('Não foi possível importar o perfil', 'Fechar')
+    damaged.unlink()
+    return captures
+
+
 def window_changes(gui, work):
     """The window changes BigSound as the
     command does: a slider drag reaches the speakers' entry in the mirror
@@ -3089,6 +3150,9 @@ def every_journey(gui, app, work):
     captures += no_sound_causes(gui)
     captures += depth_controls(gui)
     captures += window_changes(gui, work)
+    preset_name_refused(gui)
+    preset_round_trip(gui, work)
+    captures += preset_damaged(gui, work)
     captures += refusal(gui, work)
     virtual_default_output(gui)
     captures += plugin_faults(gui)

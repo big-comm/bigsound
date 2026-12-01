@@ -306,6 +306,8 @@ def pipewire_stopped(gui, systemd, work):
     # No output to change the volume of: none kept from the last one.
     volume = wait_for(lambda: accessible('Volume', 'slider'), "Listen's volume named without an output")
     assert volume.get_value_iface().get_current_value() == 0, volume.get_value_iface().get_current_value()
+    # A number typed with no output would move the resting slider.
+    assert not sensitive('Volume, em porcentagem', 'text'), 'the volume number rests with the slider'
     captures.append(gui.shot('listen-service-stopped'))
     gui.view('home-view')
     systemd.fail = True
@@ -325,6 +327,36 @@ def pipewire_stopped(gui, systemd, work):
     start_pipewire(session, work)
     start_pulse(session)
     back_to_good(REDIAL_AT_MOST)
+    return captures
+
+
+def listen_restart(gui, systemd, work):
+    """Listen's Restart the sound service, PipeWire stopped: the banner's
+    button waits, saying so, as Home's does for the same restart, and the
+    three units restart once; the volume number comes back with the
+    output."""
+    session = gui.session
+    stop_pipewire(session, work)
+    gui.view('listen-view')
+    wait_for(lambda: accessible(STOPPED, 'label'), 'Listen saying the service stopped')
+    systemd.asked.clear()
+    systemd.going.clear()
+    try:
+        press(RESTART, 'button')
+        wait_for(lambda: accessible(RESTARTING, 'button'), "the banner's button saying the restart")
+        assert not sensitive(RESTARTING, 'button'), "the banner's button waits for the restart"
+        captures = [gui.shot('listen-restarting')]
+        gui.view('home-view')
+        wait_for(lambda: accessible(RESTARTING, 'button'), "Home's button saying the same restart")
+        assert not sensitive(RESTARTING, 'button'), "Home's button waits for the same restart"
+    finally:
+        systemd.going.set()
+    # WirePlumber left three times within the minute since pipewire_stopped:
+    # Home calls it unstable until it has run for a minute.
+    back_to_good(80)
+    assert systemd.asked == UNITS, systemd.asked
+    gui.view('listen-view')
+    wait_for(lambda: sensitive('Volume de Alto-falantes, em porcentagem', 'text'), 'the volume number back')
     return captures
 
 
@@ -358,6 +390,7 @@ def service_states(gui, app, work, launch):
         captures += not_loaded(gui, systemd)
         captures += restart_loop(gui, app, systemd)
         captures += pipewire_stopped(gui, systemd, work)
+        captures += listen_restart(gui, systemd, work)
         wait_for(lambda: children(app) == gui.idle_children, 'the child processes as before')
         wait_for(lambda: app_connections(gui, app) == connections, 'the PipeWire connections as before')
         app = stopped_at_start(gui, app, work, launch)

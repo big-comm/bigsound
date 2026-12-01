@@ -64,9 +64,19 @@ pub fn muted_text() -> String {
 }
 
 /// The volume number of `adjustment`, typed from 0 to [`MAX`] with the
-/// range in `hint`, as wide as it is when it says [`muted_text`].
-pub fn volume_number(hint: &gtk::Revealer, adjustment: &gtk::Adjustment) -> gtk::EditableLabel {
+/// range in `hint`, as wide as it is when it says [`muted_text`]. It rests
+/// while `scale`, the scale or the widget holding it, rests: a number typed
+/// then would move the resting scale.
+pub fn volume_number(
+    hint: &gtk::Revealer,
+    adjustment: &gtk::Adjustment,
+    scale: &impl IsA<gtk::Widget>,
+) -> gtk::EditableLabel {
     let value = controls::number_label();
+    scale
+        .bind_property("sensitive", &value, "sensitive")
+        .sync_create()
+        .build();
     value.set_valign(gtk::Align::Center);
     controls::typed_number((0.0, MAX), 1.0, Unit::Percent, &value, hint, adjustment);
     let chars = muted_text()
@@ -965,6 +975,18 @@ impl Strip {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A strip with no volume to show rests its typed number with its
+    /// scale: a number typed then would write a volume.
+    #[test]
+    #[ignore = "needs a display: run the test binary under a hidden Wayland session with --ignored"]
+    fn strip_without_volume_rests_number() {
+        gtk::init().expect("a display");
+        let strip = Strip::new(false, |_| {});
+        assert!(strip.main.value.is_sensitive());
+        strip.show(None);
+        assert!(!strip.main.value.is_sensitive());
+    }
 
     #[test]
     fn volume_reads_in_cubic_decibels() {

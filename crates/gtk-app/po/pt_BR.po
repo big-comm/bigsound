@@ -641,8 +641,23 @@ msgstr "Não foi possível excluir o perfil"
 msgid "Could not read “{file}”."
 msgstr "Não foi possível ler “{file}”."
 
+msgid "The name cannot have line breaks or tabs"
+msgstr "O nome não pode ter quebras de linha nem tabulações"
+
 msgid "“{file}” is not a profile BigSound can use."
 msgstr "“{file}” não é um perfil que o BigSound consiga usar."
+
+msgid "The file is damaged or is not a BigSound profile."
+msgstr "O arquivo está danificado ou não é um perfil do BigSound."
+
+msgid "The file was saved by a newer BigSound. Update BigSound to import it."
+msgstr "O arquivo foi salvo por um BigSound mais novo. Atualize o BigSound para importá-lo."
+
+msgid "The file is larger than a BigSound profile can be."
+msgstr "O arquivo é maior do que um perfil do BigSound pode ser."
+
+msgid "The file holds settings this BigSound cannot use."
+msgstr "O arquivo tem configurações que este BigSound não consegue usar."
 
 msgid "Could not import the profile"
 msgstr "Não foi possível importar o perfil"
@@ -2964,6 +2979,18 @@ msgstr "Só a minha voz, quando o pacote opcional dela está instalado"
 msgid "Engines that run the models"
 msgstr "Motores que rodam os modelos"
 
+msgid "Psychoacoustic bass synthesis (BigBass)"
+msgstr "Síntese psicoacústica de graves (BigBass)"
+
+msgid "Exciter topology (BigClarity)"
+msgstr "Topologia de excitador (BigClarity)"
+
+msgid "Stereo crossfeed (BigCross)"
+msgstr "Crossfeed estéreo (BigCross)"
+
+msgid "RBJ biquad cookbook (all filters)"
+msgstr "Fórmulas de biquad RBJ (todos os filtros)"
+
 msgid "The voice cleaning uses models created and published by the projects in the credits. Thank you to those who made them."
 msgstr "A limpeza da voz usa modelos criados e publicados pelos projetos nos créditos. Obrigado a quem os fez."
 
@@ -3009,6 +3036,9 @@ msgstr "Surround {channels} para receiver"
 
 msgid "{channels} surround for a receiver, other format"
 msgstr "Surround {channels} para receiver, outro formato"
+
+msgid "{channels} surround for a receiver, other format, output {number}"
+msgstr "Surround {channels} para receiver, outro formato, saída {number}"
 
 msgid "Digital stereo output"
 msgstr "Saída digital estéreo"

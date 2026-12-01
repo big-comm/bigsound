@@ -271,14 +271,15 @@ pub fn codec_hidden(codec: &str) -> bool {
     codec.starts_with("Opus")
 }
 
-/// "5.1" for a mapping ending in "-51", and 5.1 for HDMI's plain surround.
+/// "5.1" for a mapping ending in "-51", "7.1" for HDMI's "surround71", and
+/// 5.1 for HDMI's plain surround.
 fn surround_channels(mapping: &str) -> Option<String> {
-    let digits = mapping.rsplit('-').next()?;
-    match digits.as_bytes() {
+    let last = mapping.rsplit('-').next()?;
+    match last.trim_prefix("surround").as_bytes() {
         [front @ b'0'..=b'9', back @ b'0'..=b'9'] => {
             Some(format!("{}.{}", char::from(*front), char::from(*back)))
         }
-        _ if mapping.ends_with("surround") => Some("5.1".to_owned()),
+        [] if last == "surround" => Some("5.1".to_owned()),
         _ => None,
     }
 }
@@ -304,14 +305,24 @@ fn output_use(card: &bigsound_audio::Device, mapping: &str) -> Option<String> {
     if let Some(rest) = mapping.strip_prefix("hdmi-") {
         // The card's title already says it plays on a screen, and a
         // DisplayPort screen takes the same profile. "hdmi-stereo-extra1" is
-        // the card's second video output.
+        // the card's second video output. DTS is encoded, as on a digital
+        // output, and plays beside the plain surround.
         let (layout, output) = match rest.split_once("-extra") {
             Some((layout, extra)) => (layout, extra.parse::<u32>().ok().map(|n| n + 1)),
             None => (rest, None),
         };
+        let dts = layout.starts_with("dts-");
         let said = match (surround_channels(layout), output) {
             (None, None) => gettextrs::pgettext("card mode", "Stereo"),
             (None, Some(n)) => tr("Stereo, output {number}").replace("{number}", &n.to_string()),
+            (Some(c), None) if dts => {
+                tr("{channels} surround for a receiver, other format").replace("{channels}", &c)
+            }
+            (Some(c), Some(n)) if dts => {
+                tr("{channels} surround for a receiver, other format, output {number}")
+                    .replace("{channels}", &c)
+                    .replace("{number}", &n.to_string())
+            }
             (Some(c), None) => tr("{channels} surround").replace("{channels}", &c),
             (Some(c), Some(n)) => tr("{channels} surround, output {number}")
                 .replace("{channels}", &c)
@@ -707,6 +718,59 @@ mod tests {
                 (
                     "5.1 surround, output 2",
                     "Digital Surround 5.1 (HDMI 2)",
+                    "",
+                ),
+            ),
+            // alsa-card-profile's default.conf maps these on every HDA HDMI.
+            (
+                "pci",
+                profile(
+                    "output:hdmi-surround71",
+                    "Digital Surround 7.1 (HDMI)",
+                    1,
+                    0,
+                ),
+                ("7.1 surround", "Digital Surround 7.1 (HDMI)", ""),
+            ),
+            (
+                "pci",
+                profile(
+                    "output:hdmi-surround71-extra1",
+                    "Digital Surround 7.1 (HDMI 2)",
+                    1,
+                    0,
+                ),
+                (
+                    "7.1 surround, output 2",
+                    "Digital Surround 7.1 (HDMI 2)",
+                    "",
+                ),
+            ),
+            (
+                "pci",
+                profile(
+                    "output:hdmi-dts-surround",
+                    "Digital Surround 5.1 (HDMI/DTS)",
+                    1,
+                    0,
+                ),
+                (
+                    "5.1 surround for a receiver, other format",
+                    "Digital Surround 5.1 (HDMI/DTS)",
+                    "",
+                ),
+            ),
+            (
+                "pci",
+                profile(
+                    "output:hdmi-dts-surround-extra1",
+                    "Digital Surround 5.1 (HDMI 2/DTS)",
+                    1,
+                    0,
+                ),
+                (
+                    "5.1 surround for a receiver, other format, output 2",
+                    "Digital Surround 5.1 (HDMI 2/DTS)",
                     "",
                 ),
             ),

@@ -50,11 +50,7 @@ pub fn doctor() -> ExitCode {
     check_runtime_daemons(&mut report);
     match &settings {
         Ok(settings) => check_microphone(&mut report, settings),
-        Err(error) => report.check(
-            "settings readable",
-            false,
-            &format!("{}: {error}", crate::config::settings_file().display()),
-        ),
+        Err(error) => report.check("settings readable", false, &error.to_string()),
     }
     check_echo_cancel(&mut report);
     check_voice_filter(&mut report);

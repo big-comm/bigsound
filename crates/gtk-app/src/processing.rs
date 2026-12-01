@@ -89,6 +89,8 @@ pub struct Processing {
     pub banner: adw::Banner,
     /// What the banner's button does, for the problem it shows.
     banner_fix: Cell<Option<Fix>>,
+    /// The banner's button, which waits while its fix runs.
+    fix_action: gio::SimpleAction,
     /// Improve the sound and Enveloping sound, side by side.
     pub cards: gtk::Box,
     enhance: EnhanceCard,
@@ -421,9 +423,16 @@ impl Processing {
         taste_page.add(&quick);
         let (more, advanced) = more_group();
         taste_page.add(&more);
+        let banner = fault_banner();
+        let fix_action = gio::SimpleAction::new("fix", None);
+        let banner_actions = gio::SimpleActionGroup::new();
+        banner_actions.add_action(&fix_action);
+        banner.insert_action_group("banner", Some(&banner_actions));
+        banner.set_action_name(Some("banner.fix"));
         let processing = Rc::new(Processing {
-            banner: fault_banner(),
+            banner,
             banner_fix: Cell::new(None),
+            fix_action,
             cards,
             enhance,
             surround,
@@ -505,30 +514,30 @@ impl Processing {
         });
     }
 
-    /// The banner's button: restart WirePlumber, reset the plugins' fault
-    /// marks, or turn processing off and on again, which loads every graph
-    /// anew.
+    /// The banner's button carries out the fix of the problem it shows; a
+    /// failure shows over the banner.
     fn connect_banner(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
-        self.banner.connect_button_clicked(move |banner| {
+        self.fix_action.connect_activate(move |_, _| {
             let Some(page) = weak.upgrade() else {
                 return;
             };
-            match page.banner_fix.get() {
-                Some(Fix::RestartWirePlumber) => crate::client::restart_wireplumber(banner),
-                Some(Fix::RestartSoundService) => {
-                    crate::client::restart_sound_service(&page.client, banner);
+            let (Some(fix), Some(client)) = (page.banner_fix.get(), page.client.upgrade()) else {
+                return;
+            };
+            let enabled = page.state.borrow().enabled;
+            let banner = page.banner.clone();
+            glib::spawn_future_local(async move {
+                if let Err(error) = fix.apply(&client, enabled).await {
+                    let title = match fix {
+                        Fix::RestartWirePlumber | Fix::RestartSoundService => {
+                            tr("Could not restart the sound service")
+                        }
+                        Fix::Reload | Fix::TryAgain => tr("Could not apply the change"),
+                    };
+                    crate::show_error(&banner, &title, &crate::cause(&error));
                 }
-                Some(Fix::TryAgain) => send(&page.client, banner, Command::ResetFaults),
-                Some(Fix::Reload) => {
-                    let enabled = page.state.borrow().enabled;
-                    send(&page.client, banner, Command::Enabled(false));
-                    if enabled {
-                        send(&page.client, banner, Command::Enabled(true));
-                    }
-                }
-                None => {}
-            }
+            });
         });
     }
 
@@ -735,7 +744,15 @@ impl Processing {
         if let Some((title, fix)) = problem {
             // A banner's title is markup.
             self.banner.set_title(&glib::markup_escape_text(&title));
-            self.banner.set_button_label(Some(&fix.label()));
+            let waiting =
+                fix == Fix::RestartSoundService && crate::client::restarting(&self.client);
+            let label = if waiting {
+                tr("Restarting the sound service…")
+            } else {
+                fix.label()
+            };
+            self.banner.set_button_label(Some(&label));
+            self.fix_action.set_enabled(!waiting);
         }
     }
 
