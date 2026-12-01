@@ -343,3 +343,29 @@ fn gap_keeps_trusted_request() {
         policy.current_gain_db()
     );
 }
+
+/// A noise ceiling set during a pause bounds the walk at once: the levels
+/// of the last voice are judged again under it, rather than its old request.
+#[test]
+fn new_ceiling_bounds_the_pause() {
+    let mut policy = GainPolicy::new(Config {
+        noise_ceiling_dbfs: None,
+        ..Config::default()
+    })
+    .unwrap();
+    run(&mut policy, &voice(), 100);
+    let before = policy.current_gain_db();
+    assert!(before > 0.0, "{before}");
+    // The voice's -70 dBFS floor may rise no further than -70 + `before`.
+    policy.set_noise_ceiling_dbfs(Some(-70.0 + before));
+    let gap = Features {
+        speech_probability: 0.3,
+        ..voice()
+    };
+    run(&mut policy, &gap, 100);
+    assert!(
+        policy.current_gain_db() <= before + 1e-9,
+        "{} > {before}",
+        policy.current_gain_db()
+    );
+}

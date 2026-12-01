@@ -146,9 +146,10 @@ pub struct GainPolicy {
     speech_time: f64,
     /// Seconds since the last frame of trusted speech; infinite until the first.
     since_trusted: f64,
-    /// The gain the last trusted frame asked for, which the frames between
-    /// syllables keep walking toward.
-    trusted_request: Option<f64>,
+    /// The speech and noise levels of the last trusted frame, in dBFS, whose
+    /// request the frames between syllables keep walking toward, under the
+    /// noise ceiling in force now.
+    trusted_levels: Option<(f64, f64)>,
     manual_hold: bool,
     settle_until: f64,
 }
@@ -174,7 +175,7 @@ impl GainPolicy {
             time: 0.0,
             speech_time: 0.0,
             since_trusted: f64::INFINITY,
-            trusted_request: None,
+            trusted_levels: None,
             manual_hold: false,
             settle_until: 0.0,
         })
@@ -191,7 +192,7 @@ impl GainPolicy {
     pub fn interrupt_tracking(&mut self) {
         self.speech_time = 0.0;
         self.since_trusted = f64::INFINITY;
-        self.trusted_request = None;
+        self.trusted_levels = None;
     }
 
     /// Bind the software integrator to the actual external actuator window.
@@ -392,32 +393,31 @@ impl GainPolicy {
         }
         // A frame between syllables is no evidence of its own: its floor or
         // level must not turn the walk around.
-        let requested = if let (false, Some(request)) = (trusted_speech, self.trusted_request) {
-            request
-        } else {
-            let request = self.requested(features);
-            if trusted_speech {
-                self.trusted_request = Some(request);
-            }
-            request
+        if trusted_speech {
+            self.trusted_levels = Some((features.speech_dbfs, features.noise_dbfs));
+        }
+        let (speech_dbfs, noise_dbfs) = match (trusted_speech, self.trusted_levels) {
+            (false, Some(levels)) => levels,
+            _ => (features.speech_dbfs, features.noise_dbfs),
         };
+        let requested = self.requested(speech_dbfs, noise_dbfs);
         Ok(self.track(requested, dt))
     }
 
-    /// The gain that brings `features`' speech to the target, short of
-    /// amplifying a noise floor past the ceiling.
-    fn requested(&self, features: &Features) -> f64 {
+    /// The gain that brings speech at `speech_dbfs` to the target, short of
+    /// amplifying a noise floor at `noise_dbfs` past the ceiling.
+    fn requested(&self, speech_dbfs: f64, noise_dbfs: f64) -> f64 {
         let c = self.config;
         // The adapter defines its speech-level statistic and matching target. Do
         // not add another averaging stage here. The source AGC supplies a robust
         // primary peak reference; the optional current-peak guard handles
         // outliers.
-        let requested = c.target_speech_dbfs - features.speech_dbfs;
+        let requested = c.target_speech_dbfs - speech_dbfs;
         // Only refuse to amplify noise somebody will actually hear. With a
         // denoiser downstream the raw floor is not what leaves the chain, and
         // judging it there blocks every microphone whose own converter hisses.
         match c.noise_ceiling_dbfs {
-            Some(ceiling) => requested.min(ceiling - features.noise_dbfs),
+            Some(ceiling) => requested.min(ceiling - noise_dbfs),
             None => requested,
         }
     }
