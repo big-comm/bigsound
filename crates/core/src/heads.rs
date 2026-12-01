@@ -652,6 +652,23 @@ mod tests {
         }
     }
 
+    /// Guards: security refusal: a key that is no sha256 opens and builds
+    /// nothing, even a path to a model's file that is there.
+    #[test]
+    fn hostile_keys_open_and_build_nothing() {
+        let scratch = Scratch::new("heads-keys-test");
+        std::fs::write(scratch.0.join("head.sofa"), b"sofa").unwrap();
+        let elsewhere = scratch.0.to_str().unwrap();
+        for bad in [elsewhere, "../../etc", "", &"A1".repeat(32)] {
+            assert!(open(bad).is_err(), "opened {bad:?}");
+            let built = ensure_sets(bad);
+            assert!(
+                matches!(built, Err(Error::Refused(_))),
+                "{bad:?}: {built:?}"
+            );
+        }
+    }
+
     #[test]
     fn chosen_file_must_be_bounded_regular() {
         let scratch = Scratch::new("heads-read-test");
