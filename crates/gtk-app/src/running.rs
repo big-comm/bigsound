@@ -26,11 +26,18 @@ pub enum Running {
     /// On, and a failed plugin keeps BigSound's graph out of the device in
     /// use until the person tries again.
     Faulted,
+    /// PipeWire is away: nothing plays or records.
+    Stopped,
 }
 
 impl Running {
-    pub fn of(state: &State) -> Self {
-        if !state.enabled {
+    /// `away`: the window's connection says PipeWire is away, which leaves
+    /// no runtime to read, so `state` would read as WirePlumber without
+    /// BigSound's configuration.
+    pub fn of(state: &State, away: bool) -> Self {
+        if away {
+            Running::Stopped
+        } else if !state.enabled {
             Running::Off
         } else if !state.configuration_loaded {
             Running::NotLoaded
@@ -50,7 +57,10 @@ impl Running {
 
     /// Something keeps processing from running, which the banner explains.
     pub fn blocked(self) -> bool {
-        matches!(self, Running::NotLoaded | Running::Faulted)
+        matches!(
+            self,
+            Running::NotLoaded | Running::Faulted | Running::Stopped
+        )
     }
 }
 
@@ -58,6 +68,8 @@ impl Running {
 /// Listen and Home's state say it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fault {
+    /// PipeWire is away.
+    Stopped,
     /// WirePlumber does not run BigSound's configuration.
     NotLoaded,
     /// A failed plugin, by its label, keeps BigSound's graph out of the
@@ -70,10 +82,13 @@ pub enum Fault {
 }
 
 impl Fault {
-    /// The first of these that holds in `state`.
-    pub fn of(state: &State) -> Option<Self> {
-        if Running::of(state) == Running::NotLoaded {
-            return Some(Fault::NotLoaded);
+    /// The first of these that holds in `state`, PipeWire being `away`
+    /// (see [`Running::of`]).
+    pub fn of(state: &State, away: bool) -> Option<Self> {
+        match Running::of(state, away) {
+            Running::Stopped => return Some(Fault::Stopped),
+            Running::NotLoaded => return Some(Fault::NotLoaded),
+            _ => {}
         }
         if let Some(label) = state.device_fault.as_ref().filter(|_| state.enabled) {
             return Some(Fault::Device(label.clone()));
@@ -91,6 +106,7 @@ impl Fault {
 
     pub fn sentence(&self) -> String {
         match self {
+            Fault::Stopped => tr("The sound service stopped"),
             Fault::NotLoaded => tr(
                 "The sound service has not loaded BigSound's configuration, so no device is processed.",
             ),
@@ -102,6 +118,7 @@ impl Fault {
 
     pub fn fix(&self) -> Fix {
         match self {
+            Fault::Stopped => Fix::RestartSoundService,
             Fault::NotLoaded => Fix::RestartWirePlumber,
             Fault::Device(_) | Fault::Microphone(_) => Fix::TryAgain,
             Fault::Modules(_) => Fix::Reload,
@@ -235,7 +252,7 @@ mod tests {
 
     #[test]
     fn on_only_while_graph_runs() {
-        assert_eq!(Running::of(&live()), Running::Live);
+        assert_eq!(Running::of(&live(), false), Running::Live);
         let cases = [
             (
                 State {
@@ -287,7 +304,7 @@ mod tests {
             ),
         ];
         for (state, running) in cases {
-            assert_eq!(Running::of(&state), running, "{state:?}");
+            assert_eq!(Running::of(&state, false), running, "{state:?}");
         }
     }
 
@@ -298,12 +315,19 @@ mod tests {
             live: false,
             ..live()
         };
-        assert_eq!(Running::of(&not_loaded), Running::NotLoaded);
+        assert_eq!(Running::of(&not_loaded, false), Running::NotLoaded);
         let off = State {
             enabled: false,
-            ..not_loaded
+            ..not_loaded.clone()
         };
-        assert_eq!(Running::of(&off), Running::Off);
+        assert_eq!(Running::of(&off, false), Running::Off);
+        // Without PipeWire the runtime goes unread, which reads as not
+        // loaded: the stopped service says so, and its fix restarts it.
+        for state in [&not_loaded, &off] {
+            assert_eq!(Running::of(state, true), Running::Stopped);
+            assert_eq!(Fault::of(state, true), Some(Fault::Stopped));
+        }
+        assert_eq!(Fault::Stopped.fix(), Fix::RestartSoundService);
     }
 
     /// A recorder hears an output before its graph: unprocessed while

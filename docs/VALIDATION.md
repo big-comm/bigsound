@@ -672,7 +672,8 @@ insensitive; the button reads "Restarting the sound service…" and waits
 while the restart runs; one more kill shows "Restarting did not help", whose
 Ask an AI for help opens the text that counts WirePlumber's departures;
 the state ends once WirePlumber has run for a minute. PipeWire stopped
-shows "The sound service stopped", both meters "No sound service" and a
+shows "The sound service stopped" on Home and in Listen's banner, never that
+WirePlumber lacks BigSound's configuration, both meters "No sound service" and a
 dash under the other pages (read as "No sound service"); a failed restart
 shows systemd's results; the window recovers after Restart and after
 PipeWire comes back by itself, and opened with PipeWire stopped it says so

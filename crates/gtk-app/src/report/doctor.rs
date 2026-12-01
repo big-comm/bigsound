@@ -124,6 +124,8 @@ pub enum Fix {
     Reload,
     /// Restart WirePlumber, which loads BigSound's configuration.
     RestartWirePlumber,
+    /// Restart PipeWire, pipewire-pulse and WirePlumber.
+    RestartSoundService,
     /// Remove the plugins' fault marks, so the graphs holding them load
     /// again.
     TryAgain,
@@ -134,7 +136,7 @@ impl Fix {
     pub fn label(self) -> String {
         match self {
             Fix::Reload => tr("Reload"),
-            Fix::RestartWirePlumber => tr("Restart the sound service"),
+            Fix::RestartWirePlumber | Fix::RestartSoundService => tr("Restart the sound service"),
             Fix::TryAgain => tr("Try again"),
         }
     }
@@ -151,6 +153,7 @@ impl Fix {
                 client.call(reload).await
             }
             Fix::RestartWirePlumber => client.restart_wireplumber().await,
+            Fix::RestartSoundService => client.restart_sound_service().await,
             Fix::TryAgain => client.call(vec![Command::ResetFaults]).await,
         }
     }

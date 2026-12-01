@@ -345,7 +345,10 @@ impl Hero {
         self.updating.set(false);
         self.held.set_visible(
             matches!(
-                Running::of(state),
+                Running::of(
+                    state,
+                    self.audio.upgrade().is_some_and(|audio| audio.away())
+                ),
                 Running::Live | Running::Waiting | Running::Original
             ) && state.device_bluetooth,
         );
