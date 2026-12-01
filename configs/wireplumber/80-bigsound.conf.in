@@ -906,7 +906,7 @@ bigsound.capture-graphs = {
                 ]
                 links = [
                     { output = "raw:Out"         input = "hpf_pre:In" }
-                    { output = "raw:Out"         input = "voxlock:Raw" }
+                    { output = "voice:Audio In (delayed)" input = "voxlock:Raw" }
                     { output = "hpf_pre:Out"     input = "hpf:In" }
                     { output = "hpf:Out"         input = "voice:Audio In" }
                     { output = "voice:Audio Out" input = "voxlock:Input" }
@@ -991,7 +991,7 @@ bigsound.capture-graphs = {
                 ]
                 links = [
                     { output = "mixdown:Out"     input = "hpf_pre:In" }
-                    { output = "mixdown:Out"     input = "voxlock:Raw" }
+                    { output = "voice:Audio In (delayed)" input = "voxlock:Raw" }
                     { output = "hpf_pre:Out"     input = "hpf:In" }
                     { output = "hpf:Out"         input = "voice:Audio In" }
                     { output = "voice:Audio Out" input = "voxlock:Input" }
@@ -1064,7 +1064,7 @@ bigsound.capture-graphs = {
                 ]
                 links = [
                     { output = "raw:Out"        input = "hpf_pre:In" }
-                    { output = "raw:Out"        input = "voxlock:Raw" }
+                    { output = "voice:Input (delayed)" input = "voxlock:Raw" }
                     { output = "hpf_pre:Out"    input = "hpf:In" }
                     { output = "hpf:Out"        input = "voice:Input" }
                     { output = "voice:Output"   input = "voxlock:Input" }
@@ -1135,7 +1135,7 @@ bigsound.capture-graphs = {
                 ]
                 links = [
                     { output = "mixdown:Out"    input = "hpf_pre:In" }
-                    { output = "mixdown:Out"    input = "voxlock:Raw" }
+                    { output = "voice:Input (delayed)" input = "voxlock:Raw" }
                     { output = "hpf_pre:Out"    input = "hpf:In" }
                     { output = "hpf:Out"        input = "voice:Input" }
                     { output = "voice:Output"   input = "voxlock:Input" }

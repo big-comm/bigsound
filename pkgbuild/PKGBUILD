@@ -7,6 +7,9 @@ depends=(
     'pipewire>=1:1.6.10'
     'wireplumber>=0.5.18'
     'pipewire-pulse'
+    # Real-time priority for PipeWire's audio threads and the denoisers'
+    # workers where the account has no realtime limits.
+    'rtkit'
     'gtk4>=1:4.24'
     'libadwaita>=1:1.10'
     'glibc'
@@ -21,13 +24,14 @@ depends=(
     'systemd'
     'libpipewire'
     # speech-enhancement-native ships the microphone filter's denoisers and
-    # the echo canceler. The voice gate needs the plugins with port 19.
-    'deepfilternet3-native>=26.10.06'
-    'dpdfnet-native'
+    # the echo canceler. The graphs take VoxLock's Raw from the denoisers'
+    # `Input (delayed)` port, which their worker-thread releases publish.
+    'deepfilternet3-native>=26.12.01-1745'
+    'dpdfnet-native>=26.12.01-1745'
     'gtcrn-aec-native'
 )
 optdepends=(
-    'voxlock-native: Only my voice, which keeps the recorded voice of its owner and removes other voices from the microphone'
+    'voxlock-native>=26.12.01-1745: Only my voice, which keeps the recorded voice of its owner and removes other voices from the microphone'
     'pipewire-jack: replace JACK with PipeWire-JACK for compatibility'
     'inotify-tools: the Plasma applet follows at once a change made in BigSound or on the command line'
     'plasma-workspace: Plasma 6 system tray applet'
