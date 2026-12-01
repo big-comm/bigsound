@@ -144,6 +144,8 @@ class Systemd:
         self.session, self.work, self.fail, self.asked, self.error = gui.session, work, False, [], None
         self.going = threading.Event()
         self.going.set()
+        # Set by `close`: a restart still held then does nothing.
+        self.closing = threading.Event()
         path = work / 'systemd.sock'
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.listener.bind(str(path))
@@ -172,6 +174,8 @@ class Systemd:
     def restart(self, unit):
         session, work = self.session, self.work
         self.going.wait(timeout=30)
+        if self.closing.is_set():
+            return 'canceled'
         if self.fail:
             return 'failed' if unit == 'pipewire.service' else 'dependency'
         if unit == 'pipewire.service':
@@ -188,6 +192,9 @@ class Systemd:
         return 'done'
 
     def close(self):
+        # A restart held by `going` wakes and ends before the session does.
+        self.closing.set()
+        self.going.set()
         self.process.terminate()
         self.process.wait(timeout=5)
         self.link.close()

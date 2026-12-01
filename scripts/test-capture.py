@@ -19,6 +19,7 @@ import fcntl
 import importlib.util
 import json
 import os
+import queue
 import shutil
 import struct
 import subprocess
@@ -607,23 +608,35 @@ def check_canceler_auto(s):
     print('Automatic: loaded on the speakers, unloaded on the headphones')
 
 
-def reloads_while(s, action):
-    """How many canceler sources PipeWire adds while `action` runs and the canceler settles."""
-    monitor = subprocess.Popen(['pw-dump', '--monitor', '--no-colors'], env=s.env, stdout=subprocess.PIPE,
-                               stderr=subprocess.DEVNULL, text=True)
-    time.sleep(1)
-    action()
-    time.sleep(3)
-    monitor.terminate()
-    text, _ = monitor.communicate(timeout=10)
+def reloads_while(s, action, before):
+    """How many canceler sources other than serial `before` PipeWire adds
+    while `action` runs and the canceler settles."""
+    dump = s.tmp / 'reloads.json'
+    with open(dump, 'w') as out:
+        # A file, not a pipe: the first dump alone can fill a pipe nobody
+        # reads until the end.
+        monitor = subprocess.Popen(['pw-dump', '--monitor', '--no-colors'], env=s.env, stdout=out,
+                                   stderr=subprocess.DEVNULL, text=True)
+        try:
+            time.sleep(1)
+            action()
+            time.sleep(3)
+        finally:
+            monitor.terminate()
+            monitor.wait(timeout=10)
+    text = dump.read_text()
     decoder, index, serials = json.JSONDecoder(), 0, set()
     while (index := text.find('[', index)) >= 0:
-        batch, index = decoder.raw_decode(text, index)
+        try:
+            batch, index = decoder.raw_decode(text, index)
+        except json.JSONDecodeError:
+            # The last batch, cut off by the stop.
+            break
         for o in batch:
             props = (o.get('info') or {}).get('props') or {}
             if o.get('type') == 'PipeWire:Interface:Node' and props.get('node.name') == CANCELER:
                 serials.add(props['object.serial'])
-    return len(serials)
+    return len(serials - {before})
 
 
 def check_canceler_reprime(s):
@@ -636,7 +649,7 @@ def check_canceler_reprime(s):
     def burst():
         for sink in (OUTPUT, CARD_SINK, OUTPUT):
             s.run('pactl', 'set-default-sink', sink)
-    reloads = reloads_while(s, burst)
+    reloads = reloads_while(s, burst, first)
     print(f'Re-prime: {reloads} reload for 3 changes of the default output')
     assert reloads == 1 and canceler_serial(s) != first, (reloads, first, canceler_serial(s))
     wait_for(lambda: links_into(s, CANCELER_REFERENCE) == {OUTPUT}, 'the reference on the new output')
@@ -926,16 +939,37 @@ def record_voice(s, cancel=False):
     SIGTERM once it listens."""
     command = [str(s.target / 'biglinux-microphone-cli'), 'voice-print', 'record', PIPE_MIC]
     steps, told = [], None
+    deadline = time.monotonic() + 30
     with open(s.tmp / 'voice-print.log', 'ab') as log, \
             subprocess.Popen(command, env=s.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log,
                              encoding='utf-8') as recording:
-        for line in recording.stdout:
-            steps.append(json.loads(line))
-            if steps[-1]['step'] == 'listening' and told is None:
-                told = (s.capturing() or {}).get(PIPE_MIC)
-                if cancel:
-                    recording.terminate()
-        status = recording.wait(timeout=30)
+        # Read on a thread of its own, so a recorder that stops talking but
+        # keeps its output open fails the check instead of holding it.
+        lines = queue.Queue()
+
+        def read():
+            for line in recording.stdout:
+                lines.put(line)
+            lines.put(None)
+        threading.Thread(target=read, daemon=True).start()
+        try:
+            while True:
+                try:
+                    line = lines.get(timeout=max(0.0, deadline - time.monotonic()))
+                except queue.Empty:
+                    raise AssertionError(f'voice-print record said nothing for 30 s after {steps[-1:]}') from None
+                if line is None:
+                    break
+                steps.append(json.loads(line))
+                if steps[-1]['step'] == 'listening' and told is None:
+                    told = (s.capturing() or {}).get(PIPE_MIC)
+                    if cancel:
+                        recording.terminate()
+            status = recording.wait(timeout=max(1, deadline - time.monotonic()))
+        finally:
+            if recording.poll() is None:
+                recording.kill()
+                recording.wait()
     return status, steps, told
 
 

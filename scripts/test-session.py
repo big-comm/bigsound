@@ -418,6 +418,10 @@ def boot(s):
     s.pipewire = s.start_audio()
     s.null_sink()
     s.pipe_device()
+    # The selection is refused until WirePlumber publishes `default` and
+    # Pulse lists the sink.
+    wait_for(lambda: 'Found' in s.run('pw-metadata', '-n', 'default', ok=False), 'default metadata')
+    wait_for(lambda: NULL in s.run('pactl', 'list', 'short', 'sinks', ok=False), 'the null device in Pulse')
     s.run('pactl', 'set-default-sink', NULL)
     # A WirePlumber with no state holds no on/off choice, which is off
     # until a writer publishes the files.

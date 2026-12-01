@@ -272,13 +272,17 @@ class AudioSession:
         # in between makes the server fail with EEXIST.
         (self.runtime / 'pulse').mkdir(mode=0o700)
         self.config = tmp / 'config'
-        # Nothing pointing at the user's audio servers.
-        outer = {key: value for key, value in os.environ.items() if not key.startswith(('PULSE', 'PIPEWIRE'))}
+        # Nothing pointing at the user's audio servers, configuration or state.
+        outer = {key: value for key, value in os.environ.items()
+                 if not key.startswith(('PULSE', 'PIPEWIRE', 'WIREPLUMBER'))}
         # PipeWire loads the plugins of a converter graph only from its
         # LADSPA search path: the built ones, and the microphone's noise
         # filter where its package puts it. WirePlumber keeps defaults and
         # levels in XDG_STATE_HOME: never the person's own.
+        # The private Pulse socket by name: libpulse would otherwise also
+        # find a server the desktop advertises.
         self.env = dict(outer, XDG_RUNTIME_DIR=str(self.runtime), PIPEWIRE_RUNTIME_DIR=str(self.runtime),
+                        PULSE_SERVER='unix:' + str(self.runtime / 'pulse' / 'native'),
                         XDG_CONFIG_HOME=str(self.config), XDG_DATA_HOME=str(tmp / 'data'),
                         XDG_STATE_HOME=str(tmp / 'state'), LC_ALL='C', LADSPA_PATH=f'{target}:/usr/lib/ladspa',
                         DBUS_SYSTEM_BUS_ADDRESS='unix:path=' + str(self.runtime / 'unavailable-system-bus'))
