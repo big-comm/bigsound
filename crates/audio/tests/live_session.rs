@@ -63,15 +63,44 @@ fn spawn(argv: &[&str]) -> Daemon {
     Daemon(child)
 }
 
-/// The private daemon's pid, which `scripts/audio-session.sh` exports.
+/// The private daemon's pid, which `scripts/audio-session.sh` exports, once
+/// it names a running `pipewire` serving this test's runtime directory.
 ///
 /// # Panics
-/// Outside that harness, before anything reaches the person's own session.
+/// Outside that harness, or when the pid no longer names its daemon, before
+/// anything reaches the person's own session.
 fn private_pipewire() -> u32 {
-    std::env::var("AUDIO_SESSION_PIPEWIRE_PID")
+    let pid: u32 = std::env::var("AUDIO_SESSION_PIPEWIRE_PID")
         .ok()
         .and_then(|pid| pid.trim().parse().ok())
-        .expect("not inside scripts/audio-session.sh --fixtures")
+        .expect("not inside scripts/audio-session.sh --fixtures");
+    let exe = std::fs::read_link(format!("/proc/{pid}/exe"))
+        .unwrap_or_else(|error| panic!("the private daemon {pid} is gone: {error}"));
+    assert_eq!(
+        exe.file_name().and_then(|name| name.to_str()),
+        Some("pipewire"),
+        "pid {pid} is {exe:?}, not the private daemon"
+    );
+    assert!(
+        std::env::var_os("PIPEWIRE_REMOTE").is_none(),
+        "PIPEWIRE_REMOTE would send this test to another server"
+    );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "kept: a procfs file of the daemon just checked, never a FIFO; this crate has no big_os_kit"
+    )]
+    let environ = std::fs::read(format!("/proc/{pid}/environ"))
+        .unwrap_or_else(|error| panic!("the private daemon {pid} is gone: {error}"));
+    let served = environ
+        .split(|byte| *byte == 0)
+        .find_map(|entry| entry.strip_prefix(b"XDG_RUNTIME_DIR="));
+    let ours = std::env::var("XDG_RUNTIME_DIR").expect("the harness sets XDG_RUNTIME_DIR");
+    assert_eq!(
+        served,
+        Some(ours.as_bytes()),
+        "pid {pid} serves another runtime directory than {ours}"
+    );
+    pid
 }
 
 /// Read events until one satisfies `wanted`, or give up.
@@ -173,6 +202,7 @@ fn core_survives_pipewire_restart() {
     // Scenario J: the server goes away and comes back. The old ids are handed
     // out again to different objects, so the reading has to be rebuilt and not
     // merged.
+    assert_eq!(private_pipewire(), daemon_pid);
     let killed = Command::new("kill")
         .arg(daemon_pid.to_string())
         .status()
