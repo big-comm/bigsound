@@ -423,3 +423,21 @@ fn hostile_input_acts_as_sanitized() {
         }
     }
 }
+
+/// The measure itself: a tone of amplitude 0.5 reads 0.5 at DC, inside the
+/// band and at Nyquist, where no negative frequency doubles it.
+#[test]
+fn tone_reads_amplitude_at_band_edges() {
+    let rate = 48_000.0;
+    let nyquist: Vec<f32> = (0..64)
+        .map(|n| if n % 2 == 0 { 0.5 } else { -0.5 })
+        .collect();
+    let dc = vec![0.5_f32; 64];
+    let inside: Vec<f32> = (0..64)
+        .map(|n| (0.5 * (std::f64::consts::TAU * 6000.0 * f64::from(n) / rate).sin()) as f32)
+        .collect();
+    for (signal, freq) in [(nyquist, rate / 2.0), (dc, 0.0), (inside, 6000.0)] {
+        let amplitude = bigsound_qa::tone_amplitude(&signal, freq, rate);
+        assert!((amplitude - 0.5).abs() < 1e-6, "{freq} Hz: {amplitude}");
+    }
+}

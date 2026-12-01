@@ -181,7 +181,12 @@ pub fn tone(signal: &[f32], freq: f64, sample_rate: f64) -> (f64, f64) {
         re += f64::from(x) * c;
         im += f64::from(x) * s;
     }
-    let scale = if freq == 0.0 { 1.0 } else { 2.0 };
+    // DC and Nyquist have no negative-frequency twin to fold in.
+    let scale = if freq == 0.0 || 2.0 * freq == sample_rate {
+        1.0
+    } else {
+        2.0
+    };
     (scale * re.hypot(im) / signal.len() as f64, re.atan2(im))
 }
 
