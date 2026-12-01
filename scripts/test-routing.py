@@ -1051,6 +1051,16 @@ def voice_scenario(m):
     check_voice_restarts(m, c)
 
 
+def broken_policy_scenario(m):
+    """A script of the microphone's policy that fails to load costs its own
+    work only: WirePlumber keeps running and the output plays processed."""
+    for script in ('echo-cancel-routing.lua', 'output-filter-not-default.lua'):
+        (m.tmp / 'data/wireplumber/scripts/biglinux' / script).write_text('this is not Lua (\n')
+    m.boot([LAPTOP])
+    m.expect(LAPTOP, 'a broken microphone policy script leaves WirePlumber running')
+    assert all(p.poll() is None for p in m.children if p.args == ['wireplumber'])
+
+
 SYNC_DELAY = 'sync:Delay (s)'
 # What audioconvert logs as it takes the delay out of a converter.
 SYNC_REMOVED = 'removing filter-graph order:' + SYNC_GRAPH.rpartition('.')[2]
@@ -1166,13 +1176,14 @@ def multi_scenario(m):
 
 def main(target):
     root = Path(__file__).resolve().parents[1]
-    for run, voice in ((scenario, False), (voice_scenario, True), (multi_scenario, False)):
+    for run, voice in ((scenario, False), (voice_scenario, True), (multi_scenario, False),
+                       (broken_policy_scenario, True)):
         with tempfile.TemporaryDirectory(prefix='bigsound-routing-') as temporary:
             machine = Machine(target, root, Path(temporary), voice)
             try:
                 run(machine)
                 wireplumber = (machine.tmp / 'wireplumber.log').read_text(errors='replace')
-                assert 'wplua' not in wireplumber, wireplumber
+                assert run is broken_policy_scenario or 'wplua' not in wireplumber, wireplumber
             except Exception:
                 machine.dump_logs()
                 raise
@@ -1180,7 +1191,8 @@ def main(target):
                 machine.close()
     print('Routing: the default device processed; sound-menu choices, Bluetooth and USB devices, '
           'live on/off, per-device profiles and adjusted controls, the echo '
-          'canceler reference, voice cleanup per tab and per program, several outputs at once OK')
+          'canceler reference, voice cleanup per tab and per program, several outputs at once, a broken '
+          'microphone policy script OK')
 
 
 if __name__ == '__main__':

@@ -227,7 +227,11 @@ fn drop_in_loads_aec_policy_hook() {
             .unwrap();
 
     assert!(conf.contains("biglinux/echo-cancel-routing.lua"));
-    assert!(conf.contains("hooks.biglinux.echo-cancel-routing = required"));
+    // Wanted through a virtual component: a hook that fails to load must not
+    // stop WirePlumber.
+    assert!(!conf.contains("hooks.biglinux.echo-cancel-routing = required"));
+    assert!(conf.contains("biglinux.echo-cancel-routing = required"));
+    assert!(conf.contains("wants = [ hooks.biglinux.echo-cancel-routing ]"));
     assert!(conf.contains("type = script/lua"));
     assert!(conf.contains("provides = hooks.biglinux.echo-cancel-routing"));
     assert!(conf.contains("requires = [ metadata.default ]"));
