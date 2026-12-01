@@ -153,4 +153,16 @@ mod tests {
             started.elapsed()
         );
     }
+
+    /// Oracle: `head -c` prints exactly the bytes it is given.
+    #[test]
+    fn output_bounded_at_limit() {
+        let at_limit = OUTPUT_LIMIT.to_string();
+        let printed = output("head", &["-c", &at_limit, "/dev/zero"], WAIT).unwrap();
+        assert_eq!(printed.len(), OUTPUT_LIMIT);
+        let past_limit = (OUTPUT_LIMIT + 1).to_string();
+        let error = output("head", &["-c", &past_limit, "/dev/zero"], WAIT)
+            .expect_err("prints past the limit");
+        assert!(matches!(error, ToolError::Bound(_)), "{error:?}");
+    }
 }
