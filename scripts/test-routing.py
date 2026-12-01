@@ -82,6 +82,8 @@ FILTER_CAPTURE, FILTER_PLAYBACK = 'output-biglinux-capture', 'output-biglinux-ou
 DFN3_LABEL, DPDFNET_LABEL = 'deep_filter_net3_rs_mono', 'dpdfnet_native_48hr'
 # processing.lua's count of the Voice filter's starts in its canary.
 VOICE_CANARY = 'voice-filter'
+# The entry of bigsound-devices the Voice filter plays.
+VOICE_FILTER_ENTRY = 'voice-filter'
 REFERENCE = 'echo-cancel-sink'
 # The converter slots of processing.lua's graph (GRAPH_KEY) and of
 # multi-output.lua's delay (SLOT).
@@ -972,6 +974,27 @@ def check_filter_settings(m):
     print('ok - invalid voice cleanup requests are refused')
 
 
+def check_filter_finite_controls(m):
+    """The Voice filter takes a control from its entry only as a finite
+    number: an infinite one leaves the graph's value (Gain 0 dB), while a
+    finite one beside it reloads the chain with it."""
+    written = m.metadata('bigsound-devices')[VOICE_FILTER_ENTRY]
+    entry = json.loads(written) if isinstance(written, str) else written
+    before = m.graph_controls(FILTER_CAPTURE)
+    assert before and before.get('eq4:Gain') != 1.5, before
+    params = dict(entry.get('params', {}), **{'eq4:Gain': 1.5, 'eq3:Gain': 'infinite'})
+    # JSON has no infinity; SPA JSON reads a number past the double's range as one.
+    text = json.dumps(dict(entry, params=params)).replace('"infinite"', '1e999')
+    m.run('pw-metadata', '-n', 'bigsound-devices', '0', VOICE_FILTER_ENTRY, text, 'Spa:String:JSON')
+    wait_for(lambda: (m.graph_controls(FILTER_CAPTURE) or {}).get('eq4:Gain') == 1.5, 'the finite control applied')
+    controls = m.graph_controls(FILTER_CAPTURE)
+    assert controls.get('eq3:Gain') == 0.0, controls
+    # bigsound writes its entry again: pw-dump rounds the numbers it shows.
+    m.cli('sync')
+    wait_for(lambda: m.graph_controls(FILTER_CAPTURE) == before, 'the chain back on its entry')
+    print('ok - the filter keeps the graph\'s value for an infinite control in its entry')
+
+
 def check_filter_default(m):
     """The filter sink chosen in the sound menu does not become the default."""
     sink = m.nodes()[FILTER_SINK]
@@ -1045,6 +1068,7 @@ def voice_scenario(m):
     a, b, c = check_tab_choice(m)
     check_remembered_browser(m, a, b)
     check_filter_settings(m)
+    check_filter_finite_controls(m)
     check_filter_default(m)
     check_filter_fault(m)
     check_voice_canary(m)
