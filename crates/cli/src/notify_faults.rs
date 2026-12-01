@@ -157,12 +157,15 @@ pub fn run(identity: Identity) -> Result<()> {
         let event = events
             .recv()
             .with_context(|| format!("the watch on {} ended", dir.display()))?;
-        if let Event::TryAgain = event
-            && try_again(identity, &conn, &shown)
-        {
-            reset = faults::standing(&dir);
-            // What fails again is told again.
-            told = Told::default();
+        if let Event::TryAgain = event {
+            // Read before the marks go: an instance that fails while the
+            // reset runs writes a file this does not hold, and counts.
+            let before = faults::standing(&dir);
+            if try_again(identity, &conn, &shown) {
+                reset = before;
+                // What fails again is told again.
+                told = Told::default();
+            }
         }
     }
 }
