@@ -5,6 +5,7 @@ use crate::client::{Client, Command};
 use crate::{announce, cause, refuse_file, show_error, targets, tr};
 use big_gtk_kit::alert::Alert;
 use big_gtk_kit::file_dialog::{self, FileRequest};
+use bigsound_core::presets::check_preset_name;
 use bigsound_core::state::State;
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -77,12 +78,16 @@ pub fn main_menu() -> gtk::Popover {
     ])
 }
 
-/// What is wrong with `name` for a preset, if anything; `except` is the
-/// name being renamed.
+/// What is wrong with `name` for a preset, if anything, by the preset name
+/// rule of [`check_preset_name`]; `except` is the name being renamed.
 fn name_problem(state: &State, name: &str, except: &str) -> Option<String> {
     let name = name.trim();
     if name.is_empty() {
         Some(tr("Give the profile a name"))
+    } else if check_preset_name(name).is_err() {
+        // The field holds no more characters than the rule takes: what is
+        // left is a control character.
+        Some(tr("The name cannot have line breaks or tabs"))
     } else if name != except && state.profiles.iter().any(|taken| taken == name) {
         Some(tr("A profile with this name already exists"))
     } else {
@@ -563,5 +568,28 @@ impl Presets {
                 }
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Save rests on what core's preset name rule refuses, and on a name
+    /// another profile takes.
+    #[test]
+    fn name_problems_by_rule() {
+        let state = State {
+            profiles: vec!["Rock".into()],
+            ..State::default()
+        };
+        let refused = |name: &str| name_problem(&state, name, "").is_some();
+        for name in ["", "  ", "Primeira\nlinha", "Tab\there", "Rock", " Rock "] {
+            assert!(refused(name), "{name:?}");
+        }
+        for name in ["Rock 2", " Rock 2 ", "Configurações atuais"] {
+            assert!(!refused(name), "{name:?}");
+        }
+        assert_eq!(name_problem(&state, "Rock", "Rock"), None);
     }
 }

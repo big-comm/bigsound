@@ -641,6 +641,9 @@ msgstr "Não foi possível excluir o perfil"
 msgid "Could not read “{file}”."
 msgstr "Não foi possível ler “{file}”."
 
+msgid "The name cannot have line breaks or tabs"
+msgstr "O nome não pode ter quebras de linha nem tabulações"
+
 msgid "“{file}” is not a profile BigSound can use."
 msgstr "“{file}” não é um perfil que o BigSound consiga usar."
 

@@ -2826,6 +2826,22 @@ def preset_journey(gui, work):
     return capture
 
 
+def preset_name_refused(gui):
+    """A profile name holding a line break, as a paste or a screen reader
+    sets it, is refused under the field before Save, and stays to be
+    fixed."""
+    gui.view('listen-view')
+    press('Menu principal', 'toggle button')
+    press('Salvar como perfil…', 'button')
+    set_text('Nome do perfil', 'Primeira\nlinha')
+    wait_for(lambda: accessible('O nome não pode ter quebras de linha nem tabulações', 'label'),
+             'the line break refused')
+    assert not sensitive('Salvar', 'button'), 'Save waits for a name it can keep'
+    assert Atspi.Text.get_text(accessible('Nome do perfil', 'text'), 0, -1) == 'Primeira\nlinha'
+    press('Cancelar', 'button')
+    wait_for(lambda: accessible('Nome do perfil', 'text') is None, 'the question closed')
+
+
 def window_changes(gui, work):
     """The window changes BigSound as the
     command does: a slider drag reaches the speakers' entry in the mirror
@@ -3089,6 +3105,7 @@ def every_journey(gui, app, work):
     captures += no_sound_causes(gui)
     captures += depth_controls(gui)
     captures += window_changes(gui, work)
+    preset_name_refused(gui)
     captures += refusal(gui, work)
     virtual_default_output(gui)
     captures += plugin_faults(gui)
