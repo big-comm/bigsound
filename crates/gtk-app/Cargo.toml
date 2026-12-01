@@ -20,7 +20,7 @@ bigsound-audio = { path = "../audio" }
 bigsound-core = { path = "../core" }
 big-gtk-kit.workspace = true
 # Saving the exported preset as a document.
-big-os-kit.workspace = true
+big-os-kit = { workspace = true, features = ["memfd"] }
 # The floor big-gtk-kit requires.
 gtk = { package = "gtk4", version = "0.11", features = ["v4_24"] }
 libadwaita = { version = "0.9", features = ["v1_10"] }

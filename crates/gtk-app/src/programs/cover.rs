@@ -19,7 +19,6 @@ use std::fmt;
 use std::fs::File;
 use std::io;
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::SystemTime;
@@ -113,15 +112,19 @@ fn sandboxed_format(head: &[u8; 12]) -> bool {
 /// Decode the cover `file` opened by [`open_cover`] to fit in [`COVER_SIDE`], its dimensions
 /// checked before its pixels are read. Blocking I/O and CPU.
 fn decode(file: &File) -> Result<gdk::Texture, Refusal> {
-    // The descriptor's own path: gdk-pixbuf reads the file checked by
-    // `open_cover`, whatever has taken its name since.
-    let mut head = [0; 12];
-    file.read_exact_at(&mut head, 0)
-        .map_err(|_| Refusal::Format)?;
-    if !sandboxed_format(&head) {
+    // gdk-pixbuf reads a sealed copy: the player that named the file may
+    // rewrite it between the format check and each of gdk-pixbuf's reads.
+    let bytes = big_os_kit::file_io::read_bounded_from(
+        file.try_clone().map_err(Refusal::Unreadable)?,
+        COVER_BYTES_LIMIT,
+    )
+    .map_err(|error| Refusal::Undecodable(error.to_string()))?;
+    let head = bytes.first_chunk::<12>().ok_or(Refusal::Format)?;
+    if !sandboxed_format(head) {
         return Err(Refusal::Format);
     }
-    let path = format!("/proc/self/fd/{}", file.as_raw_fd());
+    let copy = big_os_kit::memfd::filled("cover", &[&bytes], true).map_err(Refusal::Unreadable)?;
+    let path = format!("/proc/self/fd/{}", copy.as_raw_fd());
     let (_, width, height) = Pixbuf::file_info(&path)
         .ok_or_else(|| Refusal::Undecodable("unknown format".to_owned()))?;
     if i64::from(width) * i64::from(height) > COVER_PIXELS_LIMIT {
