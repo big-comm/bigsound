@@ -507,7 +507,10 @@ fn print_status(out: &mut impl Write, state: &State) -> std::io::Result<()> {
     for (key, microphone) in &state.microphones {
         let held = match (&microphone.fault, &microphone.model) {
             (Some(label), _) => format!("no filters: {}", faults::describe_mark(label)),
-            (None, Some(model)) => format!("filtered, noise model {model}"),
+            (None, Some(model)) => format!(
+                "filtered, {}",
+                bigsound_core::metadata::describe_model(model)
+            ),
             (None, _) => "no filters (original)".to_owned(),
         };
         let held = match &microphone.fallback {
@@ -954,6 +957,43 @@ mod tests {
         );
         assert!(!unloaded.contains("not a sound card"), "{unloaded}");
         assert!(status(true).contains("not a sound card"));
+    }
+
+    /// A microphone's line names its noise model and Only my voice apart,
+    /// one row per graph the microphone app names.
+    #[test]
+    fn status_words_each_capture_graph() {
+        for (model, said) in [
+            ("dfn3", "filtered, noise model dfn3"),
+            ("dpdfnet", "filtered, noise model dpdfnet"),
+            ("voxlock", "filtered, only my voice"),
+            (
+                "dfn3-voxlock",
+                "filtered, noise model dfn3, then only my voice",
+            ),
+            (
+                "dpdfnet-voxlock",
+                "filtered, noise model dpdfnet, then only my voice",
+            ),
+        ] {
+            let microphone = bigsound_core::metadata::Capturing {
+                graph: "voice".into(),
+                model: Some(model.into()),
+                ..Default::default()
+            };
+            let state = State {
+                configuration_loaded: true,
+                microphones: [("alsa_input.usb".to_owned(), microphone)].into(),
+                ..State::default()
+            };
+            let mut out = Vec::new();
+            print_status(&mut out, &state).unwrap();
+            let out = String::from_utf8(out).unwrap();
+            assert!(
+                out.contains(&format!("microphone alsa_input.usb: {said}\n")),
+                "{model}: {out}"
+            );
+        }
     }
 
     /// Without `--force` a file or link already at the path stays as it

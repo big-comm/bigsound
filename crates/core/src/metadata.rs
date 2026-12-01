@@ -416,6 +416,21 @@ pub const FALLBACK_PLUGIN_MISSING: &str = "voxlock-plugin-missing";
 /// The [`FALLBACK`] of a microphone with no voice recorded for VoxLock.
 pub const FALLBACK_VOICE_MISSING: &str = "voxlock-voice-missing";
 
+/// The filters a [`Capturing::model`] runs, as the command line and the
+/// doctor say them: the noise model, Only my voice (`voxlock`), or the noise
+/// model then Only my voice (`dfn3-voxlock`), as the microphone app's
+/// capture pipeline names its graphs.
+pub fn describe_model(model: &str) -> String {
+    let model = crate::state::printable(model);
+    if model == "voxlock" {
+        return "only my voice".to_owned();
+    }
+    match model.strip_suffix("-voxlock") {
+        Some(noise) => format!("noise model {noise}, then only my voice"),
+        None => format!("noise model {model}"),
+    }
+}
+
 /// A [`FALLBACK`] word as the command line and the doctor say it.
 pub fn describe_fallback(word: &str) -> String {
     match word {

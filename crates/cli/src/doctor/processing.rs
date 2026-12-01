@@ -84,12 +84,13 @@ fn check_microphones(report: &mut Report, state: &State) {
                 values,
             ),
             (None, Some(model)) => {
+                let filters = bigsound_core::metadata::describe_model(model);
                 let text = match &microphone.fallback {
                     Some(word) => format!(
-                        "microphone {key}: filtered, noise model {model} without only my voice: {}",
+                        "microphone {key}: filtered, {filters}, without only my voice: {}",
                         bigsound_core::metadata::describe_fallback(word)
                     ),
-                    None => format!("microphone {key}: filtered, noise model {model}"),
+                    None => format!("microphone {key}: filtered, {filters}"),
                 };
                 report.ok(ID, &text, values);
             }
