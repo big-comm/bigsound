@@ -30,6 +30,9 @@ for link in "${retired[@]}" "${kept[@]}"; do
     mkdir -p "$etc/${link%/*}"
     ln -s "/usr/lib/systemd/user/${link##*/}" "$etc/$link"
 done
+# A file an administrator put at a retired unit's path is no link of ours.
+plain=pipewire.service.wants/biglinux-microphone-route.service
+printf '[Service]\n' >"$etc/$plain"
 upgrade() {
     (
         # shellcheck disable=SC2329 # called by the sourced install script
@@ -52,6 +55,10 @@ for link in "${kept[@]}"; do
         exit 1
     fi
 done
+if [[ -L $etc/$plain || ! -f $etc/$plain ]]; then
+    printf 'removed: %s\n' "$plain" >&2
+    exit 1
+fi
 before=$(find "$etc" | sort)
 upgrade
 if [[ $(find "$etc" | sort) != "$before" ]]; then
@@ -62,5 +69,5 @@ if [[ -e $root/systemctl.log && $(<"$root/systemctl.log") == *@(biglinux-microph
     echo 'systemctl was asked about a unit with no file' >&2
     exit 1
 fi
-printf 'Install: %d links of retired units removed, %d others kept, a second upgrade changes nothing\n' \
+printf 'Install: %d links of retired units removed, %d others and a plain file kept, a second upgrade changes nothing\n' \
     "${#retired[@]}" "${#kept[@]}"
