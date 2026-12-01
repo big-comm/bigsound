@@ -772,6 +772,29 @@ def check_device_finite_controls(m):
     print("ok - an output keeps the graph's value for an infinite control in its entry")
 
 
+def check_unknown_voicing(m):
+    """An entry naming a voicing BigSound has no sets of plays the
+    section's graph, as one naming an unknown head model does, rather than
+    a graph whose convolvers find no file."""
+    entries = m.metadata('bigsound-devices')
+    key = next(key for key in entries if key.startswith(f'device.{LAPTOP}'))
+    written = entries[key] if isinstance(entries[key], str) else json.dumps(entries[key])
+    entry = json.loads(written)
+
+    def plays(graph):
+        return (m.metadata().get('listening') or {}).get('graph') == graph and m.graph_controls(LAPTOP)
+    # Off the section's angle first, so its graph tells the unknown voicing apart.
+    moved = dict(entry, azimuth=30)
+    m.run('pw-metadata', '-n', 'bigsound-devices', '0', key, json.dumps(moved), 'Spa:String:JSON')
+    wait_for(lambda: plays(f"{entry['model']}@30,0/{entry['voicing']}"), 'the graph at 30 degrees plays')
+    m.run('pw-metadata', '-n', 'bigsound-devices', '0', key, json.dumps(dict(moved, voicing='bogus')),
+          'Spa:String:JSON')
+    wait_for(lambda: plays(f"{entry['model']}@47,0/separated"), "the section's graph plays")
+    m.run('pw-metadata', '-n', 'bigsound-devices', '0', key, written, 'Spa:String:JSON')
+    m.expect(LAPTOP, 'the laptop back on its entry')
+    print("ok - an unknown voicing plays the section's graph")
+
+
 def check_malformed_default(m):
     """The default metadata is text any client may write: while its
     defaults name no node, `listening` names no output, a device plugged in
@@ -866,6 +889,7 @@ def scenario(m):
     check_bluetooth(m)
     check_adjusted_controls(m)
     check_device_finite_controls(m)
+    check_unknown_voicing(m)
     check_malformed_default(m)
     check_recording_devices(m)
     check_off_and_on(m, processed)

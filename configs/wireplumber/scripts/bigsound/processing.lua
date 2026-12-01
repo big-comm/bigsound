@@ -267,6 +267,9 @@ local default_graph = string.format ("%s@%d,%d/%s", models [1].name,
 -- What the convolvers load for no voicing: one silent sample, which
 -- PipeWire's convolver trims to nothing and then runs no transform for.
 local SILENT = "/ir:48000,0"
+-- The voicings BigSound has sets of, as bigsound-core's heads::VOICINGS
+-- builds them: an entry is text any client may write.
+local VOICINGS = { natural = true, intense = true, separated = true }
 -- id → graph, filled as graphs are asked for.
 local graphs = { [default_graph] = graph }
 
@@ -475,16 +478,16 @@ local function prefix_of (name)
 end
 
 -- The graph of `id`, "<model>@<azimuth>,<elevation>" and "/<voicing>"
--- for a voicing, or nil for an id that names no model or an angle off the
--- grid. Its convolvers load the set of that voicing, or nothing without
--- one.
+-- for a voicing, or nil for an id that names no model, an angle off the
+-- grid or a voicing without sets. Its convolvers load the set of that
+-- voicing, or nothing without one.
 local function graph_of (id)
   if graphs [id] == nil then
     local place, voicing = id:match ("^(.-)/(%a+)$")
     local name, azimuth, elevation = (place or id):match ("^(.+)@(%-?%d+),(%-?%d+)$")
     local prefix = name and prefix_of (name)
     azimuth, elevation = tonumber (azimuth), tonumber (elevation)
-    if prefix == nil or not on_grid (azimuth, angles.azimuths)
+    if prefix == nil or voicing and not VOICINGS [voicing] or not on_grid (azimuth, angles.azimuths)
         or not on_grid (elevation, angles.elevations) then
       return nil
     end
@@ -498,7 +501,8 @@ local function graph_of (id)
 end
 
 -- The graph `entry` names: an id of graph_of, ORIGINAL for none, or the
--- section's for no entry or one naming a model or angle unknown here.
+-- section's for no entry or one naming a model, angle or voicing unknown
+-- here.
 local function graph_id (entry)
   if entry == nil then
     return default_graph
@@ -516,7 +520,7 @@ local function graph_id (entry)
       return id
     end
   end
-  log:warning ("unknown graph, head model or angle in an entry: loading the first")
+  log:warning ("unknown graph, head model, angle or voicing in an entry: loading the first")
   return default_graph
 end
 
