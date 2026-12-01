@@ -17,6 +17,7 @@ use crate::audio::Audio;
 use crate::client::{Client, Command};
 use crate::mpris::{Player, Players};
 use crate::naming::icon;
+use crate::report::Fix;
 use crate::tr;
 use crate::voice::VoiceLink;
 use crate::volume_line::{Change, VolumeLine};
@@ -69,6 +70,28 @@ pub(crate) const LIGHT: &str = "dfn3";
 /// The noise models, as the microphone app names them, and what they are
 /// called here: Light and High quality.
 const MODELS: [&str; 2] = [LIGHT, "dpdfnet"];
+
+/// Why the voice cannot be highlighted while Voice is `readiness`, with
+/// the action that fixes it; `None` while nothing keeps it from running.
+pub(crate) fn voice_problem(readiness: &Readiness) -> Option<(String, Fix)> {
+    match readiness {
+        Readiness::NotLoaded => Some((
+            tr(
+                "The sound service has not loaded BigSound's configuration, so the voice cannot be highlighted.",
+            ),
+            Fix::RestartWirePlumber,
+        )),
+        Readiness::Fault(_) => Some((
+            tr("The voice filter stopped working, so the voice cannot be highlighted."),
+            Fix::TryAgain,
+        )),
+        Readiness::Failed => Some((
+            tr("The voice filter did not start, so the voice cannot be highlighted."),
+            Fix::RestartWirePlumber,
+        )),
+        Readiness::Running | Readiness::Starting | Readiness::Idle => None,
+    }
+}
 
 fn send_audio(audio: &Weak<Audio>, command: AudioCommand) {
     if let Some(audio) = audio.upgrade() {
@@ -605,22 +628,9 @@ impl Programs {
 
     /// Why the voice cannot be highlighted, with the action that fixes it.
     fn show_voice_banner(&self, readiness: &Readiness) {
-        let (message, action) = match readiness {
-            Readiness::NotLoaded => (
-                tr(
-                    "The sound service has not loaded BigSound's configuration, so the voice cannot be highlighted.",
-                ),
-                Some(tr("Restart the sound service")),
-            ),
-            Readiness::Fault(_) => (
-                tr("The voice filter stopped working, so the voice cannot be highlighted."),
-                Some(tr("Try again")),
-            ),
-            Readiness::Failed => (
-                tr("The voice filter did not start, so the voice cannot be highlighted."),
-                Some(tr("Restart the sound service")),
-            ),
-            Readiness::Running | Readiness::Starting | Readiness::Idle => (String::new(), None),
+        let (message, action) = match voice_problem(readiness) {
+            Some((message, fix)) => (message, Some(fix.label())),
+            None => (String::new(), None),
         };
         // A banner's title is markup.
         self.banner.set_title(&glib::markup_escape_text(&message));

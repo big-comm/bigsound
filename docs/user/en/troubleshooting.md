@@ -299,8 +299,8 @@ When the window can fix a point, the sentence comes with a button:
 | Check | The button |
 |---|---|
 | `daemon.fault`, `daemon.failed-modules`, and `device.graph` with the graph `missing` or `mismatched` | **Reload** turns processing off and on, which loads the graphs again |
-| `wireplumber.configuration`, `device.graph` with the graph `unexpected`, and `microphone.echo-canceler` that did not load | **Restart the sound service** |
-| `device.fault`, `microphone.capturing`, and `microphone.echo-canceler` refused by a mark | **Try again** clears the marks of the plugins that failed, and the graphs load again |
+| `wireplumber.configuration`, `device.graph` with the graph `unexpected`, and `microphone.echo-canceler` or `voice.filter` that did not load | **Restart the sound service** |
+| `device.fault`, `microphone.capturing`, and `microphone.echo-canceler` or `voice.filter` refused by a mark | **Try again** clears the marks of the plugins that failed, and the graphs load again |
 
 After the button the window checks again; **Check again** also runs the
 check one more time. WirePlumber takes a moment to come back after a

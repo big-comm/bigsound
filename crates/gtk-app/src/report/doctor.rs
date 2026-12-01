@@ -11,6 +11,7 @@
 //! the doctor prints them.
 use crate::client::{Client, Command, Failure};
 use crate::tr;
+use bigsound_core::voice::Readiness;
 use gtk::gio;
 use serde::Deserialize;
 
@@ -226,7 +227,7 @@ fn fault_label<'a>(check: &'a Check, name: &str) -> &'a str {
 }
 
 /// A problem in plain words, and its fix where the window has one. An id
-/// this build does not know reads as the doctor's English line.
+/// a newer doctor adds reads as its English line.
 pub(crate) fn point(check: &Check) -> (String, Option<Fix>) {
     let (sentence, fix) = match check.id.as_str() {
         id if id.starts_with("files.") => (file_point(check), None),
@@ -256,6 +257,14 @@ pub(crate) fn point(check: &Check) -> (String, Option<Fix>) {
             ),
             label => (crate::running::microphone_fault(label), Some(Fix::TryAgain)),
         },
+        "voice.filter" => {
+            let told = serde_json::from_value(check.values.clone()).ok();
+            match crate::programs::voice_problem(&Readiness::told(told, false)) {
+                Some((sentence, fix)) => (sentence, Some(fix)),
+                None => (check.text.clone(), None),
+            }
+        }
+        "state.read" => (tr("Could not read BigSound's settings"), None),
         "daemon.fault" | "daemon.failed-modules" => (
             tr("One of the enhancements stopped working, and the sound plays without it."),
             Some(Fix::Reload),
@@ -569,6 +578,24 @@ mod tests {
                 "The pipewire-audio package is missing, so no device is processed.",
                 None,
             ),
+            (
+                "voice.filter",
+                json!({"loaded": false, "reason": "fault", "fault": "dpdfnet_native_48hr"}),
+                "The voice filter stopped working, so the voice cannot be highlighted.",
+                Some(Fix::TryAgain),
+            ),
+            (
+                "voice.filter",
+                json!({"loaded": false, "reason": "failed", "fault": null}),
+                "The voice filter did not start, so the voice cannot be highlighted.",
+                Some(Fix::RestartWirePlumber),
+            ),
+            (
+                "state.read",
+                json!({"error": "bigsound-devices: no answer"}),
+                "Could not read BigSound's settings",
+                None,
+            ),
             ("a.future-check", json!({}), "the doctor's own line", None),
         ];
         for (id, values, sentence, fix) in cases {
@@ -579,6 +606,71 @@ mod tests {
                 values,
             };
             assert_eq!(point(&check), (sentence.to_owned(), fix), "{id}");
+        }
+    }
+
+    /// Every id the doctor reports a problem under, with values it gives,
+    /// reads in the window's words. Oracle: the `report.problem` calls of
+    /// crates/cli/src/doctor.rs and crates/cli/src/doctor/.
+    #[test]
+    fn every_problem_id_worded() {
+        let problems = [
+            ("files.home", json!({"variables": ["HOME"]})),
+            ("files.drop-in", json!({"path": null, "shadowed": []})),
+            (
+                "files.script",
+                json!({"path": "/usr/x", "shadowed": ["~/x"]}),
+            ),
+            ("files.voice-script", json!({"path": null, "shadowed": []})),
+            ("plugins.load", json!({"count": 0})),
+            (
+                "plugins.search-path",
+                json!({"host": "pipewire", "outside": ["x"]}),
+            ),
+            (
+                "pipewire.ladspa-support",
+                json!({"host": "pipewire", "path": null}),
+            ),
+            ("pipewire.dump", json!({"error": "timed out"})),
+            ("state.read", json!({"error": "no answer"})),
+            ("daemon.fault", json!({"plugin": "big_loud"})),
+            ("daemon.failed-modules", json!({"modules": ["bigloud"]})),
+            ("wireplumber.configuration", json!({})),
+            (
+                "device.fault",
+                json!({"device": "alsa_output.card", "plugin": "big_eq"}),
+            ),
+            ("device.graph", json!({"graph": "missing"})),
+            ("device.graph", json!({"graph": "mismatched"})),
+            ("device.graph", json!({"graph": "unknown"})),
+            ("device.graph", json!({"graph": "unexpected"})),
+            (
+                "microphone.capturing",
+                json!({"fault": "dpdfnet_native_48hr"}),
+            ),
+            (
+                "microphone.echo-canceler",
+                json!({"loaded": false, "reason": "failed", "fault": null}),
+            ),
+            (
+                "voice.filter",
+                json!({"loaded": false, "reason": "fault", "fault": "dpdfnet_native_48hr"}),
+            ),
+            (
+                "voice.filter",
+                json!({"loaded": false, "reason": "failed", "fault": null}),
+            ),
+            ("device.measurement", json!({"error": "pw-top: timed out"})),
+            ("device.dropouts", json!({"device": "alsa_output.card"})),
+        ];
+        for (id, values) in problems {
+            let check = Check {
+                id: id.into(),
+                status: "problem".into(),
+                text: "the doctor's own line".into(),
+                values,
+            };
+            assert_ne!(point(&check).0, check.text, "{id} {}", check.values);
         }
     }
 }
