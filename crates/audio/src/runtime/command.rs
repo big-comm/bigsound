@@ -31,7 +31,9 @@ pub(super) fn apply(building: &Rc<Building>, command: &AudioCommand) {
             building.choosing.set(None);
             write_default(building, *node, "sink");
         }
-        AudioCommand::SetDefaultSource { node } => write_default(building, *node, "source"),
+        AudioCommand::SetDefaultSource { node } => {
+            write_default(building, *node, "source");
+        }
         AudioCommand::PlayOn { stream, device } => {
             write_target(building, *stream, *device, &[NodeKind::Sink]);
         }
@@ -596,7 +598,8 @@ fn write_param(device: &pw::device::Device, kind: ParamType, built: Result<Vec<u
 ///
 /// A node its card has to publish again is reopened first; the configured name
 /// then applies to the node that replaces it.
-pub(super) fn write_default(building: &Building, node: GlobalId, kind: &str) {
+/// Name `node` the default of `kind`; whether the write went to the server.
+pub(super) fn write_default(building: &Building, node: GlobalId, kind: &str) -> bool {
     let (name, card) = {
         let graph = building.graph.borrow();
         let found = graph.node(node);
@@ -609,7 +612,7 @@ pub(super) fn write_default(building: &Building, node: GlobalId, kind: &str) {
     };
     let Some(name) = name.filter(|name| !name.is_empty()) else {
         log::info!("audio: node {node} has no name to make default");
-        return;
+        return false;
     };
     if let Some((card, profiles)) = card {
         reopen_card(building, card, profiles);
@@ -621,7 +624,7 @@ pub(super) fn write_default(building: &Building, node: GlobalId, kind: &str) {
             Some("Spa:String:JSON"),
             Some(&serde_json::json!({ "name": name }).to_string()),
         );
-    });
+    })
 }
 
 /// Point one stream at a device of one of `kinds`, or hand it back to the

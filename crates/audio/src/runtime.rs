@@ -609,9 +609,12 @@ impl Building {
             .into_iter()
             .find(|output| output.card == card && output.route == route)
             .and_then(|output| output.node);
-        if let Some(sink) = reached {
+        // Until the default metadata is bound there is nowhere to name it:
+        // the choice waits for the publish that follows the bind.
+        if let Some(sink) = reached
+            && command::write_default(self, sink, "sink")
+        {
             self.choosing.set(None);
-            command::write_default(self, sink, "sink");
         }
     }
 }
@@ -1069,7 +1072,11 @@ fn watch_metadata(
     false
 }
 
-fn with_metadata(building: &Building, name: &str, write: impl FnOnce(&pw::metadata::Metadata)) {
+fn with_metadata(
+    building: &Building,
+    name: &str,
+    write: impl FnOnce(&pw::metadata::Metadata),
+) -> bool {
     let watched = building.watched.borrow();
     let metadata = watched.values().find_map(|watched| match watched {
         Watched::Metadata {
@@ -1081,6 +1088,7 @@ fn with_metadata(building: &Building, name: &str, write: impl FnOnce(&pw::metada
         Some(metadata) => write(metadata),
         None => log::info!("audio: the server has no {name} metadata to write to"),
     }
+    metadata.is_some()
 }
 
 /// A program's name, out of the wrapper that is answering for it.
@@ -1346,8 +1354,8 @@ mod tests {
         card_on_hdmi(&mut building.graph.borrow_mut(), hdmi);
         building.name_chosen_socket();
         assert!(
-            building.choosing.get().is_none(),
-            "the sink is there, so the choice has been named"
+            building.choosing.get().is_some(),
+            "the sink is there, and the default metadata is not yet: the choice waits"
         );
 
         // A default named by hand afterwards is not overwritten when the
