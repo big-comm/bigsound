@@ -207,24 +207,23 @@ mod tests {
 
     #[test]
     fn faults_of_running_processes_count() {
-        let dir = std::env::temp_dir().join(format!("bigsound-faults-test-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
         let own = std::process::id();
         std::fs::write(dir.join(format!("{own}-55d0")), b"big_loud").unwrap();
         std::fs::write(dir.join(format!("{own}-55e0")), b"").unwrap();
         // Process ids stop below 2^22.
         std::fs::write(dir.join("4294967295-1"), b"big_eq").unwrap();
         std::fs::write(dir.join("notes"), b"big_bass").unwrap();
-        assert_eq!(read(&dir), ["big_loud", "unknown"]);
+        assert_eq!(read(dir), ["big_loud", "unknown"]);
         assert!(!dir.join("4294967295-1").exists(), "stale fault file kept");
         assert!(
             dir.join("notes").exists(),
             "a file that is no fault removed"
         );
-        assert_eq!(read(&dir), ["big_loud", "unknown"]);
+        assert_eq!(read(dir), ["big_loud", "unknown"]);
         let labels = ["big_loud", "unknown", "big_eq", "big_loud"].map(String::from);
         assert_eq!(modules(&labels), ["bigeq", "bigloud", "unknown"]);
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// The labels the hardened plugins of speech-enhancement-native write.

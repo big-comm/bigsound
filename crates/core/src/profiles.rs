@@ -214,8 +214,15 @@ pub(crate) const PROFILE_FILE_LIMIT: usize = 64 * 1024;
 /// is logged.
 pub(crate) const DIRECTORY_LIMIT: usize = 1024;
 
-pub(crate) fn valid_display_name(name: &str) -> bool {
-    !name.trim().is_empty() && name.len() <= 128 && !name.chars().any(char::is_control)
+/// The longest profile name listed, in bytes: 64 characters of four bytes,
+/// the most a save writes (see [`crate::presets::check_preset_name`]).
+const NAME_BYTES_LIMIT: usize = 256;
+
+/// Whether a profile file's `name` is listed: every name a save or rename
+/// writes, and the names older releases and hand-written files hold, which
+/// may be longer or keep surrounding spaces.
+pub(crate) fn listable_name(name: &str) -> bool {
+    !name.trim().is_empty() && name.len() <= NAME_BYTES_LIMIT && !name.chars().any(char::is_control)
 }
 
 /// Drop any `params` key that doesn't appear in the canonical PARAMS
@@ -264,9 +271,9 @@ pub fn load_profiles() -> HashMap<String, Profile> {
             let Some(mut p) = read else {
                 continue;
             };
-            if !valid_display_name(&p.name) {
+            if !listable_name(&p.name) {
                 warn(&format!(
-                    "ignoring {}: its name is empty, longer than 128 bytes \
+                    "ignoring {}: its name is empty or only spaces, longer than {NAME_BYTES_LIMIT} bytes \
                      or has control characters",
                     path.display()
                 ));
@@ -435,6 +442,23 @@ mod tests {
     use crate::controls::depth;
     use crate::head_model::KEMAR;
 
+    /// The first files of a directory by name, up to the limit; the rest
+    /// are left out.
+    #[test]
+    fn profile_files_bounded_per_directory() {
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
+        let name = |n: usize| format!("{n:04}.json");
+        for n in 0..=DIRECTORY_LIMIT {
+            std::fs::write(dir.join(name(n)), b"{}").unwrap();
+        }
+        std::fs::write(dir.join("notes.txt"), b"").unwrap();
+        let read = profile_files(dir);
+        assert_eq!(read.len(), DIRECTORY_LIMIT);
+        assert_eq!(read.first(), Some(&dir.join(name(0))));
+        assert_eq!(read.last(), Some(&dir.join(name(DIRECTORY_LIMIT - 1))));
+    }
+
     #[test]
     fn bundled_profiles_and_defaults_obey_control_ranges() {
         for (name, _, control) in PARAMS {
@@ -445,7 +469,7 @@ mod tests {
             );
         }
         for profile in bundled_profiles().into_values() {
-            assert!(valid_display_name(&profile.name));
+            assert!(listable_name(&profile.name));
             assert_eq!(profile.params.len(), PARAMS.len());
             for (name, value) in &profile.params {
                 assert_eq!(

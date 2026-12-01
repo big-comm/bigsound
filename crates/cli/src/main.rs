@@ -47,6 +47,7 @@ use bigsound_core::state::State;
 use bigsound_core::state_files::Files;
 use clap::{ArgGroup, Parser, Subcommand};
 use std::collections::{BTreeMap, HashMap};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
@@ -389,7 +390,7 @@ fn run(cmd: Cmd) -> Result<ExitCode> {
             }
         }
         Cmd::Profile { cmd } => profile(cmd)?,
-        Cmd::Status => print_status(&read_state()?),
+        Cmd::Status => print_status(&mut std::io::stdout().lock(), &read_state()?)?,
         Cmd::Show => print_parameters(&read_state()?.parameters),
         Cmd::Get { name } => print_parameter(&name)?,
         Cmd::BuildHeadModel { sofa, out } => {
@@ -452,7 +453,7 @@ fn sync() -> Result<ExitCode> {
     }
     if let Err(e) = microphones {
         redact::warn(&format!(
-            "the microphones and the Voz filter do not follow their settings: {e}"
+            "the microphones and the Voice filter do not follow their settings: {e}"
         ));
         return Ok(ExitCode::FAILURE);
     }
@@ -473,23 +474,43 @@ fn read_state() -> Result<State> {
     Ok(connect()?.state()?)
 }
 
-fn print_status(state: &State) {
-    println!("processing: {}", if state.enabled { "on" } else { "off" });
-    if state.device.is_empty() {
-        println!("device: none (the system output is not a sound card or Bluetooth device)");
+fn print_status(out: &mut impl Write, state: &State) -> std::io::Result<()> {
+    writeln!(
+        out,
+        "processing: {}",
+        if state.enabled { "on" } else { "off" }
+    )?;
+    if !state.configuration_loaded {
+        writeln!(
+            out,
+            "device: none (WirePlumber has not loaded BigSound's configuration; \
+             run systemctl --user restart wireplumber.service)"
+        )?;
+    } else if state.device.is_empty() {
+        writeln!(
+            out,
+            "device: none (the system output is not a sound card or Bluetooth device)"
+        )?;
     } else {
-        println!("device: {} [{}]", state.device_description, state.device);
+        writeln!(
+            out,
+            "device: {} [{}]",
+            state.device_description, state.device
+        )?;
     }
     if state.enabled && !state.device.is_empty() {
-        print_graph(state);
+        print_graph(out, state)?;
     }
     for fault in &state.faults {
-        println!("{}", faults::describe(fault));
+        writeln!(out, "{}", faults::describe(fault))?;
     }
     for (key, microphone) in &state.microphones {
         let held = match (&microphone.fault, &microphone.model) {
             (Some(label), _) => format!("no filters: {}", faults::describe_mark(label)),
-            (None, Some(model)) => format!("filtered, noise model {model}"),
+            (None, Some(model)) => format!(
+                "filtered, {}",
+                bigsound_core::metadata::describe_model(model)
+            ),
             (None, _) => "no filters (original)".to_owned(),
         };
         let held = match &microphone.fallback {
@@ -499,65 +520,70 @@ fn print_status(state: &State) {
             ),
             None => held,
         };
-        println!(
+        writeln!(
+            out,
             "microphone {}: {held}",
             bigsound_core::state::printable(key)
-        );
+        )?;
     }
     if let Some(told) = &state.voice_filter {
         let readiness = bigsound_core::voice::Readiness::told(Some(told.clone()), false);
-        println!("voice cleanup: {}", voice::shown(&readiness));
+        writeln!(out, "voice cleanup: {}", voice::shown(&readiness))?;
     }
     if state.profile_modified {
-        println!("profile: {} (adjusted)", state.profile);
+        writeln!(out, "profile: {} (adjusted)", state.profile)?;
     } else {
-        println!("profile: {}", state.profile);
+        writeln!(out, "profile: {}", state.profile)?;
     }
     if !state.auto_profile.is_empty() {
         if state.chosen {
-            println!(
+            writeln!(
+                out,
                 "choice: chosen; automatic would play {}",
                 state.auto_profile
-            );
+            )?;
         } else {
-            println!("choice: automatic");
+            writeln!(out, "choice: automatic")?;
         }
     }
     if state.asks_headphones {
-        println!(
+        writeln!(
+            out,
             "kind: taken for a speaker; if it is a headphone, run \
              bigsound device headphone {}",
             state.device
-        );
+        )?;
     }
     if state.asks_recording {
-        println!(
+        writeln!(
+            out,
             "kind: if you record or stream with it, run bigsound device recording {} \
              to play its original sound",
             state.device
-        );
+        )?;
     }
+    Ok(())
 }
 
 /// Whether the processed device's graph has run, and its limiter.
-fn print_graph(state: &State) {
+fn print_graph(out: &mut impl Write, state: &State) -> std::io::Result<()> {
     if let Some(label) = &state.device_fault {
-        println!("graph: kept out: {}", faults::describe_mark(label));
-        return;
+        writeln!(out, "graph: kept out: {}", faults::describe_mark(label))?;
+        return Ok(());
     }
     // A graph reports its controls once it has run.
     let graph = if state.profile == ORIGINAL && state.device_bluetooth {
-        "the limiter alone (Som original keeps it on Bluetooth)"
+        "the limiter alone (Original sound keeps it on Bluetooth)"
     } else if state.profile == ORIGINAL {
-        "none (Som original: the sound plays as it comes)"
+        "none (Original sound: the sound plays as it comes)"
     } else if state.live {
         "live"
     } else {
         "not seen running yet"
     };
-    println!("graph: {graph}");
+    writeln!(out, "graph: {graph}")?;
     if state.profile == ORIGINAL && !state.device_bluetooth {
-        return;
+        return Ok(());
     }
     let held = state.parameters.get("bigloud:ceiling_db") != Some(&state.ceiling_db)
         || state
@@ -565,7 +591,8 @@ fn print_graph(state: &State) {
             .get("bigloud:limiter")
             .is_some_and(|&on| on < 0.5)
             && state.limiter;
-    println!(
+    writeln!(
+        out,
         "limiter: {}{}",
         if state.limiter {
             format!("on, ceiling {:.1} dB", state.ceiling_db)
@@ -577,7 +604,8 @@ fn print_graph(state: &State) {
         } else {
             ""
         }
-    );
+    )?;
+    Ok(())
 }
 
 fn set_enabled(enable: bool) -> Result<()> {
@@ -906,12 +934,74 @@ fn save_export(file: &Path, force: bool, json: impl FnOnce() -> Result<String>) 
 mod tests {
     use super::*;
 
+    /// While WirePlumber has not loaded BigSound's configuration, the status
+    /// says so and how to load it, as the doctor does, rather than blame the
+    /// output.
+    #[test]
+    fn status_names_unloaded_configuration() {
+        let status = |loaded| {
+            let state = State {
+                enabled: true,
+                configuration_loaded: loaded,
+                profile: "BigSound".into(),
+                ..State::default()
+            };
+            let mut out = Vec::new();
+            print_status(&mut out, &state).unwrap();
+            String::from_utf8(out).unwrap()
+        };
+        let unloaded = status(false);
+        assert!(
+            unloaded.contains("systemctl --user restart wireplumber.service"),
+            "{unloaded}"
+        );
+        assert!(!unloaded.contains("not a sound card"), "{unloaded}");
+        assert!(status(true).contains("not a sound card"));
+    }
+
+    /// A microphone's line names its noise model and Only my voice apart,
+    /// one row per graph the microphone app names.
+    #[test]
+    fn status_words_each_capture_graph() {
+        for (model, said) in [
+            ("dfn3", "filtered, noise model dfn3"),
+            ("dpdfnet", "filtered, noise model dpdfnet"),
+            ("voxlock", "filtered, only my voice"),
+            (
+                "dfn3-voxlock",
+                "filtered, noise model dfn3, then only my voice",
+            ),
+            (
+                "dpdfnet-voxlock",
+                "filtered, noise model dpdfnet, then only my voice",
+            ),
+        ] {
+            let microphone = bigsound_core::metadata::Capturing {
+                graph: "voice".into(),
+                model: Some(model.into()),
+                ..Default::default()
+            };
+            let state = State {
+                configuration_loaded: true,
+                microphones: [("alsa_input.usb".to_owned(), microphone)].into(),
+                ..State::default()
+            };
+            let mut out = Vec::new();
+            print_status(&mut out, &state).unwrap();
+            let out = String::from_utf8(out).unwrap();
+            assert!(
+                out.contains(&format!("microphone alsa_input.usb: {said}\n")),
+                "{model}: {out}"
+            );
+        }
+    }
+
     /// Without `--force` a file or link already at the path stays as it
     /// was; with it the file is replaced, and a link keeps naming it.
     #[test]
     fn export_refuses_existing_entries_unless_forced() {
-        let dir = std::env::temp_dir().join(format!("bigsound-export-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
         let existing = dir.join("existing.bigsound.json");
         std::fs::write(&existing, "kept").unwrap();
         let link = dir.join("link.bigsound.json");
@@ -934,7 +1024,6 @@ mod tests {
         save_export(&link, true, || Ok("{}".into())).unwrap();
         assert_eq!(read(&existing), b"{}");
         assert!(link.is_symlink());
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

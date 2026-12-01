@@ -570,15 +570,17 @@ pub(crate) fn monitor_props_pod(volume: &Volume) -> Result<Vec<u8>, String> {
     }))
 }
 
-/// Read a node's own `Props` param.
+/// The level in a node's own `Props` param, `None` when it carries no
+/// `channelVolumes` or its levels are not gains: a node that keeps no level
+/// sends one without them, which is no level of zero.
 #[must_use]
 pub(crate) fn volume_from_pod(pod: &Pod) -> Option<Volume> {
     let (_, value) =
         spa::pod::deserialize::PodDeserializer::deserialize_any_from(pod.as_bytes()).ok()?;
-    match value {
-        Value::Object(object) => Some(volume_from_props(&object)),
-        _ => None,
-    }
+    let Value::Object(object) = value else {
+        return None;
+    };
+    Some(volume_from_props(&object)).filter(|volume| !volume.channels.is_empty())
 }
 
 /// A `Props` object carrying a level, for writing to a node or inside a route.

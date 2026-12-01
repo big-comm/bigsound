@@ -279,7 +279,10 @@ const FILE_KEYS: [&str; 6] = ["version", "name", "description", "base", "params"
 /// When serde cannot write the profile, which holds only finite numbers
 /// and strings.
 pub fn preset_file(profile: &Profile, sofa_file: Option<&[u8]>) -> serde_json::Result<String> {
-    let json = serde_json::to_value(profile)?;
+    let mut json = serde_json::to_value(profile)?;
+    // A profile an older release or a person named past the preset rule
+    // goes out under a name an import takes.
+    json["name"] = file_name(&profile.name).into();
     let mut file: serde_json::Value = FILE_KEYS
         .iter()
         .filter_map(|&key| Some((key.to_string(), json.get(key)?.clone())))
@@ -289,6 +292,13 @@ pub fn preset_file(profile: &Profile, sofa_file: Option<&[u8]>) -> serde_json::R
         sofa["data"] = glib::base64_encode(bytes).to_string().into();
     }
     serde_json::to_string_pretty(&file)
+}
+
+/// `name` as a preset file carries it: without spaces at either end and
+/// cut to [`PRESET_NAME_LIMIT`] characters.
+fn file_name(name: &str) -> String {
+    let cut: String = name.trim().chars().take(PRESET_NAME_LIMIT).collect();
+    cut.trim_end().to_owned()
 }
 
 /// What a device playing `preset` takes once it is deleted, and whether
@@ -344,18 +354,17 @@ mod tests {
 
     #[test]
     fn clashing_slug_takes_a_number() {
-        let dir = std::env::temp_dir().join(format!("bigsound-slug-test-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
-        let first = new_preset_path(&dir, "QA Mix").unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
+        let first = new_preset_path(dir, "QA Mix").unwrap();
         assert_eq!(first, dir.join("99-user-qa-mix.json"));
         std::fs::write(&first, b"{}").unwrap();
         // A dangling link takes its name too.
         std::os::unix::fs::symlink(dir.join("missing"), dir.join("99-user-qa-mix-2.json")).unwrap();
         assert_eq!(
-            new_preset_path(&dir, "qa  mix").unwrap(),
+            new_preset_path(dir, "qa  mix").unwrap(),
             dir.join("99-user-qa-mix-3.json")
         );
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -488,9 +497,17 @@ mod tests {
             .remove("bigloud:release_ms");
         let mut unknown = missing.clone();
         unknown["params"]["bigloud:mystery"] = 1.0.into();
+        // Past the limit inside a string, so only the size check refuses it
+        // before the parser reads it.
+        let size_rule = preset_size_rule();
+        let padded = preset_json("Big", 5, Some("tv")).replacen(
+            "User-saved profile",
+            &"d".repeat(PRESET_FILE_LIMIT),
+            1,
+        );
         // Each row breaks one rule of a preset `preset_json` makes valid;
-        // a refusal over controls names the control.
-        for (json, control) in [
+        // a refusal over a control or the file's size names it.
+        for (json, named) in [
             ("[]".to_string(), None),
             (preset_json("Next", PROFILE_VERSION + 1, Some("tv")), None),
             (preset_json("No base", 5, None), None),
@@ -506,20 +523,20 @@ mod tests {
                 " ".repeat(PROFILE_FILE_LIMIT + 1) + &preset_json("Big", 5, Some("tv")),
                 None,
             ),
-            (" ".repeat(PRESET_FILE_LIMIT + 1), None),
+            (padded, Some(size_rule.as_str())),
         ] {
             let label = json.chars().take(80).collect::<String>();
             let error = parse_preset(&json).expect_err(&label);
-            if let Some(control) = control {
-                assert!(error.contains(control), "{error}");
+            if let Some(named) = named {
+                assert!(error.contains(named), "{error}");
             }
         }
     }
 
     #[test]
     fn preset_file_must_be_bounded_text() {
-        let dir = std::env::temp_dir().join(format!("bigsound-preset-read-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
         let written = |name: &str, bytes: &[u8]| {
             let path = dir.join(name);
             std::fs::write(&path, bytes).unwrap();
@@ -550,7 +567,7 @@ mod tests {
                 "not UTF-8",
                 written("latin1.json", b"{\"name\": \"F\xe1bio\"}"),
             ),
-            ("a directory", dir.clone()),
+            ("a directory", dir.to_path_buf()),
             ("a FIFO", fifo),
             ("a pipe", pipe_path),
         ] {
@@ -560,7 +577,6 @@ mod tests {
                 "{what}: {result:?}"
             );
         }
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -707,6 +723,25 @@ mod tests {
             assert_eq!(read.hrtf, profile.hrtf, "{label}");
             assert_eq!(read.version, PROFILE_VERSION, "{label}");
             assert_eq!(embedded, sofa_file, "{label}");
+        }
+    }
+
+    /// A listed profile whose name breaks the preset rule exports under one
+    /// an import takes.
+    #[test]
+    fn exported_old_names_import() {
+        let profiles = crate::profiles::bundled_profiles();
+        for (name, wanted) in [
+            (" padded ".to_owned(), "padded".to_owned()),
+            ("x".repeat(70), "x".repeat(PRESET_NAME_LIMIT)),
+        ] {
+            let profile = Profile {
+                name,
+                preset: None,
+                ..profiles["Headphones"].clone()
+            };
+            let file = preset_file(&profile, None).unwrap();
+            assert_eq!(parse_preset(&file).unwrap().0.name, wanted);
         }
     }
 

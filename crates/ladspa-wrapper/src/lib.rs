@@ -669,6 +669,23 @@ mod tests {
         assert_eq!(unsafe { ports.control(1, 0.7) }, 0.7);
     }
 
+    /// A control the host left at NaN or infinity reads as the default.
+    #[test]
+    fn non_finite_control_reads_default() {
+        for (value, read) in [
+            (0.25, 0.25),
+            (f32::NAN, 0.7),
+            (f32::INFINITY, 0.7),
+            (f32::NEG_INFINITY, 0.7),
+        ] {
+            let mut control = value;
+            let mut ports = Ports::<1>::default();
+            ports.connect(0, &raw mut control);
+            // SAFETY: the test owns `control`, live through the call.
+            assert_eq!(unsafe { ports.control(0, 0.7) }, read, "{value}");
+        }
+    }
+
     #[test]
     fn copy_scales_in_place() {
         let mut buffer = [1.0_f32, -2.0];
@@ -741,6 +758,27 @@ mod tests {
         assert!(unsafe { instantiate::<Probe, 2>(std::ptr::null(), 8000) }.is_null());
     }
 
+    /// A host asking for a rate outside 8 to 768 kHz gets no instance.
+    #[test]
+    fn unsupported_rate_returns_null() {
+        for (rate, made) in [
+            (0, false),
+            (7999, false),
+            (44100, true),
+            (768_000, true),
+            (768_001, false),
+            (1_000_000, false),
+        ] {
+            // SAFETY: a null descriptor is allowed; the handle is cleaned up below.
+            let handle = unsafe { instantiate::<Probe, 2>(std::ptr::null(), rate) };
+            assert_eq!(!handle.is_null(), made, "{rate} Hz");
+            if made {
+                // SAFETY: `handle` came from `instantiate` and is not used again.
+                unsafe { cleanup::<Probe, 2>(handle) };
+            }
+        }
+    }
+
     #[test]
     fn activate_resets_next_run() {
         // SAFETY: the test owns these buffers and the instance, live through the call.
@@ -764,10 +802,8 @@ mod tests {
             // SAFETY: the test owns these buffers and the instance, live through the call.
             let handle = unsafe { instantiate::<Probe, 2>(std::ptr::null(), 48000) };
             assert!(!handle.is_null());
-            let dir = std::env::temp_dir().join(format!(
-                "bigsound-fault-test-{}-{entry}",
-                std::process::id()
-            ));
+            let scratch = tempfile::tempdir().unwrap();
+            let dir = scratch.path();
             let file = dir.join("faults/instance");
             probe(handle).fault_file = Some(file.clone());
             let mut input = [0.25_f32, -0.5, 1.0];
@@ -816,7 +852,6 @@ mod tests {
             // SAFETY: the test owns these buffers and the instance, live through the call.
             unsafe { cleanup::<Probe, 2>(handle) };
             assert!(!file.exists(), "{entry}: fault file left behind");
-            std::fs::remove_dir_all(dir).unwrap();
         }
     }
 }

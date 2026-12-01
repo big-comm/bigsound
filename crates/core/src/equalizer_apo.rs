@@ -327,8 +327,8 @@ mod tests {
 
     #[test]
     fn file_past_the_limit_is_refused() {
-        let dir = std::env::temp_dir().join(format!("bigsound-apo-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
         let at_limit = dir.join("Sennheiser HD 600 ParametricEQ.txt");
         let mut text = AUTOEQ.to_string();
         text.push_str(&"#".repeat(FILE_LIMIT - text.len() - 1));
@@ -342,13 +342,12 @@ mod tests {
         let binary = dir.join("binary.txt");
         std::fs::write(&binary, [0xff, 0xfe, 0x00]).unwrap();
         assert!(matches!(read(&binary), Err(Error::Refused(_))));
-        assert!(matches!(read(&dir), Err(Error::Refused(_))));
+        assert!(matches!(read(dir), Err(Error::Refused(_))));
         let fifo = dir.join("fifo.txt");
         let fifo_name = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
         // SAFETY: `fifo_name` is a NUL-terminated path that outlives the call.
         assert_eq!(unsafe { libc::mkfifo(fifo_name.as_ptr(), 0o600) }, 0);
         assert!(matches!(read(&fifo), Err(Error::Refused(_))));
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

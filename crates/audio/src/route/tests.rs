@@ -385,6 +385,22 @@ fn drawn_gain(random: &mut Xorshift) -> f32 {
     }
 }
 
+/// A node's `Props` without `channelVolumes`, as a node that keeps no level
+/// sends it, is no level at all rather than a level of zero.
+#[test]
+fn props_without_levels_read_none() {
+    let bytes = serialize(&Value::Object(Object {
+        type_: spa::sys::SPA_TYPE_OBJECT_Props,
+        id: spa::sys::SPA_PARAM_Props,
+        properties: vec![property(spa::sys::SPA_PROP_mute, Value::Bool(true))],
+    }))
+    .expect("a mute serializes");
+    assert_eq!(
+        volume_from_pod(Pod::from_bytes(&bytes).expect("valid pod")),
+        None
+    );
+}
+
 /// Levels that are no gain are not read as a level: not on a node, not on
 /// its monitor ports, not on a card's route. Oracle: a gain is a finite linear
 /// factor at or above silence; the writers send what they are given.
@@ -407,8 +423,12 @@ fn non_gain_levels_refused() {
         let read: &[f32] = if kept { levels } else { &[] };
 
         let node = props_pod(&volume).expect("a level serializes");
-        let node = volume_from_pod(Pod::from_bytes(&node).expect("valid pod")).expect("parses");
-        assert_eq!(node.channels, read, "node level {levels:?}");
+        let node = volume_from_pod(Pod::from_bytes(&node).expect("valid pod"));
+        assert_eq!(
+            node.map(|node| node.channels),
+            kept.then(|| levels.to_vec()),
+            "node level {levels:?}"
+        );
 
         let monitor = monitor_props_pod(&volume).expect("a level serializes");
         let monitor = monitor_volume_from_pod(Pod::from_bytes(&monitor).expect("valid pod"));

@@ -54,12 +54,8 @@ pub fn read_metadata(
         pw::main_loop::MainLoopRc::new(None).map_err(|error| format!("main loop: {error}"))?;
     let context = pw::context::ContextRc::new(&mainloop, None)
         .map_err(|error| format!("context: {error}"))?;
-    let core = context
-        .connect_rc(Some(pw::properties::properties! {
-            *pw::keys::APP_NAME => identity.app_name,
-            *pw::keys::APP_ID => identity.app_id,
-        }))
-        .map_err(|error| format!("connecting: {error}"))?;
+    let core =
+        crate::runtime::dial(&context, identity).map_err(|error| format!("PipeWire: {error}"))?;
     let registry = core
         .get_registry_rc()
         .map_err(|error| format!("registry: {error}"))?;
@@ -85,12 +81,21 @@ pub fn read_metadata(
         .into_result()
         .map_err(|error| format!("timer: {error}"))?;
     mainloop.run();
+    outcome(reading.take(), timed_out.get(), patience)
+}
 
-    let mut reading = reading.take();
+/// What `reading` gives once the loop ends: what went wrong, else the
+/// entries of the bound object, `None` without one. A reading `patience`
+/// cut short is an error, never a part of the entries.
+fn outcome(
+    mut reading: Reading,
+    timed_out: bool,
+    patience: Duration,
+) -> Result<Option<BTreeMap<String, String>>, String> {
     if let Some(failed) = reading.failed.take() {
         return Err(failed);
     }
-    if timed_out.get() && !reading.done {
+    if timed_out && !reading.done {
         return Err(format!(
             "the sound server did not answer within {patience:?}"
         ));
@@ -233,7 +238,30 @@ pub fn metadata_name(value: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::metadata_name;
+    use super::{BTreeMap, Duration, Reading, metadata_name, outcome};
+
+    /// Entries read before the time ran out are no answer; a reading that
+    /// ended in time without the object is none.
+    #[test]
+    fn timed_out_reading_is_no_answer() {
+        let partial = || Reading {
+            entries: BTreeMap::from([("key".to_owned(), "value".to_owned())]),
+            ..Reading::default()
+        };
+        let patience = Duration::from_secs(5);
+        assert!(outcome(partial(), true, patience).is_err());
+        let ended = Reading {
+            done: true,
+            ..partial()
+        };
+        assert_eq!(outcome(ended, true, patience), Ok(None));
+        let failed = Reading {
+            failed: Some("refused".to_owned()),
+            done: true,
+            ..partial()
+        };
+        assert_eq!(outcome(failed, false, patience), Err("refused".to_owned()));
+    }
 
     /// The default keys as WirePlumber writes them, in SPA JSON: the colon is
     /// optional, as in `pw-metadata`'s print of a choice WirePlumber restored

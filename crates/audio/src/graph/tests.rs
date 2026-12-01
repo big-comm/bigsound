@@ -115,6 +115,37 @@ fn filtered_sink_is_in_use() {
     assert!(!graph.is_in_use(4));
 }
 
+/// A program `hops` links upstream of sink 1, through filters 2 to `hops`.
+fn program_behind(hops: GlobalId) -> Graph {
+    let mut graph = Graph::default();
+    graph.upsert_node(node(1, NodeKind::Sink, "card"));
+    for id in 2..=hops {
+        graph.upsert_node(node(id, NodeKind::Other, "filter"));
+    }
+    graph.upsert_node(node(hops + 1, NodeKind::PlaybackStream, "player"));
+    for to in 1..=hops {
+        let (from, id) = (to + 1, 100 + to);
+        graph.upsert_port(port(id * 10, from, PortDirection::Output, false));
+        graph.upsert_port(port(id * 10 + 1, to, PortDirection::Input, false));
+        graph.upsert_link(Link {
+            id,
+            output_node: from,
+            output_port: id * 10,
+            input_node: to,
+            input_port: id * 10 + 1,
+        });
+    }
+    graph
+}
+
+/// The walk ends after ten hops, a chain no real filter setup reaches.
+#[test]
+fn use_found_within_deepest_hops() {
+    let deepest = GlobalId::try_from(DEEPEST).unwrap();
+    assert!(program_behind(deepest).is_in_use(1));
+    assert!(!program_behind(deepest + 1).is_in_use(1));
+}
+
 /// The distinction the microphone indicator lives on: this is a recording of an
 /// output, so no microphone glyph.
 #[test]

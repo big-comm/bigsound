@@ -33,6 +33,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
+use zbus::names::UniqueName;
 use zbus::zvariant::Variant;
 
 /// The window's application id: its desktop entry, its icon and the name it
@@ -304,71 +305,104 @@ const TOKEN_LIMIT: usize = 256;
 async fn server_signals(conn: &zbus::Connection) -> zbus::Result<zbus::MessageStream> {
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
+        .sender(SERVER)
         .interface(SERVER)
         .path(SERVER_PATH)
         .build()?;
     zbus::MessageStream::for_match_rule(rule, conn, None).await
 }
 
+/// What a signal of the notification server says of the notification on
+/// screen.
+#[derive(Debug, PartialEq)]
+enum Heard {
+    /// The token the window takes the focus with, sent just before the
+    /// click (notification spec 1.2); `None` for another notification's or
+    /// one that is no token.
+    Token(Option<String>),
+    /// The person clicked it.
+    Clicked,
+    /// The person chose Try again.
+    TryAgain,
+    /// It was dismissed or expired.
+    Closed,
+}
+
+/// What `signal` says of notification `shown` (0 for none), when `server`,
+/// the unique name of the notification server, sent it; `None` for a
+/// signal of another sender or notification, or one that says nothing.
+fn heard(signal: &zbus::Message, server: Option<&UniqueName<'_>>, shown: u32) -> Option<Heard> {
+    let header = signal.header();
+    if server.is_none() || header.sender() != server {
+        return None;
+    }
+    let body = signal.body();
+    match header.member()?.as_str() {
+        "ActivationToken" => {
+            let (id, given) = body.deserialize::<(u32, String)>().ok()?;
+            let valid =
+                given.len() <= TOKEN_LIMIT && given.bytes().all(|byte| byte.is_ascii_graphic());
+            Some(Heard::Token(
+                (id != 0 && id == shown && valid).then_some(given),
+            ))
+        }
+        "ActionInvoked" => {
+            let (id, action) = body.deserialize::<(u32, String)>().ok()?;
+            if id == 0 || id != shown {
+                return None;
+            }
+            match action.as_str() {
+                "default" => Some(Heard::Clicked),
+                RESET_ACTION => Some(Heard::TryAgain),
+                _ => None,
+            }
+        }
+        "NotificationClosed" => {
+            let (id, _reason) = body.deserialize::<(u32, u32)>().ok()?;
+            (id != 0 && id == shown).then_some(Heard::Closed)
+        }
+        _ => None,
+    }
+}
+
 /// Open the window when the person clicks the notification `shown` names,
-/// and send `events` its Try again and its closing; any program on the bus
-/// can send these signals, which do no more than the person can.
+/// and send `events` its Try again and its closing.
 async fn follow_notification(
     conn: &zbus::Connection,
     shown: &AtomicU32,
     events: &mpsc::Sender<Event>,
 ) -> zbus::Result<()> {
     use futures_core::Stream;
+    let bus = zbus::fdo::DBusProxy::new(conn).await?;
     let mut signals = server_signals(conn).await?;
-    // The server sends it just before `ActionInvoked` (notification spec
-    // 1.2), for the window to take the focus.
     let mut token: Option<String> = None;
     while let Some(signal) =
         std::future::poll_fn(|cx| std::pin::Pin::new(&mut signals).poll_next(cx)).await
     {
         let signal = signal?;
-        let header = signal.header();
-        let Some(member) = header.member() else {
-            continue;
-        };
+        // A signal sent to this process alone passes the bus's match on
+        // the sender: only the server that owns the name now counts.
+        let server = bus.get_name_owner(SERVER.try_into()?).await.ok();
         let shown_id = shown.load(Ordering::Acquire);
-        match member.as_str() {
-            "ActivationToken" => {
-                if let Ok((id, given)) = signal.body().deserialize::<(u32, String)>() {
-                    let valid = given.len() <= TOKEN_LIMIT
-                        && given.bytes().all(|byte| byte.is_ascii_graphic());
-                    token = (id == shown_id && valid).then_some(given);
-                }
+        match heard(&signal, server.as_deref(), shown_id) {
+            Some(Heard::Token(given)) => token = given,
+            // This thread only reads clicks: the run blocks it for its
+            // bounded time.
+            Some(Heard::Clicked) => open_window(token.take()),
+            Some(Heard::TryAgain) => {
+                // It fails only once `run` returned, as the process ends.
+                let _ = events.send(Event::TryAgain);
             }
-            "ActionInvoked" => {
-                let Ok((id, action)) = signal.body().deserialize::<(u32, String)>() else {
-                    continue;
-                };
-                if id == 0 || id != shown_id {
-                    continue;
-                }
-                if action == "default" {
-                    // This thread only reads clicks: the run blocks it for
-                    // its bounded time.
-                    open_window(token.take());
-                } else if action == RESET_ACTION {
-                    // It fails only once `run` returned, as the process ends.
-                    let _ = events.send(Event::TryAgain);
-                }
+            // Nothing on screen to replace or withdraw any more, unless
+            // another notification took its place meanwhile.
+            Some(Heard::Closed)
+                if shown
+                    .compare_exchange(shown_id, 0, Ordering::AcqRel, Ordering::Acquire)
+                    .is_ok() =>
+            {
+                let _ = events.send(Event::Closed);
             }
-            "NotificationClosed" => {
-                if let Ok((id, _reason)) = signal.body().deserialize::<(u32, u32)>() {
-                    // Dismissed or expired: nothing on screen to replace or
-                    // withdraw any more.
-                    if shown
-                        .compare_exchange(id, 0, Ordering::AcqRel, Ordering::Acquire)
-                        .is_ok()
-                    {
-                        let _ = events.send(Event::Closed);
-                    }
-                }
-            }
-            _ => {}
+            Some(Heard::Closed) | None => {}
         }
     }
     Ok(())
@@ -423,6 +457,91 @@ mod tests {
         for (failed, newly) in steps {
             assert_eq!(told.newly(&modules(failed)), modules(newly), "{failed:?}");
         }
+    }
+
+    /// The server's signal `member` from `sender` about notification `id`:
+    /// `text` its action or token.
+    fn signal(sender: &str, member: &str, id: u32, text: &str) -> zbus::Message {
+        let builder = zbus::Message::signal(SERVER_PATH, SERVER, member).sender(sender);
+        match member {
+            "NotificationClosed" => builder.build(&(id, 2_u32)),
+            _ => builder.build(&(id, text)),
+        }
+        .unwrap()
+    }
+
+    /// Guards: security refusal: only the notification server's signals
+    /// about the notification on screen act, and a token passed on is short
+    /// printable ASCII.
+    #[test]
+    fn signals_heard_only_from_the_server() {
+        const SHOWN: u32 = 5;
+        let server = UniqueName::try_from(":1.7").unwrap();
+        let long = "t".repeat(TOKEN_LIMIT + 1);
+        let token = |text: &str| Some(Heard::Token(Some(text.to_owned())));
+        let cases: [(&str, &str, u32, &str, Option<Heard>); 15] = [
+            (
+                ":1.7",
+                "ActionInvoked",
+                SHOWN,
+                "default",
+                Some(Heard::Clicked),
+            ),
+            (
+                ":1.7",
+                "ActionInvoked",
+                SHOWN,
+                RESET_ACTION,
+                Some(Heard::TryAgain),
+            ),
+            (":1.7", "ActionInvoked", SHOWN, "other", None),
+            (":1.7", "ActionInvoked", 4, "default", None),
+            (":1.7", "ActionInvoked", 0, "default", None),
+            (":1.9", "ActionInvoked", SHOWN, "default", None),
+            (
+                ":1.7",
+                "ActivationToken",
+                SHOWN,
+                "wayland-7",
+                token("wayland-7"),
+            ),
+            (
+                ":1.7",
+                "ActivationToken",
+                4,
+                "wayland-7",
+                Some(Heard::Token(None)),
+            ),
+            (
+                ":1.7",
+                "ActivationToken",
+                SHOWN,
+                "a token",
+                Some(Heard::Token(None)),
+            ),
+            (
+                ":1.7",
+                "ActivationToken",
+                SHOWN,
+                &long,
+                Some(Heard::Token(None)),
+            ),
+            (":1.9", "ActivationToken", SHOWN, "wayland-7", None),
+            (":1.7", "NotificationClosed", SHOWN, "", Some(Heard::Closed)),
+            (":1.7", "NotificationClosed", 4, "", None),
+            (":1.9", "NotificationClosed", SHOWN, "", None),
+            (":1.7", "Other", SHOWN, "default", None),
+        ];
+        for (sender, member, id, text, expected) in cases {
+            let signal = signal(sender, member, id, text);
+            assert_eq!(
+                heard(&signal, Some(&server), SHOWN),
+                expected,
+                "{sender} {member} {id} {text}"
+            );
+        }
+        let click = signal(":1.7", "ActionInvoked", SHOWN, "default");
+        assert_eq!(heard(&click, None, SHOWN), None, "no server owns the name");
     }
 
     /// The texts are the window's msgids, translated in its catalog: a
