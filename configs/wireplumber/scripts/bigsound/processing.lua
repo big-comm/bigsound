@@ -537,12 +537,14 @@ local function held_within (params, bounds)
   return params
 end
 
--- The controls of `entry`, name → number.
+-- The controls of `entry`, name → finite number: the entry is text a file
+-- holds, and SPA JSON reads a number past a float's range as infinite.
 local function params_of (entry)
   local params = {}
   if entry and type (entry.params) == "table" then
     for name, value in pairs (entry.params) do
-      if type (name) == "string" and type (value) == "number" then
+      if type (name) == "string" and type (value) == "number" and value == value
+          and math.abs (value) ~= math.huge then
         params [name] = value
       end
     end
@@ -1257,7 +1259,7 @@ end
 -- chain's `args` to load it with, or none and `reason` (and `fault`) why
 -- not, as `cleaning` tells it (see the top). The entry is text a file
 -- holds: only a model and channel mode the graphs have, controls the graph
--- has with finite numbers, and a short description are taken from it.
+-- has (as params_of takes them), and a short description are taken from it.
 local function voice_plan (source)
   local request = capture_entry (VOICE_FILTER)
   if not voice_chosen (source) then
@@ -1282,7 +1284,7 @@ local function voice_plan (source)
   for _, node in ipairs (graph.nodes) do
     for control in pairs (node.control or {}) do
       local value = params [node.name .. ":" .. control]
-      if value and value == value and math.abs (value) ~= math.huge then
+      if value then
         node.control [control] = value
         table.insert (identity, node.name .. ":" .. control .. "=" .. value)
       end

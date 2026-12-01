@@ -1256,7 +1256,8 @@ def check_fault_blocks_microphones(s):
 
 def check_entry_words(s):
     """A microphone's entry is text a file holds: a model no graph has loads
-    the default one, and only a short word is taken as its fallback."""
+    the default one, only a short word is taken as its fallback, and only
+    finite numbers as its controls."""
     key = f'capture.{MONO_MIC}'
     s.set_entry(key, {'graph': 'voice', 'model': 'rnnoise', 'params': {ATTENUATION: 20}})
     wait_for(lambda: (s.capturing() or {}).get(MONO_MIC) == {'graph': 'voice', 'model': 'dfn3'},
@@ -1267,8 +1268,15 @@ def check_entry_words(s):
         s.set_entry(key, {'graph': 'voice', 'model': 'dfn3', 'params': {ATTENUATION: 30}, 'fallback': word})
         told = {'graph': 'voice', 'model': 'dfn3'} | ({'fallback': word} if taken else {})
         wait_for(lambda told=told: (s.capturing() or {}).get(MONO_MIC) == told, f'the fallback {word!r} told')
+    gate = s.controls(MONO_MIC)[GATE]
+    # JSON has no infinity; SPA JSON reads a number past a float's range as one.
+    text = json.dumps({'graph': 'voice', 'params': {ATTENUATION: 20, GATE: 'infinite'}}).replace('"infinite"', '1e39')
+    s.run('pw-metadata', '-n', DEVICES, '0', key, text, 'Spa:String:JSON')
+    wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 20, 'the finite control beside an infinite one')
+    assert s.controls(MONO_MIC)[GATE] == gate, (gate, s.controls(MONO_MIC))
     s.set_entry(key, {'graph': 'voice', 'params': {ATTENUATION: 30}})
-    print('Entries: an unknown model loads the default graph; a fallback past 64 bytes or not a word is dropped')
+    print('Entries: an unknown model loads the default graph; a fallback past 64 bytes or not a word is dropped; '
+          'an infinite control is left out')
 
 
 def check_fault_blocks_output(s):
