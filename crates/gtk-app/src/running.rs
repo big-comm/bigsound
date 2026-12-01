@@ -340,7 +340,7 @@ mod tests {
     }
 
     /// A mark that keeps the echo canceler out, as `processing.lua` tells
-    /// it in `canceler`, keeps a microphone filter out until Try again.
+    /// it in `canceller`, keeps a microphone filter out until Try again.
     #[test]
     fn canceler_mark_is_microphone_fault() {
         let canceler = |reason: &str, fault: Option<&str>| State {

@@ -388,7 +388,7 @@ mod tests {
     use super::*;
     use bigsound_core::microphone_chains::SharedView;
 
-    /// Oracle: the reasons `processing.lua` gives in `canceler`, each with
+    /// Oracle: the reasons `processing.lua` gives in `canceller`, each with
     /// the owner's words for it.
     #[test]
     fn canceler_note_says_the_outcome() {

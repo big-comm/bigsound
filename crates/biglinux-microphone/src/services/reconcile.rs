@@ -14,7 +14,7 @@ use crate::pipeline::{self, capture};
 /// Configuration and observed endpoints are separate: an idle source is ready
 /// for a client, whereas a saved switch alone says nothing about the graph.
 /// What the microphone in use holds is what BigSound's script tells in
-/// `capturing`, the echo canceler what it tells in `canceler` and the Voice
+/// `capturing`, the echo canceler what it tells in `canceller` and the Voice
 /// filter in `cleaning`; each unknown while it cannot be read.
 pub fn status(settings: &AppSettings) -> Value {
     let graph = pipewire::graph_snapshot();
@@ -320,7 +320,7 @@ mod tests {
     }
 
     /// Whether the canceler runs, and why, is what BigSound's script tells
-    /// in `canceler`; nothing told is not running.
+    /// in `canceller`; nothing told is not running.
     #[test]
     fn status_reports_what_the_canceler_tells() {
         let settings = AppSettings::default();

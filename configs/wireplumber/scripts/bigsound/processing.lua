@@ -142,9 +142,9 @@
 -- (echo-cancel-routing.lua). The "bigsound" metadata tells why it is
 -- loaded or not:
 --
---   canceler = { "loaded": <bool>, "reason": "on" | "speakers" | "off" |
---                 "headphones" | "fault" | "no-microphone" | "failed",
---                 "fault": <label> }
+--   canceller = { "loaded": <bool>, "reason": "on" | "speakers" | "off" |
+--                  "headphones" | "fault" | "no-microphone" | "failed",
+--                  "fault": <label> }
 --
 -- A microphone's graph then goes into the canceler's converter, after
 -- the echo is taken out, with the entry's "canceller" controls over its
@@ -370,7 +370,7 @@ if canceler_section == nil then
   log:warning ("no bigsound.echo-cancel section: no echo canceler loads")
 end
 -- The canceler loaded (`module`), what it was loaded or left out for
--- (`identity`), what `canceler` tells (`told`, and `written` as its
+-- (`identity`), what `canceller` tells (`told`, and `written` as its
 -- text), the settling timeout and the identity it settles to (`pending`),
 -- and whether a start of it is counted in the canary (`armed`).
 local echo = {}
@@ -1173,7 +1173,7 @@ local function private (source, output)
 end
 
 -- What the canceler should be: `args` to load it with, or none and
--- `reason` (and `fault`) why not, as `canceler` tells it (see the top).
+-- `reason` (and `fault`) why not, as `canceller` tells it (see the top).
 -- Mode and switches come from the mirror, text a file holds, so only
 -- the words and booleans the args take are read from them.
 local function canceler_plan (source)

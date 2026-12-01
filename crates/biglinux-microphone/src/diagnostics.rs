@@ -147,7 +147,7 @@ fn check_hosted(
 }
 
 /// Judge the canceler by what BigSound's WirePlumber script tells in
-/// `canceler`: left out by the mode or the output is no failure.
+/// `canceller`: left out by the mode or the output is no failure.
 fn check_echo_cancel(report: &mut Report) {
     let module = (
         "echo canceler",

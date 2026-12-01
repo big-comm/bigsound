@@ -381,7 +381,7 @@ package, with its own processes and settings:
   brings down WirePlumber, which restarts through its unit. The canary
   counts each load and marks `fault.spa_aec_gtcrn` after two that did not
   run for 5 s, and with the mark the canceler does not load.
-  `processing.lua` states in `canceler`, in the `bigsound` metadata,
+  `processing.lua` states in `canceller`, in the `bigsound` metadata,
   whether the canceler is loaded and why.
 - **The WirePlumber policy** links the canceler's capture to the
   microphone whose smart filter is `echo-cancel-source`, pins the
