@@ -571,21 +571,24 @@ def check_canceler(s):
 
 def check_reference_physical(s):
     """A virtual sink made the default output, as the Voz filter's
-    output-biglinux could be: the canceler's reference stays on a
-    physical output's monitor, the one the automatic mode judges."""
-    s.create(**{'factory.name': 'support.null-audio-sink', 'node.name': VOICE_SINK, 'media.class': 'Audio/Sink',
-                'node.virtual': True, 'audio.position': '[ FL FR ]', 'priority.session': 3000})
-    s.run('pactl', 'set-default-sink', CARD_SINK)
+    output-biglinux could be, or an effects sink that is no ALSA or
+    Bluetooth output and does not say it is virtual: the canceler's
+    reference stays on a physical output's monitor, the one the automatic
+    mode judges."""
     assert microphone_cli(s, 'set', 'echo', 'on').returncode == 0
-    told_canceler(s, True, 'on', 'the canceler loaded')
-    wait_for(lambda: links_into(s, CANCELER_REFERENCE) == {CARD_SINK}, 'the reference on the card')
-    s.run('pactl', 'set-default-sink', VOICE_SINK)
-    time.sleep(2)
-    told_canceler(s, True, 'on', 'the canceler loaded with a virtual default')
-    reference = wait_for(lambda: (now := links_into(s, CANCELER_REFERENCE)) and now, 'the reference linked')
-    print(f'Reference: {sorted(reference)} with {VOICE_SINK} as the default output')
-    assert reference in ({CARD_SINK}, {OUTPUT}), reference
-    s.run('pw-cli', 'destroy', str(s.props_of(VOICE_SINK)['object.id']))
+    for name, virtual in ((VOICE_SINK, {'node.virtual': True}), ('qa-effects', {})):
+        s.create(**{'factory.name': 'support.null-audio-sink', 'node.name': name, 'media.class': 'Audio/Sink',
+                    'audio.position': '[ FL FR ]', 'priority.session': 3000} | virtual)
+        s.run('pactl', 'set-default-sink', CARD_SINK)
+        told_canceler(s, True, 'on', 'the canceler loaded')
+        wait_for(lambda: links_into(s, CANCELER_REFERENCE) == {CARD_SINK}, 'the reference on the card')
+        s.run('pactl', 'set-default-sink', name)
+        time.sleep(2)
+        told_canceler(s, True, 'on', f'the canceler loaded with {name} the default')
+        reference = wait_for(lambda: (now := links_into(s, CANCELER_REFERENCE)) and now, 'the reference linked')
+        print(f'Reference: {sorted(reference)} with {name} as the default output')
+        assert reference in ({CARD_SINK}, {OUTPUT}), reference
+        s.run('pw-cli', 'destroy', str(s.props_of(name)['object.id']))
     s.run('pactl', 'set-default-sink', CARD_SINK)
 
 

@@ -929,6 +929,21 @@ def check_remembered_browser(m, a, b):
     print('ok - WirePlumber linked the new tab to the filter only')
 
 
+def check_chain_stream_stays(m):
+    """A filter chain's own playback stream, which carries node.link-group,
+    keeps its way out even from the remembered browser: moved into the
+    filter, a chain would feed itself."""
+    chain = m.start(['pw-cat', '--playback', '--properties',
+                     '{ node.name = chain-out application.name = Browser application.process.binary = browser '
+                     'node.link-group = test-chain }', str(m.tone)], 'chain-out')
+    wait_for(lambda: m.targets('chain-out'), 'the chain stream plays')
+    assert holds_for(lambda: m.targets('chain-out') == {LAPTOP}, 1, seconds=5), m.targets('chain-out')
+    chain.terminate()
+    chain.wait(timeout=5)
+    wait_for(lambda: 'chain-out' not in m.nodes(), 'the chain stream gone')
+    print('ok - a filter chain\'s stream of the remembered browser stays out of the filter')
+
+
 def links_into(m, sink):
     """The ids of the links into `sink` and the states of the streams they come from, by node name."""
     dump = json.loads(m.run('pw-dump'))
@@ -1067,6 +1082,7 @@ def voice_scenario(m):
     check_voice_filter(m)
     a, b, c = check_tab_choice(m)
     check_remembered_browser(m, a, b)
+    check_chain_stream_stays(m)
     check_filter_settings(m)
     check_filter_finite_controls(m)
     check_filter_default(m)
@@ -1175,6 +1191,12 @@ def multi_scenario(m):
     loads = converter_graph_loads(m)
     m.cli('outputs', 'sync', '20')
     wait_for(lambda: delays(0, wanted + .020), 'the fine-tune delays the extra output 20 ms more')
+    # The entry is text a file holds: multi-output.lua takes at most 200 ms from it.
+    written = m.metadata('bigsound-devices')['multi-output']
+    entry = json.loads(written) if isinstance(written, str) else written
+    m.run('pw-metadata', '-n', 'bigsound-devices', '0', 'multi-output', json.dumps(dict(entry, sync_ms=5000)),
+          'Spa:String:JSON')
+    wait_for(lambda: delays(0, wanted + .200), 'a fine-tune of 5 s held at 200 ms')
     m.cli('outputs', 'sync', '-20')
     wait_for(lambda: delays(.020 - wanted, 0), 'a negative fine-tune delays the output in use instead')
     assert converter_graph_loads(m) == loads, (loads, converter_graph_loads(m))
