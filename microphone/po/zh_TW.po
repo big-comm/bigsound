@@ -1,0 +1,76 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: biglinux-microphone\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-01 04:54-0300\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:53
+msgid "The change is saved, but the microphones do not follow it yet."
+msgstr ""
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:54
+msgid ""
+"The change could not be applied. Your previous choices have been kept where "
+"possible. Open settings for details."
+msgstr "無法套用此變更。已盡可能保留您先前的選擇。請開啟設定以查看詳細資訊。"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:72
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:89
+#, fuzzy
+msgid "Could not read the microphone status. Open settings for details."
+msgstr "無法讀取音訊狀態。請開啟設定以檢查連線。"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:123
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:146
+msgid "Microphone filter"
+msgstr "麥克風濾鏡"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:124
+msgid "Audio needs attention. Open the controls for details."
+msgstr "音訊需要注意。請開啟控制項以查看詳細資訊。"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:124
+msgid "Open audio filter controls"
+msgstr "開啟音訊濾鏡控制項"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:133
+msgid "Filter noise"
+msgstr "雜訊過濾"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:140
+msgid "Some audio filters are not ready. Open settings to check them."
+msgstr "部分音訊濾鏡尚未就緒。請開啟設定以進行檢查。"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:148
+msgid "Turning this off pauses the effects without erasing your preferences."
+msgstr "關閉後會暫停效果，但不會清除您的偏好設定。"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:155
+msgid "Cleans your voice for calls and recordings"
+msgstr "為通話與錄音淨化您的聲音"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:160
+msgid "Sound you hear"
+msgstr "您聽到的聲音"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:166
+msgid "Choose the programs and browser tabs to clean in BigSound."
+msgstr "在 BigSound 中選擇要淨化的程式與瀏覽器分頁。"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:167
+msgid "Install BigSound to choose the programs and browser tabs to clean."
+msgstr "安裝 BigSound 以選擇要淨化的程式與瀏覽器分頁。"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:174
+msgid "Open settings…"
+msgstr "開啟設定…"
+
+#: ../crates/biglinux-microphone/src/pipeline/voice_filter.rs:44
+msgid "Voice cleanup (BigLinux)"
+msgstr "人聲淨化 (BigLinux)"

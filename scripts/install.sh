@@ -1,28 +1,36 @@
 #!/usr/bin/env bash
-# Install BigSound for the current user — builds the LADSPA plugins,
-# drops the PipeWire filter-chain config in place, restarts PipeWire,
-# and verifies that the "BigSound" sink shows up.
+# Install BigSound for the current user: builds the LADSPA plugins and
+# installs them with the WirePlumber script and configuration that run the
+# BigSound chain inside the output devices, the command with its user units,
+# the microphone filter's command line, units and WirePlumber policy, and the
+# app. Nothing needs sudo.
 #
-# No sudo needed on most systems: plugins go to ~/.local/lib/bigsound
-# and PipeWire dlopens them via the absolute paths in the conf (verified
-# on Arch / PipeWire 1.6.6). Some distro builds refuse to load LADSPA
-# from $HOME — if the sink doesn't come up from the user path, the
-# script falls back to /usr/lib/ladspa, which needs sudo once.
+# PipeWire loads the plugins of a converter graph only from its LADSPA
+# search path, so ~/.local/lib/ladspa is added to it through
+# environment.d. WirePlumber loads its script and PipeWire the search path
+# when they start: this tells how to restart them and leaves the running
+# session alone.
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BIGSOUND_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-# Honour CARGO_TARGET_DIR (useful when the checkout lives in a
-# cloud-synced folder — keeps gigabytes of build artifacts out of sync).
+# Honor CARGO_TARGET_DIR (useful when the checkout lives in a
+# cloud-synced folder: it keeps gigabytes of build artifacts out of sync).
 TARGET_DIR="${CARGO_TARGET_DIR:-$BIGSOUND_DIR/target}"
-LADSPA_DIR="/usr/lib/ladspa"
-USER_LADSPA_DIR="$HOME/.local/lib/bigsound"
-PW_CONF_DIR="$HOME/.config/pipewire/filter-chain.conf.d"
+LADSPA_DIR="$HOME/.local/lib/ladspa"
+WP_CONF_DIR="$HOME/.config/wireplumber/wireplumber.conf.d"
+WP_SCRIPT_DIR="$HOME/.local/share/wireplumber/scripts/bigsound"
+WP_MIC_SCRIPT_DIR="$HOME/.local/share/wireplumber/scripts/biglinux"
+MIC_DATA="$BIGSOUND_DIR/crates/biglinux-microphone/data"
+ENVIRONMENT_DIR="$HOME/.config/environment.d"
+PW_CONF_DIR="$HOME/.config/pipewire"
 BIN_DIR="$HOME/.local/bin"
 SYSTEMD_DIR="$HOME/.config/systemd/user"
 APPS_DIR="$HOME/.local/share/applications"
+METAINFO_DIR="$HOME/.local/share/metainfo"
 PROFILES_DIR="$HOME/.config/bigsound/profiles"
+HRIR_DIR="$HOME/.local/share/bigsound/hrir"
 ICON_BASE="$HOME/.local/share/icons/hicolor"
 LOCALE_BASE="$HOME/.local/share/locale"
 
@@ -34,109 +42,93 @@ ok()  { echo -e "${C_OK}✓${C_RST} $*"; }
 err() { echo -e "${C_ERR}✗${C_RST} $*" >&2; }
 step(){ echo -e "${C_DIM}▸${C_RST} $*"; }
 
-# 1. Build ----------------------------------------------------------------
-step "compilando workspace em release..."
+# 1. Build
+step "building the workspace in release mode..."
 cd "$BIGSOUND_DIR"
 TARGET_DIR="$(realpath -m "$TARGET_DIR")"
 cargo build --workspace --release --locked --quiet
-BASS_BUILT="$TARGET_DIR/release/libbig_bass.so"
-CLARITY_BUILT="$TARGET_DIR/release/libbig_clarity.so"
-SPACE_BUILT="$TARGET_DIR/release/libbig_space.so"
-CROSS_BUILT="$TARGET_DIR/release/libbig_cross.so"
-LOUD_BUILT="$TARGET_DIR/release/libbig_loud.so"
-[[ -f "$BASS_BUILT" ]]    || { err "libbig_bass.so não foi gerada"; exit 1; }
-[[ -f "$CLARITY_BUILT" ]] || { err "libbig_clarity.so não foi gerada"; exit 1; }
-[[ -f "$SPACE_BUILT" ]]   || { err "libbig_space.so não foi gerada"; exit 1; }
-[[ -f "$CROSS_BUILT" ]]   || { err "libbig_cross.so não foi gerada"; exit 1; }
-[[ -f "$LOUD_BUILT" ]]    || { err "libbig_loud.so não foi gerada"; exit 1; }
-ok "build pronto (BigBass + BigClarity + BigSpace + BigCross + BigLoud)"
+ok "build done (BigBass + BigClarity + BigSpace + BigCross + BigEq + BigLoud)"
 
-# 2. Install plugins + filter-chain config --------------------------------
-# Try the no-sudo path first: plugins in ~/.local/lib/bigsound, conf with
-# absolute paths. Verified working on Arch / PipeWire 1.6.6. If the sink
-# doesn't come up (some distro builds refuse to dlopen LADSPA from $HOME),
-# fall back to /usr/lib/ladspa — the only step that ever needs sudo.
-TEMPLATE="$BIGSOUND_DIR/configs/pipewire/10-bigsound.conf.template"
-TARGET="$PW_CONF_DIR/10-bigsound.conf"
-mkdir -p "$PW_CONF_DIR"
-
-# Writes $TARGET with the five plugin paths rooted at $1.
-write_conf() {
-    local dir="$1"
-    sed -e "s|__BIG_BASS_SO_PATH__|$dir/big_bass.so|g" \
-        -e "s|__BIG_CLARITY_SO_PATH__|$dir/big_clarity.so|g" \
-        -e "s|__BIG_SPACE_SO_PATH__|$dir/big_space.so|g" \
-        -e "s|__BIG_CROSS_SO_PATH__|$dir/big_cross.so|g" \
-        -e "s|__BIG_LOUD_SO_PATH__|$dir/big_loud.so|g" \
-        "$TEMPLATE" > "$TARGET"
-}
-
-restart_chain() {
-    systemctl --user enable filter-chain.service >/dev/null 2>&1 || true
-    systemctl --user restart filter-chain.service
-    sleep 2
-}
-
-sink_is_up() {
-    pactl list short sinks 2>/dev/null | grep -qE "^[0-9]+\s+BigSound\b"
-}
-
-step "instalando plugins em $USER_LADSPA_DIR/ (sem sudo)..."
-install -d -m 755 "$USER_LADSPA_DIR"
-install -m 755 "$BASS_BUILT"    "$USER_LADSPA_DIR/big_bass.so"
-install -m 755 "$CLARITY_BUILT" "$USER_LADSPA_DIR/big_clarity.so"
-install -m 755 "$SPACE_BUILT"   "$USER_LADSPA_DIR/big_space.so"
-install -m 755 "$CROSS_BUILT"   "$USER_LADSPA_DIR/big_cross.so"
-install -m 755 "$LOUD_BUILT"    "$USER_LADSPA_DIR/big_loud.so"
-write_conf "$USER_LADSPA_DIR"
-restart_chain
-
-if sink_is_up; then
-    LADSPA_INSTALL_DIR="$USER_LADSPA_DIR"
-    ok "plugins carregados de $USER_LADSPA_DIR/ (instalação 100% user-level)"
-else
-    err "PipeWire não carregou os plugins de \$HOME — caindo para $LADSPA_DIR (precisa sudo uma vez)"
-    sudo install -d -m 755 "$LADSPA_DIR"
-    sudo install -m 755 "$BASS_BUILT"    "$LADSPA_DIR/big_bass.so"
-    sudo install -m 755 "$CLARITY_BUILT" "$LADSPA_DIR/big_clarity.so"
-    sudo install -m 755 "$SPACE_BUILT"   "$LADSPA_DIR/big_space.so"
-    sudo install -m 755 "$CROSS_BUILT"   "$LADSPA_DIR/big_cross.so"
-    sudo install -m 755 "$LOUD_BUILT"    "$LADSPA_DIR/big_loud.so"
-    write_conf "$LADSPA_DIR"
-    restart_chain
-    LADSPA_INSTALL_DIR="$LADSPA_DIR"
-    ok "plugins instalados em $LADSPA_DIR/"
+# 2. Remove the audio engine and the service of earlier versions
+# The engine ran the chain in a PipeWire process of its own, as a "BigSound"
+# sink; the service, bigsound-daemon, is replaced by the user units below.
+if [[ -e "$SYSTEMD_DIR/bigsound-daemon.service" ]]; then
+    systemctl --user disable --now bigsound-daemon.service >/dev/null 2>&1 || true
+    rm "$SYSTEMD_DIR/bigsound-daemon.service"
+    ok "old service removed (bigsound-daemon.service)"
 fi
-ok "config instalada: $TARGET"
-# Kept for the uninstall hint at the end of the script.
-BASS_INSTALLED="$LADSPA_INSTALL_DIR/big_bass.so"
-CLARITY_INSTALLED="$LADSPA_INSTALL_DIR/big_clarity.so"
-SPACE_INSTALLED="$LADSPA_INSTALL_DIR/big_space.so"
-CROSS_INSTALLED="$LADSPA_INSTALL_DIR/big_cross.so"
-LOUD_INSTALLED="$LADSPA_INSTALL_DIR/big_loud.so"
+rm -f "$BIN_DIR/bigsound-daemon"
+if [[ -e "$SYSTEMD_DIR/bigsound-filter-chain.service" ]]; then
+    systemctl --user disable --now bigsound-filter-chain.service >/dev/null 2>&1 || true
+    rm "$SYSTEMD_DIR/bigsound-filter-chain.service"
+    ok "old audio engine removed (bigsound-filter-chain.service)"
+fi
+rm -f "$PW_CONF_DIR/bigsound-filter-chain.conf"
+LEGACY_CONF="$PW_CONF_DIR/filter-chain.conf.d/10-bigsound.conf"
+if [[ -e "$LEGACY_CONF" ]]; then
+    rm "$LEGACY_CONF"
+    systemctl --user try-restart filter-chain.service
+    ok "old configuration removed: $LEGACY_CONF"
+fi
 
-# 5. Install binaries (daemon, CLI, GTK app) ------------------------------
-# `install` does an atomic unlink+copy so a currently-running daemon
+# 3. Plugins, HRTF responses and the WirePlumber script
+install -d -m 755 "$LADSPA_DIR" "$HRIR_DIR" "$WP_CONF_DIR" "$WP_SCRIPT_DIR" "$ENVIRONMENT_DIR"
+for name in bass clarity space cross eq loud deesser; do
+    install -m 755 "$TARGET_DIR/release/libbig_$name.so" "$LADSPA_DIR/big_$name.so"
+done
+install -m 644 "$BIGSOUND_DIR"/data/hrir/*.wav "$BIGSOUND_DIR/data/hrir/NOTICE" \
+    "$BIGSOUND_DIR/data/hrir/LICENSE" "$HRIR_DIR/"
+sed -e "s|__BIG_BASS_SO_PATH__|$LADSPA_DIR/big_bass.so|g" \
+    -e "s|__BIG_CLARITY_SO_PATH__|$LADSPA_DIR/big_clarity.so|g" \
+    -e "s|__BIG_SPACE_SO_PATH__|$LADSPA_DIR/big_space.so|g" \
+    -e "s|__BIG_CROSS_SO_PATH__|$LADSPA_DIR/big_cross.so|g" \
+    -e "s|__BIG_EQ_SO_PATH__|$LADSPA_DIR/big_eq.so|g" \
+    -e "s|__BIG_LOUD_SO_PATH__|$LADSPA_DIR/big_loud.so|g" \
+    -e "s|__BIG_DEESSER_SO_PATH__|$LADSPA_DIR/big_deesser.so|g" \
+    -e "s|__BIGSOUND_HRIR_DIR__|$HRIR_DIR|g" \
+    "$BIGSOUND_DIR/configs/wireplumber/80-bigsound.conf.in" > "$WP_CONF_DIR/80-bigsound.conf"
+install -m 644 "$BIGSOUND_DIR/configs/wireplumber/scripts/bigsound/processing.lua" \
+    "$BIGSOUND_DIR/configs/wireplumber/scripts/bigsound/voice-cleanup.lua" \
+    "$BIGSOUND_DIR/configs/wireplumber/scripts/bigsound/reopen-chosen.lua" \
+    "$BIGSOUND_DIR/configs/wireplumber/scripts/bigsound/multi-output.lua" "$WP_SCRIPT_DIR/"
+# The microphone filter's policy: the echo canceler's links, and its output
+# filter sink never made the default.
+install -d -m 755 "$WP_MIC_SCRIPT_DIR"
+install -m 644 "$MIC_DATA"/wireplumber/scripts/biglinux/*.lua "$WP_MIC_SCRIPT_DIR/"
+install -m 644 "$MIC_DATA"/wireplumber/wireplumber.conf.d/*.conf "$WP_CONF_DIR/"
+# The microphones' own data loop, read by PipeWire when it starts.
+install -Dm 644 "$BIGSOUND_DIR/configs/pipewire/60-bigsound-capture-loop.conf" \
+    "$PW_CONF_DIR/pipewire.conf.d/60-bigsound-capture-loop.conf"
+# LADSPA_PATH replaces PipeWire's default search path, so it lists it too.
+printf 'LADSPA_PATH=%s:/usr/lib64/ladspa:/usr/lib/ladspa:/usr/lib\n' "$LADSPA_DIR" \
+    > "$ENVIRONMENT_DIR/60-bigsound-ladspa.conf"
+ok "plugins in $LADSPA_DIR/, configuration in $WP_CONF_DIR/80-bigsound.conf"
+
+# 4. Install binaries (CLI, GTK app, the microphone filter's command line)
+# `install` does an atomic unlink+copy so a currently-running program
 # doesn't trigger ETXTBSY ("Text file busy") on subsequent runs.
 mkdir -p "$BIN_DIR"
-DAEMON_BUILT="$TARGET_DIR/release/bigsound-daemon"
 CLI_BUILT="$TARGET_DIR/release/bigsound"
 APP_BUILT="$TARGET_DIR/release/bigsound-app"
-[[ -f "$DAEMON_BUILT" ]] || { err "bigsound-daemon não foi gerado"; exit 1; }
-[[ -f "$CLI_BUILT" ]]    || { err "bigsound (CLI) não foi gerado";  exit 1; }
-[[ -f "$APP_BUILT" ]]    || { err "bigsound-app (GTK) não foi gerado"; exit 1; }
-install -m 755 "$DAEMON_BUILT" "$BIN_DIR/bigsound-daemon"
+[[ -f "$CLI_BUILT" ]]    || { err "bigsound (CLI) was not built";  exit 1; }
+[[ -f "$APP_BUILT" ]]    || { err "bigsound-app (GTK) was not built"; exit 1; }
 install -m 755 "$CLI_BUILT"    "$BIN_DIR/bigsound"
 install -m 755 "$APP_BUILT"    "$BIN_DIR/bigsound-app"
-ok "binários instalados em $BIN_DIR/ (bigsound-daemon, bigsound, bigsound-app)"
+# bigsound and the window run the microphone filter's command beside them.
+install -m 755 "$TARGET_DIR/release/biglinux-microphone-cli" \
+    "$TARGET_DIR/release/biglinux-microphone-probe" "$BIN_DIR/"
+ok "binaries installed in $BIN_DIR/ (bigsound, bigsound-app, biglinux-microphone-cli, biglinux-microphone-probe)"
 
-# 5a. Install .desktop entry so GNOME activities lists "BigSound" --------
+# 4a. Install .desktop entry so GNOME activities lists "BigSound"
 mkdir -p "$APPS_DIR"
 install -m 644 "$BIGSOUND_DIR/crates/gtk-app/data/com.bigcommunity.BigSound.desktop" "$APPS_DIR/"
 update-desktop-database "$APPS_DIR" 2>/dev/null || true
-ok "atalho de aplicativo registrado: $APPS_DIR/com.bigcommunity.BigSound.desktop"
+ok "application launcher registered: $APPS_DIR/com.bigcommunity.BigSound.desktop"
+install -Dm 644 "$BIGSOUND_DIR/crates/gtk-app/data/com.bigcommunity.BigSound.metainfo.xml" \
+    "$METAINFO_DIR/com.bigcommunity.BigSound.metainfo.xml"
+ok "AppStream metadata installed in $METAINFO_DIR/"
 
-# 5a.1. Install application icons (full-colour + symbolic) ---------------
+# 4a.1. Install application icons (full-color + symbolic)
 ICON_SCALABLE="$ICON_BASE/scalable/apps"
 ICON_SYMBOLIC="$ICON_BASE/symbolic/apps"
 mkdir -p "$ICON_SCALABLE" "$ICON_SYMBOLIC"
@@ -145,9 +137,9 @@ install -m 644 "$BIGSOUND_DIR/crates/gtk-app/data/icons/com.bigcommunity.BigSoun
 install -m 644 "$BIGSOUND_DIR/crates/gtk-app/data/icons/com.bigcommunity.BigSound-symbolic.svg" \
     "$ICON_SYMBOLIC/com.bigcommunity.BigSound-symbolic.svg"
 gtk-update-icon-cache -f -t "$ICON_BASE" 2>/dev/null || true
-ok "ícone instalado em $ICON_SCALABLE/ (full colour) e $ICON_SYMBOLIC/ (symbolic)"
+ok "icon installed in $ICON_SCALABLE/ (full color) and $ICON_SYMBOLIC/ (symbolic)"
 
-# 5a.2. Compile + install translation catalogs ---------------------------
+# 4a.2. Compile + install translation catalogs
 # `.po` (source) → `.mo` (binary), one per locale. Strings live in
 # crates/gtk-app/po/ and target /usr/share/locale/<LANG>/LC_MESSAGES/
 # (system) or ~/.local/share/locale/<LANG>/LC_MESSAGES/ (user). The GTK
@@ -163,82 +155,67 @@ if command -v msgfmt >/dev/null; then
         msgfmt -o "$target" "$po" 2>&1
         PO_COUNT=$((PO_COUNT + 1))
     done
-    ok "$PO_COUNT tradução(ões) compiladas em $LOCALE_BASE/<lang>/LC_MESSAGES/bigsound.mo"
+    ok "$PO_COUNT translation(s) compiled into $LOCALE_BASE/<lang>/LC_MESSAGES/bigsound.mo"
 else
-    err "msgfmt não encontrado — instale 'gettext' para ter traduções (a UI vai ficar em inglês)"
+    err "msgfmt not found: install 'gettext' for translations (the UI stays in English)"
 fi
 
-# 5b. Install bundled profiles ------------------------------------------
+# 4b. Install bundled profiles
 # Bundled profiles (00-/10-/20-/30-/40-*.json) are always overwritten so
 # the user gets pattern fixes from upgrades. User-saved profiles
-# (99-user-*.json) are NEVER touched.
+# (99-user-*.json) are left as they are.
 mkdir -p "$PROFILES_DIR"
 PROFILE_COUNT=0
-for src in "$BIGSOUND_DIR/crates/daemon/data/profiles/"*.json; do
+for src in "$BIGSOUND_DIR/crates/core/data/profiles/"*.json; do
     [[ -f "$src" ]] || continue
     base="$(basename "$src")"
     install -m 644 "$src" "$PROFILES_DIR/$base"
     PROFILE_COUNT=$((PROFILE_COUNT + 1))
 done
-ok "$PROFILE_COUNT profile(s) bundled atualizados em $PROFILES_DIR/ (user 99-user-*.json preservados)"
+ok "$PROFILE_COUNT bundled profile(s) updated in $PROFILES_DIR/ (user 99-user-*.json kept)"
 
-# 6. Install systemd user unit + (re)start the daemon ---------------------
-# The canonical unit file ships with ExecStart=/usr/bin/bigsound-daemon
-# (correct for packaged installs). For this user-local install, patch the
-# path to point at $HOME/.local/bin/bigsound-daemon where install -m 755
-# just placed the binary above.
+# 5. Install the systemd user units, pointed at the copies in ~/.local/bin
+# instead of the packaged ones in /usr/bin.
 mkdir -p "$SYSTEMD_DIR"
-sed 's|^ExecStart=/usr/bin/bigsound-daemon|ExecStart="%h/.local/bin/bigsound-daemon"|' \
-    "$BIGSOUND_DIR/crates/daemon/data/bigsound-daemon.service" \
-    > "$SYSTEMD_DIR/bigsound-daemon.service"
-chmod 644 "$SYSTEMD_DIR/bigsound-daemon.service"
+for unit in "$BIGSOUND_DIR"/crates/cli/data/bigsound-{sync.service,faults.path,faults.service} \
+    "$MIC_DATA"/systemd/biglinux-microphone{,-agc}.service; do
+    sed -e 's|^ExecStart=/usr/bin/bigsound |ExecStart="%h/.local/bin/bigsound" |' \
+        -e 's|^ExecStart=/usr/bin/biglinux-microphone-cli |ExecStart="%h/.local/bin/biglinux-microphone-cli" |' \
+        "$unit" > "$SYSTEMD_DIR/${unit##*/}"
+    chmod 644 "$SYSTEMD_DIR/${unit##*/}"
+done
 systemctl --user daemon-reload
-systemctl --user enable bigsound-daemon.service >/dev/null 2>&1
-# Restart so the new binary + new node id are picked up.
-systemctl --user restart bigsound-daemon.service
-sleep 1
-if systemctl --user is-active bigsound-daemon.service >/dev/null; then
-    ok "bigsound-daemon.service rodando"
-else
-    err "bigsound-daemon.service NÃO subiu — veja: journalctl --user -u bigsound-daemon -n 20"
-    exit 1
-fi
+systemctl --user enable bigsound-sync.service biglinux-microphone.service >/dev/null 2>&1
+systemctl --user enable --now bigsound-faults.path >/dev/null 2>&1
+ok "units installed in $SYSTEMD_DIR/ (bigsound-sync.service, bigsound-faults.path, biglinux-microphone.service)"
 
-# 5. Verify ---------------------------------------------------------------
-if pactl list short sinks 2>/dev/null | grep -qE "^[0-9]+\s+BigSound\b"; then
-    ok "sink 'BigSound' está ATIVO"
-    echo
-    echo -e "Próximo passo:"
-    echo -e "  Abra ${C_OK}Configurações → Som → Saída${C_RST}"
-    echo -e "  e selecione ${C_OK}'BigSound (DSP)'${C_RST} como dispositivo de saída."
-    echo
-    echo -e "Toda música/vídeo do sistema (YouTube, Spotify, etc) vai passar por BigSound."
-    echo
-    echo -e "Frontend GTK: abra no menu de aplicativos como ${C_OK}'BigSound'${C_RST}, ou pelo terminal:"
-    echo -e "  ${C_DIM}bigsound-app${C_RST}"
-    echo
-    echo -e "Tuning ao vivo via terminal:"
-    echo -e "  ${C_DIM}bigsound list${C_RST}                          # parâmetros disponíveis"
-    echo -e "  ${C_DIM}bigsound show${C_RST}                          # tudo + valores atuais"
-    echo -e "  ${C_DIM}bigsound set bigloud:amount 0.5${C_RST}        # exemplo"
-    echo -e "  ${C_DIM}bigsound set bigbass:loudness_db 8${C_RST}     # exemplo (sync L+R)"
-    echo
-    echo -e "Pra desinstalar tudo:"
-    echo -e "  ${C_DIM}systemctl --user disable --now bigsound-daemon.service filter-chain.service${C_RST}"
-    # sudo only needed when the plugins ended up in the system dir.
-    RM_PREFIX=""
-    [[ "$LADSPA_INSTALL_DIR" == "$HOME"* ]] || RM_PREFIX="sudo "
-    echo -e "  ${C_DIM}${RM_PREFIX}rm \"$BASS_INSTALLED\" \"$CLARITY_INSTALLED\" \"$SPACE_INSTALLED\" \"$CROSS_INSTALLED\" \"$LOUD_INSTALLED\"${C_RST}"
-    echo -e "  ${C_DIM}rm \"$TARGET\"${C_RST}"
-    echo -e "  ${C_DIM}rm \"$BIN_DIR/bigsound\" \"$BIN_DIR/bigsound-daemon\" \"$BIN_DIR/bigsound-app\"${C_RST}"
-    echo -e "  ${C_DIM}rm \"$SYSTEMD_DIR/bigsound-daemon.service\" \"$APPS_DIR/com.bigcommunity.BigSound.desktop\"${C_RST}"
-else
-    err "sink 'BigSound' NÃO apareceu após o restart."
-    echo
-    echo "Sinks atuais:"
-    pactl list short sinks
-    echo
-    echo "Logs do PipeWire (últimas 30 linhas):"
-    journalctl --user -u pipewire -n 30 --no-pager 2>/dev/null || true
-    exit 1
-fi
+# 6. Next steps
+echo
+echo -e "BigSound processes the output chosen in the ${C_OK}sound menu${C_RST}, without creating another output."
+echo -e "To activate it, log out and back in, or run:"
+echo -e "  ${C_DIM}systemctl --user daemon-reload${C_RST}"
+echo -e "  ${C_DIM}systemctl --user restart pipewire.service pipewire-pulse.service wireplumber.service${C_RST}"
+echo
+echo -e "GTK frontend: open ${C_OK}'BigSound'${C_RST} from the application menu, or from the terminal:"
+echo -e "  ${C_DIM}bigsound-app${C_RST}"
+echo
+echo -e "Live tuning from the terminal:"
+echo -e "  ${C_DIM}bigsound status${C_RST}                        # processed device and profile"
+echo -e "  ${C_DIM}bigsound show${C_RST}                          # everything + current values"
+echo -e "  ${C_DIM}bigsound set bigloud:amount 0.5${C_RST}        # example"
+echo -e "  ${C_DIM}bigsound set bigbass:loudness_db 8${C_RST}     # example (sync L+R)"
+echo
+echo -e "To uninstall everything:"
+echo -e "  ${C_DIM}systemctl --user disable --now bigsound-sync.service bigsound-faults.path biglinux-microphone.service${C_RST}"
+echo -e "  ${C_DIM}rm \"$WP_CONF_DIR/80-bigsound.conf\" \"$ENVIRONMENT_DIR/60-bigsound-ladspa.conf\"${C_RST}"
+echo -e "  ${C_DIM}rm \"$WP_CONF_DIR\"/60-biglinux-{echo-cancel-routing,output-filter-not-default}.conf${C_RST}"
+echo -e "  ${C_DIM}rm -r \"$WP_MIC_SCRIPT_DIR\"${C_RST}"
+echo -e "  ${C_DIM}rm \"$PW_CONF_DIR/pipewire.conf.d/60-bigsound-capture-loop.conf\"${C_RST}"
+echo -e "  ${C_DIM}rm -r \"$WP_SCRIPT_DIR\"${C_RST}"
+echo -e "  ${C_DIM}rm \"$LADSPA_DIR\"/big_{bass,clarity,space,cross,eq,loud,deesser}.so${C_RST}"
+echo -e "  ${C_DIM}rm -r \"$HRIR_DIR\"${C_RST}"
+echo -e "  ${C_DIM}rm \"$BIN_DIR\"/{bigsound,bigsound-app,biglinux-microphone-cli,biglinux-microphone-probe}${C_RST}"
+echo -e "  ${C_DIM}rm \"$SYSTEMD_DIR\"/{bigsound-sync.service,bigsound-faults.path,bigsound-faults.service}${C_RST}"
+echo -e "  ${C_DIM}rm \"$SYSTEMD_DIR\"/biglinux-microphone{,-agc}.service${C_RST}"
+echo -e "  ${C_DIM}rm \"$APPS_DIR/com.bigcommunity.BigSound.desktop\"${C_RST}"
+echo -e "  ${C_DIM}rm \"$METAINFO_DIR/com.bigcommunity.BigSound.metainfo.xml\"${C_RST}"

@@ -1,31 +1,27 @@
 #!/usr/bin/env bash
-# A/B listening helper — plays each WAV with a clear banner so the listener
-# always knows which preset is sounding. Used during BigSound DSP tuning.
+# A/B listening helper: plays each WAV under a banner naming it, so the
+# listener always knows which version is sounding. Used for DSP tuning.
 #
 # Usage:
-#   ./ab-listen.sh                       # plays /tmp/big-bass-ab/*.wav
-#   ./ab-listen.sh /path/to/dir          # custom dir
+#   ./ab-listen.sh /path/to/dir          # every WAV in the directory
 #   ./ab-listen.sh file1.wav file2.wav   # explicit list
 
 set -euo pipefail
 
 if [[ $# -eq 0 ]]; then
-    DIR="/tmp/big-bass-ab"
-    FILES=(
-        "$DIR/bypass.wav:1. BYPASS — CLI sem DSP, controle (deve = dry)"
-        "$DIR/dry.wav:2. DRY — original"
-        "$DIR/wet-sutil-v2.wav:3. SUTIL — target 90 / drive 50 / mix 35"
-        "$DIR/wet-laptop-v2.wav:4. LAPTOP — target 150 / drive 70 / mix 55 + cut_dry"
-    )
+    printf 'usage: %s DIR | FILE.wav...\n' "${0##*/}" >&2
+    exit 2
 elif [[ -d "$1" && $# -eq 1 ]]; then
     FILES=()
     for f in "$1"/*.wav; do
-        FILES+=("$f:$(basename "$f" .wav)")
+        name=${f##*/}
+        FILES+=("$f:${name%.wav}")
     done
 else
     FILES=()
     for f in "$@"; do
-        FILES+=("$f:$(basename "$f" .wav)")
+        name=${f##*/}
+        FILES+=("$f:${name%.wav}")
     done
 fi
 
@@ -38,7 +34,7 @@ for entry in "${FILES[@]}"; do
     label="${entry#*:}"
 
     if [[ ! -f "$file" ]]; then
-        echo "▸ pulando (não existe): $file"
+        echo "▸ skipping (does not exist): $file"
         continue
     fi
 
@@ -53,12 +49,12 @@ for entry in "${FILES[@]}"; do
     # shellcheck disable=SC2016
     mpv --no-video \
         --term-status-msg='  ▸ ${time-pos} / ${duration} (vol ${volume}%)' \
-        "$file" || { echo "(interrompido)"; exit 0; }
+        "$file" || { echo "(interrupted)"; exit 0; }
 
     echo
-    echo -en "${C_DIM}  Enter pro próximo · Ctrl+C pra parar tudo... ${C_RESET}"
+    echo -en "${C_DIM}  Enter for the next one · Ctrl+C to stop... ${C_RESET}"
     read -r _
 done
 
 echo
-echo "── fim do A/B ──"
+echo "── end of A/B ──"
