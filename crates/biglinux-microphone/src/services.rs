@@ -14,6 +14,30 @@ const PW_CAT: &str = "/usr/bin/pw-cat";
 /// never another when that one goes, and never moved by the session.
 const PINNED: &str = "node.dont-fallback=true node.dont-reconnect=true node.dont-move=true";
 
+/// `pw-cat` recording `microphone` to its standard output, raw f32 mono at
+/// `rate`, as node `name` pinned to that microphone.
+fn recording(microphone: &str, rate: u32, name: &str) -> big_os_kit::subprocess::BigSubprocessSpec {
+    use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
+    BigSubprocessSpec::builder()
+        .program(PW_CAT)
+        .args([
+            "--record",
+            "--raw",
+            &format!("--rate={rate}"),
+            "--channels=1",
+            "--format=f32",
+            "--target",
+            microphone,
+            "-P",
+            &format!("{{ node.name={name} {PINNED} }}"),
+            "-",
+        ])
+        .stdout(BigSubprocessOutputMode::Capture)
+        .stderr(BigSubprocessOutputMode::Null)
+        .allow_list([PW_CAT])
+        .build()
+}
+
 pub mod audio_monitor;
 pub mod listen_back;
 pub mod pipewire;

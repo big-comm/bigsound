@@ -18,8 +18,8 @@ use serde::Serialize;
 
 use super::{RATE, SHORTEST};
 use crate::agc::FeatureExtractor;
-use crate::services::{PW_CAT, mirror};
-use big_os_kit::subprocess::{BigSubprocessChild, BigSubprocessOutputMode, BigSubprocessSpec};
+use crate::services::mirror;
+use big_os_kit::subprocess::{BigSubprocessChild, BigSubprocessSpec};
 
 /// The voice a recording stops at, in samples: twice what the plugin
 /// enrolls, which takes the loudest 3 s of it.
@@ -146,30 +146,9 @@ impl Ended {
     }
 }
 
-/// `pw-cat` recording `microphone` to its standard output, raw f32 mono at
-/// the voice file's rate, linked to that microphone or to nothing.
+/// `pw-cat` recording `microphone` at the voice file's rate.
 fn recorder(microphone: &str) -> BigSubprocessSpec {
-    BigSubprocessSpec::builder()
-        .program(PW_CAT)
-        .args([
-            "--record",
-            "--raw",
-            "--rate=16000",
-            "--channels=1",
-            "--format=f32",
-            "--target",
-            microphone,
-            "-P",
-            &format!(
-                "{{ node.name=biglinux-voice-print {} }}",
-                crate::services::PINNED
-            ),
-            "-",
-        ])
-        .stdout(BigSubprocessOutputMode::Capture)
-        .stderr(BigSubprocessOutputMode::Null)
-        .allow_list([PW_CAT])
-        .build()
+    crate::services::recording(microphone, 16_000, "biglinux-voice-print")
 }
 
 /// Wait until the script tells that `microphone` holds no graph.

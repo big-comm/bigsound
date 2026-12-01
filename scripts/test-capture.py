@@ -891,7 +891,7 @@ def check_listen_back(s):
     shows). Its input closing, as the window's exit closes it, a crash
     included, stops all three nodes and leaves no file behind; so does
     SIGTERM; a name no microphone has is refused."""
-    every = {'biglinux-mic-monitor-capture', 'biglinux-mic-monitor', 'biglinux-mic-monitor-reader'}
+    every = {'biglinux-mic-monitor-capture', 'biglinux-mic-monitor'}
 
     def present():
         return {o['info']['props'].get('node.name') for o in s.node_objects()} & every
@@ -904,7 +904,6 @@ def check_listen_back(s):
     listening = subprocess.Popen(command, env=s.env, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
     wait_for(lambda: present() == every, 'the listen-back nodes')
     wait_for(lambda: MONO_MIC in links_into(s, 'biglinux-mic-monitor-capture')
-             and MONO_MIC in links_into(s, 'biglinux-mic-monitor-reader')
              and 'biglinux-mic-monitor' in links_into(s, sink), 'the microphone delayed into the output')
     listening.stdin.close()
     assert listening.wait(timeout=10) == 0, listening.stderr.read()

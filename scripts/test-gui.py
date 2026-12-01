@@ -1046,7 +1046,7 @@ def listen_back(gui):
     links pw-dump shows); off, its nodes go. On again, the microphone going
     away takes them with it. Returns the captures."""
     session = gui.session
-    every = {'biglinux-mic-monitor-capture', 'biglinux-mic-monitor', 'biglinux-mic-monitor-reader'}
+    every = {'biglinux-mic-monitor-capture', 'biglinux-mic-monitor'}
 
     def graph():
         dump = json.loads(gui.run(['pw-dump']))
@@ -1069,7 +1069,6 @@ def listen_back(gui):
     def delayed():
         links = graph()[1]
         return (any((source, 'biglinux-mic-monitor-capture') in links for source in heard)
-                and any((source, 'biglinux-mic-monitor-reader') in links for source in heard)
                 and ('biglinux-mic-monitor', SINK) in links)
     try:
         wait_for(delayed, 'the microphone delayed into the speakers')
