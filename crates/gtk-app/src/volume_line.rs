@@ -91,6 +91,9 @@ impl VolumeLine {
         line.connect();
         line.mute_icon();
         line.show_number();
+        // Named from the start: a line no device reached yet still says
+        // what it is.
+        line.name(None);
         line
     }
 
