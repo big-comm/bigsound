@@ -158,8 +158,8 @@ impl Graph {
             // microphone of ours to name.
             return (Origin::Monitor(of.clone()), vec![of], None);
         }
-        let mut visited = vec![recorder.id];
-        self.trace_back(recorder.id, &mut visited, DEEPEST)
+        let mut entered = Vec::new();
+        self.trace_back(recorder.id, &mut entered, DEEPEST)
             .unwrap_or((Origin::Nothing, Vec::new(), None))
     }
 
@@ -170,12 +170,14 @@ impl Graph {
     /// that hears a program and the microphone down the program's leg alone
     /// would leave the microphone indicator dark while the microphone is being
     /// recorded. Otherwise the first leg answers, in the
-    /// order below. `visited` is shared by every branch, so the walk stays linear
-    /// in the size of the graph however it is wired.
+    /// order below. `entered` holds, for each node the walk went through, the
+    /// most depth it had left there: a node is entered again only with more,
+    /// so a branch that reaches a shared filter after a longer one still looks
+    /// behind it, and no node is entered more than [`DEEPEST`] times.
     fn trace_back(
         &self,
         at: GlobalId,
-        visited: &mut Vec<GlobalId>,
+        entered: &mut Vec<(GlobalId, usize)>,
         depth: usize,
     ) -> Option<(Origin, Vec<String>, Option<GlobalId>)> {
         if depth == 0 {
@@ -185,16 +187,14 @@ impl Graph {
         // node and comes out another with no link between them, so the walk
         // asks the whole group for its inputs and treats them as this one's.
         let family = self.link_family(at);
-        visited.extend(family.iter().copied());
+        for &member in &family {
+            enter(entered, member, depth);
+        }
         let mut first = None;
         for link in self.feeding(&family) {
-            if visited.contains(&link.output_node) {
-                continue;
-            }
             let Some(node) = self.node(link.output_node) else {
                 continue;
             };
-            visited.push(node.id);
             let label = node.label.clone();
             let found = if self.port(link.output_port).is_some_and(|port| port.monitor) {
                 // A monitor port is the answer whatever the node on the other
@@ -220,7 +220,10 @@ impl Graph {
                     // loopback, a virtual device. Where the walk runs out of
                     // graph, whatever it last saw is the answer, said as
                     // the virtual thing it is rather than dressed up as a device.
-                    _ => match self.trace_back(node.id, visited, depth - 1) {
+                    // A node already entered with as much depth left has
+                    // nothing more to show, and a cycle ends there.
+                    _ if !enter(entered, node.id, depth - 1) => continue,
+                    _ => match self.trace_back(node.id, entered, depth - 1) {
                         Some((origin, mut chain, from)) => {
                             chain.push(label);
                             (origin, chain, from)
@@ -280,6 +283,22 @@ impl Graph {
             .collect();
         family.sort_unstable();
         family
+    }
+}
+
+/// Record that the walk enters `node` with `depth` left; false when it was
+/// already entered with as much.
+fn enter(entered: &mut Vec<(GlobalId, usize)>, node: GlobalId, depth: usize) -> bool {
+    match entered.iter_mut().find(|(id, _)| *id == node) {
+        Some((_, most)) if *most >= depth => false,
+        Some((_, most)) => {
+            *most = depth;
+            true
+        }
+        None => {
+            entered.push((node, depth));
+            true
+        }
     }
 }
 
@@ -541,6 +560,55 @@ mod tests {
         let found = &graph.recordings(OURS)[0];
         assert_eq!(found.origin, Origin::Nothing);
         assert_eq!(found.chain, vec!["Audacity"]);
+    }
+
+    /// A source heard both directly and through a filter on its monitor
+    /// port: the direct link still names the microphone.
+    #[test]
+    fn monitor_leg_keeps_direct_microphone() {
+        let mut graph = Graph::default();
+        graph.upsert_node(device(10, "Microfone USB"));
+        graph.upsert_node(node(2, NodeKind::Other, "Filtro"));
+        graph.upsert_node(node(3, NodeKind::CaptureStream, "OBS"));
+        wire(&mut graph, 10, 2, true);
+        wire(&mut graph, 2, 3, false);
+        wire(&mut graph, 10, 3, false);
+
+        let found = &graph.recordings(OURS)[0];
+        assert_eq!(
+            found.origin,
+            Origin::Microphone(String::from("Microfone USB"))
+        );
+    }
+
+    /// A filter first reached at the end of a long branch is entered again
+    /// from a short one, where the microphone behind it is within reach.
+    #[test]
+    fn shared_filter_reached_again_closer() {
+        let mut graph = Graph::default();
+        let recorder = 100;
+        let shared = 50;
+        graph.upsert_node(device(60, "Microfone USB"));
+        graph.upsert_node(node(shared, NodeKind::Other, "Filtro"));
+        graph.upsert_node(node(recorder, NodeKind::CaptureStream, "Gravador"));
+        wire(&mut graph, 60, shared, false);
+        // The long branch takes every hop but the last before it reaches the
+        // filter, and has the lower ids, so the walk tries it first.
+        let long = GlobalId::try_from(DEEPEST - 1).unwrap();
+        for hop in 1..=long {
+            graph.upsert_node(node(hop, NodeKind::Other, "Mixagem"));
+            let into = if hop == 1 { recorder } else { hop - 1 };
+            wire(&mut graph, hop, into, false);
+        }
+        wire(&mut graph, shared, long, false);
+        wire(&mut graph, shared, recorder, false);
+
+        let found = &graph.recordings(OURS)[0];
+        assert_eq!(
+            found.origin,
+            Origin::Microphone(String::from("Microfone USB"))
+        );
+        assert_eq!(found.chain, vec!["Microfone USB", "Filtro", "Gravador"]);
     }
 
     /// A cycle must end the walk rather than the process.
