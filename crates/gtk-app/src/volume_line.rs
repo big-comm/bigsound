@@ -185,7 +185,12 @@ impl VolumeLine {
     /// the scale. No node rests the line at 0, unmuted; a node whose level
     /// has not arrived keeps the value shown.
     pub fn show(&self, node: Option<GlobalId>, volume: Option<&Volume>) {
-        self.node.set(node);
+        self.updating.set(true);
+        // A number typed for another device is not this one's.
+        if self.node.replace(node) != node && self.percent.is_editing() {
+            self.percent.stop_editing(false);
+        }
+        self.updating.set(false);
         self.mute.set_sensitive(volume.is_some());
         self.scale.set_sensitive(volume.is_some());
         self.muted.set(volume.is_some_and(|volume| volume.muted));
