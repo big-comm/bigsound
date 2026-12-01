@@ -10,6 +10,10 @@
 /// PipeWire's recorder, which the services run by this path alone.
 const PW_CAT: &str = "/usr/bin/pw-cat";
 
+/// The node properties that keep a recording on the microphone it names:
+/// never another when that one goes, and never moved by the session.
+const PINNED: &str = "node.dont-fallback=true node.dont-reconnect=true node.dont-move=true";
+
 pub mod audio_monitor;
 pub mod listen_back;
 pub mod pipewire;

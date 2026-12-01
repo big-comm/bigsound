@@ -160,7 +160,10 @@ fn recorder(microphone: &str) -> BigSubprocessSpec {
             "--target",
             microphone,
             "-P",
-            "{ node.name = biglinux-voice-print node.dont-fallback = true node.dont-reconnect = true }",
+            &format!(
+                "{{ node.name=biglinux-voice-print {} }}",
+                crate::services::PINNED
+            ),
             "-",
         ])
         .stdout(BigSubprocessOutputMode::Capture)

@@ -63,6 +63,7 @@ context.modules = [
                 target.object = {target}
                 node.dont-fallback = true
                 node.dont-reconnect = true
+                node.dont-move = true
             }}
             playback.props = {{
                 node.name = biglinux-mic-monitor
@@ -90,7 +91,10 @@ fn reader(microphone: &str) -> BigSubprocessSpec {
             "--target",
             microphone,
             "-P",
-            "{ node.name = biglinux-mic-monitor-reader node.dont-fallback = true node.dont-reconnect = true }",
+            &format!(
+                "{{ node.name=biglinux-mic-monitor-reader {} }}",
+                super::PINNED
+            ),
             "-",
         ])
         .stdout(BigSubprocessOutputMode::Null)
@@ -182,5 +186,14 @@ mod tests {
             config.contains(r#"control = { "Delay (s)" = 2.0 }"#),
             "{config}"
         );
+        assert!(config.contains("node.dont-move = true"), "{config}");
+    }
+
+    /// The reader stays on its microphone: never another one, never moved.
+    #[test]
+    fn reader_stays_on_its_microphone() {
+        let argv = reader("alsa_input.usb").resolved().argv;
+        let at = argv.iter().position(|arg| arg == "-P").unwrap();
+        assert!(argv[at + 1].contains(super::super::PINNED), "{argv:?}");
     }
 }

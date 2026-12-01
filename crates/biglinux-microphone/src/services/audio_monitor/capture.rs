@@ -51,8 +51,9 @@ fn meter_properties(target: &str) -> String {
         MARKED_AS_A_METER.to_string()
     } else {
         format!(
-            "{} node.dont-fallback=true node.dont-reconnect=true node.dont-move=true }}",
-            MARKED_AS_A_METER.trim_end_matches('}')
+            "{} {} }}",
+            MARKED_AS_A_METER.trim_end_matches('}'),
+            crate::services::PINNED
         )
     }
 }
