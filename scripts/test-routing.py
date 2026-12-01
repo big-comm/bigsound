@@ -1309,6 +1309,17 @@ def multi_scenario(m):
     print(f'ok - both outputs receive the stream (interface monitor {level:.1f} dBFS, tone at {TONE_DB} dBFS)')
     assert m.targets('routed-app') == {LAPTOP}, m.targets('routed-app')
     print('ok - a program sent to the laptop on purpose stays on the laptop alone')
+    # WirePlumber's own precedence: target.node in the metadata sends a stream
+    # too, and -1 there clears the target the stream was sent to. A program of
+    # its own: WirePlumber restores the target it remembers for pw-cat's streams.
+    m.start(['pw-cat', '--playback', '--properties', '{ node.name = node-app application.name = node-test }',
+             str(m.tone)], 'node-app')
+    wait_for(lambda: m.targets('node-app') == {LAPTOP, INTERFACE}, 'a program with no target plays on both')
+    m.run('pw-metadata', str(m.nodes()['node-app']), 'target.node', str(m.nodes()[LAPTOP]))
+    wait_for(lambda: m.targets('node-app') == {LAPTOP}, 'a program sent by target.node stays on the laptop')
+    m.run('pw-metadata', '--', str(m.nodes()['routed-app']), 'target.object', '-1', 'Spa:Id')
+    wait_for(lambda: m.targets('routed-app') == {LAPTOP, INTERFACE}, 'a cleared target plays on both')
+    print('ok - target.node sends a program on purpose, and -1 clears a target')
 
     loads = converter_graph_loads(m)
     m.cli('outputs', 'sync', '20')
