@@ -120,7 +120,7 @@ fn remember(
 fn check_tunable(now: &Playing, what: &str) -> Result<(), Error> {
     if now.profile.name == ORIGINAL {
         return Err(Error::Refused(format!(
-            "the device in use plays the original sound (Som original), which has {what}; \
+            "the device in use plays Original sound, which has {what}; \
              choose another optimization first"
         )));
     }

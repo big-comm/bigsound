@@ -142,7 +142,7 @@ fn original_verdict(report: &mut Report, state: &State, name: &str) {
         report.ok(
             ID,
             &format!(
-                "device {name}: Som original, without BigSound's graph but for the \
+                "device {name}: Original sound, without BigSound's graph but for the \
                  Bluetooth limiter at {:.1} dB",
                 state.ceiling_db
             ),
@@ -152,7 +152,7 @@ fn original_verdict(report: &mut Report, state: &State, name: &str) {
         report.problem(
             ID,
             &format!(
-                "device {name}: Som original, yet a graph reports controls; restart \
+                "device {name}: Original sound, yet a graph reports controls; restart \
                  WirePlumber (systemctl --user restart wireplumber.service) to load \
                  BigSound's current script"
             ),
@@ -162,7 +162,7 @@ fn original_verdict(report: &mut Report, state: &State, name: &str) {
         report.ok(
             ID,
             &format!(
-                "device {name}: Som original, the sound as it comes, without BigSound's graph"
+                "device {name}: Original sound, the sound as it comes, without BigSound's graph"
             ),
             graph_values(state, "original"),
         );
@@ -401,17 +401,17 @@ mod tests {
             "graph not run yet",
         ),
         (
-            "Som original plays without a graph by choice",
+            "Original sound plays without a graph by choice",
             |s| {
                 s.profile = crate::ORIGINAL.into();
                 s.live = false;
             },
             "running",
             ExitCode::SUCCESS,
-            "Som original, the sound as it comes",
+            "Original sound, the sound as it comes",
         ),
         (
-            "Som original on Bluetooth keeps the limiter",
+            "Original sound on Bluetooth keeps the limiter",
             |s| {
                 s.profile = crate::ORIGINAL.into();
                 s.device_bluetooth = true;
@@ -422,7 +422,7 @@ mod tests {
             "but for the Bluetooth limiter at -1.5 dB",
         ),
         (
-            "Som original yet a graph runs",
+            "Original sound yet a graph runs",
             |s| s.profile = crate::ORIGINAL.into(),
             "running",
             ExitCode::FAILURE,

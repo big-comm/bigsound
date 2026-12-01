@@ -452,7 +452,7 @@ fn sync() -> Result<ExitCode> {
     }
     if let Err(e) = microphones {
         redact::warn(&format!(
-            "the microphones and the Voz filter do not follow their settings: {e}"
+            "the microphones and the Voice filter do not follow their settings: {e}"
         ));
         return Ok(ExitCode::FAILURE);
     }
@@ -547,9 +547,9 @@ fn print_graph(state: &State) {
     }
     // A graph reports its controls once it has run.
     let graph = if state.profile == ORIGINAL && state.device_bluetooth {
-        "the limiter alone (Som original keeps it on Bluetooth)"
+        "the limiter alone (Original sound keeps it on Bluetooth)"
     } else if state.profile == ORIGINAL {
-        "none (Som original: the sound plays as it comes)"
+        "none (Original sound: the sound plays as it comes)"
     } else if state.live {
         "live"
     } else {
