@@ -544,21 +544,6 @@ msgstr "Sincronizar {device} com a imagem, em milissegundos: {value}"
 msgid "Formats {device} decodes"
 msgstr "Formatos que {device} decodifica"
 
-msgid "More settings: connector"
-msgstr "Mais configurações: conector"
-
-msgid "More settings: delay"
-msgstr "Mais configurações: atraso"
-
-msgid "More settings: connector and delay"
-msgstr "Mais configurações: conector e atraso"
-
-msgid "More settings: delay and formats"
-msgstr "Mais configurações: atraso e formatos"
-
-msgid "More settings: connector, delay and formats"
-msgstr "Mais configurações: conector, atraso e formatos"
-
 msgid "More settings of {device}"
 msgstr "Mais configurações de {device}"
 
@@ -1250,9 +1235,6 @@ msgid "{count} channel"
 msgid_plural "{count} channels"
 msgstr[0] "{count} canal"
 msgstr[1] "{count} canais"
-
-msgid "More settings: format in use"
-msgstr "Mais configurações: formato em uso"
 
 msgid "Format in use on {device}: {format}"
 msgstr "Formato em uso em {device}: {format}"

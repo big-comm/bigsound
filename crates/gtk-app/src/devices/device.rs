@@ -715,7 +715,7 @@ impl Device {
                 )]);
             hearing.show(graph, in_use.then_some(node));
         }
-        let has = self.show_details(graph, node, &naming.name);
+        self.show_details(graph, node, &naming.name);
         if let Some(leveling) = &self.leveling {
             let volume = graph.volume_of(node.id);
             let reading = (
@@ -748,14 +748,13 @@ impl Device {
             hearing_test.show(graph, node, in_use, &naming.name, state);
         }
         self.show_format(node, &naming.name);
-        self.show_more(has, &naming.name);
+        self.show_more(&naming.name);
         self.show_prompt(asks, &naming);
         self.updating.set(false);
     }
 
-    /// ⌄: what this device has of it. Whether it has a choice of sockets,
-    /// a delay and formats.
-    fn show_details(&self, graph: &Graph, node: &Node, name: &str) -> (bool, bool, bool) {
+    /// ⌄: the sockets, the delay and the formats this device has.
+    fn show_details(&self, graph: &Graph, node: &Node, name: &str) {
         let (routes, active) = sockets(graph, node);
         let socket = node.device_id.zip(active);
         self.socket.set(socket);
@@ -806,7 +805,6 @@ impl Device {
             .update_property(&[gtk::accessible::Property::Label(
                 &tr("Formats {device} decodes").replace("{device}", name),
             )]);
-        (routes.len() > 1, route.is_some(), codecs.is_some())
     }
 
     /// The format `node`, named `name`, runs at, in ⌄.
@@ -821,20 +819,8 @@ impl Device {
             )]);
     }
 
-    /// ⌄ itself, named after the settings it opens: the sockets, the delay
-    /// and the formats `has` says the device has. Every device has its
-    /// sound format there.
-    fn show_more(&self, has: (bool, bool, bool), name: &str) {
-        // The formats come with a route, and so with the delay.
-        let what = match has {
-            (true, false, _) => tr("More settings: connector"),
-            (false, true, false) => tr("More settings: delay"),
-            (true, true, false) => tr("More settings: connector and delay"),
-            (false, true, true) => tr("More settings: delay and formats"),
-            (true, true, true) => tr("More settings: connector, delay and formats"),
-            (false, false, _) => tr("More settings: format in use"),
-        };
-        self.more.set_tooltip_text(Some(&what));
+    /// ⌄ itself, named after the device whose settings it opens.
+    fn show_more(&self, name: &str) {
         self.more
             .update_property(&[gtk::accessible::Property::Label(
                 &tr("More settings of {device}").replace("{device}", name),

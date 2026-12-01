@@ -1656,8 +1656,10 @@ def headphone_correction(gui, work):
         return entry.get('corrections', {}).get('headphone')
 
     gui.view('output-view')
+    # Its name says whose settings it opens; no description lists part of them.
+    assert accessible('Mais configurações de Alto-falantes', 'toggle button').get_description() == ''
     press('Mais configurações de Alto-falantes', 'toggle button')
-    invitation = 'Importe o arquivo ParametricEQ.txt que o autoeq.app gera para o modelo do seu fone'
+    invitation ='Importe o arquivo ParametricEQ.txt que o autoeq.app gera para o modelo do seu fone'
     wait_for(lambda: accessible('Corrigir meu fone', 'label') and accessible(invitation, 'label'),
              'Correct my headphones in More settings')
     assert accessible('Importar uma correção de fone para Alto-falantes', 'button')
