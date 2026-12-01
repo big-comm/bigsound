@@ -1061,7 +1061,10 @@ impl Graph {
         } else {
             self.links_into(at).map(|link| link.output_node).collect()
         };
-        let next: Vec<GlobalId> = next.into_iter().filter(|id| !behind.contains(id)).collect();
+        // One link per channel: each node is walked once, not once per channel.
+        let mut next: Vec<GlobalId> = next.into_iter().filter(|id| !behind.contains(id)).collect();
+        next.sort_unstable();
+        next.dedup();
         let mut branched = false;
         for id in next {
             let Some(node) = self.node(id) else {
