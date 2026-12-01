@@ -267,6 +267,9 @@ local default_graph = string.format ("%s@%d,%d/%s", models [1].name,
 -- What the convolvers load for no voicing: one silent sample, which
 -- PipeWire's convolver trims to nothing and then runs no transform for.
 local SILENT = "/ir:48000,0"
+-- The voicings BigSound has sets of, as bigsound-core's heads::VOICINGS
+-- builds them: an entry is text any client may write.
+local VOICINGS = { natural = true, intense = true, separated = true }
 -- id → graph, filled as graphs are asked for.
 local graphs = { [default_graph] = graph }
 
@@ -475,16 +478,16 @@ local function prefix_of (name)
 end
 
 -- The graph of `id`, "<model>@<azimuth>,<elevation>" and "/<voicing>"
--- for a voicing, or nil for an id that names no model or an angle off the
--- grid. Its convolvers load the set of that voicing, or nothing without
--- one.
+-- for a voicing, or nil for an id that names no model, an angle off the
+-- grid or a voicing without sets. Its convolvers load the set of that
+-- voicing, or nothing without one.
 local function graph_of (id)
   if graphs [id] == nil then
     local place, voicing = id:match ("^(.-)/(%a+)$")
     local name, azimuth, elevation = (place or id):match ("^(.+)@(%-?%d+),(%-?%d+)$")
     local prefix = name and prefix_of (name)
     azimuth, elevation = tonumber (azimuth), tonumber (elevation)
-    if prefix == nil or not on_grid (azimuth, angles.azimuths)
+    if prefix == nil or voicing and not VOICINGS [voicing] or not on_grid (azimuth, angles.azimuths)
         or not on_grid (elevation, angles.elevations) then
       return nil
     end
@@ -498,7 +501,8 @@ local function graph_of (id)
 end
 
 -- The graph `entry` names: an id of graph_of, ORIGINAL for none, or the
--- section's for no entry or one naming a model or angle unknown here.
+-- section's for no entry or one naming a model, angle or voicing unknown
+-- here.
 local function graph_id (entry)
   if entry == nil then
     return default_graph
@@ -516,7 +520,7 @@ local function graph_id (entry)
       return id
     end
   end
-  log:warning ("unknown graph, head model or angle in an entry: loading the first")
+  log:warning ("unknown graph, head model, angle or voicing in an entry: loading the first")
   return default_graph
 end
 
@@ -650,11 +654,13 @@ local function entry_of (output)
 end
 
 -- The output or microphone (`kind`) that the default metadata's `key`
--- names; nil while it names none of them.
+-- names; nil while it names none of them. Any client may write the key,
+-- so its value may be no object.
 local function default_node (source, key, kind)
   local default = metadata (source, "default")
   local value = default and default:find (0, key)
-  local name = value and Json.Raw (value):parse ().name
+  local parsed = value and Json.Raw (value):parse ()
+  local name = type (parsed) == "table" and type (parsed.name) == "string" and parsed.name or nil
   for _, node in pairs (nodes) do
     if node [kind] and node.name == name then
       return node
@@ -1585,22 +1591,29 @@ changed ("node-removed", { output ("node-removed"), reference ("node-removed"), 
 end)
 
 -- A microphone that leaves "suspended" starts its plugins (see the top).
-changed ("microphone-started", { microphone ("node-state-changed"), canceler ("node-state-changed") },
+-- A graph sent before its node had a format starts with it, but the
+-- controls sent with it are lost and Props keeps none: they go again as
+-- the node leaves "suspended".
+changed ("node-started", { output ("node-state-changed"), reference ("node-state-changed"),
+    microphone ("node-state-changed"), canceler ("node-state-changed") },
     function (event)
-  if event:get_properties () ["event.subject.new-state"] == "suspended" then
-    return
-  end
+  local properties = event:get_properties ()
   local key = serial (event)
-  if nodes [key] and nodes [key].canceller then
+  local node = nodes [key]
+  if node == nil or properties ["event.subject.new-state"] == "suspended" then
+    return
+  elseif node.canceller then
     arm_hosted (echo, GTCRN)
     arm_canceler_voxlock (key)
-  elseif held [key] then
-    arm (labels_of (held [key].text))
+  elseif node.microphone then
+    if held [key] then
+      arm (labels_of (held [key].text))
+    end
+  elseif properties ["event.subject.old-state"] ~= "suspended" then
+    return
   end
-  -- A graph sent before the node had a format starts with it, but the
-  -- controls sent with it are lost and Props keeps none: send them again.
   if held [key] and next (held [key].params) then
-    set_controls (nodes [key].proxy, held [key].params)
+    set_controls (node.proxy, held [key].params)
   end
 end)
 

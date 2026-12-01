@@ -17,9 +17,8 @@ depends=(
     # bigsound reads SOFA files and builds head models from them.
     'libmysofa'
     'fftw'
-    # The microphone filter: its units and the plugins of its chain.
+    # The microphone filter's units.
     'systemd'
-    'swh-plugins'
     'libpipewire'
     # speech-enhancement-native ships the microphone filter's denoisers and
     # the echo canceler. The voice gate needs the plugins with port 19.

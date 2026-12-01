@@ -659,6 +659,7 @@ def check_default_device(m):
     wait_for(lambda: 'graph: live' in m.cli('status'), 'status shows the playing graph live', seconds=5)
     print('ok - the graph shows live once it plays again, with no later event')
     assert m.processing_entry() is True
+    check_graph_while_suspended(m)
 
     # An echo canceler's reference, as the microphone app's loader names it,
     # capturing the laptop's monitor. The app's WirePlumber policy, when it
@@ -684,6 +685,24 @@ def check_default_device(m):
     m.run('pactl', 'set-sink-volume', LAPTOP, '100%')
     m.expect_level(True, 'full volume again')
     return processed
+
+
+def check_graph_while_suspended(m):
+    """A graph loaded while its output is suspended plays the output's
+    controls once it starts: PipeWire drops those sent before the node has
+    a format."""
+    m.stop_playing()
+    wait_for(lambda: m.node_state(LAPTOP) == 'suspended', 'the laptop suspends with nothing playing')
+    # Studio Reference plays no HRTF set: another graph than the laptop's.
+    m.cli('profile', 'apply', 'Studio Reference')
+    wait_for(lambda: '/' not in (m.metadata().get('listening') or {}).get('graph', '/'),
+             'the graph without a set loaded while suspended')
+    m.play()
+    wait_for(lambda: m.graph_holds(LAPTOP, m.profiles['Studio Reference']),
+             'the laptop starts with the controls of Studio Reference')
+    m.cli('profile', 'apply', PROFILE[LAPTOP])
+    m.expect(LAPTOP, 'the laptop profile again')
+    print('ok - a graph loaded while its output is suspended starts with its controls')
 
 
 def check_bluetooth(m):
@@ -772,6 +791,56 @@ def check_device_finite_controls(m):
     print("ok - an output keeps the graph's value for an infinite control in its entry")
 
 
+def check_unknown_voicing(m):
+    """An entry naming a voicing BigSound has no sets of plays the
+    section's graph, as one naming an unknown head model does, rather than
+    a graph whose convolvers find no file."""
+    entries = m.metadata('bigsound-devices')
+    key = next(key for key in entries if key.startswith(f'device.{LAPTOP}'))
+    written = entries[key] if isinstance(entries[key], str) else json.dumps(entries[key])
+    entry = json.loads(written)
+
+    def plays(graph):
+        return (m.metadata().get('listening') or {}).get('graph') == graph and m.graph_controls(LAPTOP)
+    # Off the section's angle first, so its graph tells the unknown voicing apart.
+    moved = dict(entry, azimuth=30)
+    m.run('pw-metadata', '-n', 'bigsound-devices', '0', key, json.dumps(moved), 'Spa:String:JSON')
+    wait_for(lambda: plays(f"{entry['model']}@30,0/{entry['voicing']}"), 'the graph at 30 degrees plays')
+    m.run('pw-metadata', '-n', 'bigsound-devices', '0', key, json.dumps(dict(moved, voicing='bogus')),
+          'Spa:String:JSON')
+    wait_for(lambda: plays(f"{entry['model']}@47,0/separated"), "the section's graph plays")
+    m.run('pw-metadata', '-n', 'bigsound-devices', '0', key, written, 'Spa:String:JSON')
+    m.expect(LAPTOP, 'the laptop back on its entry')
+    print("ok - an unknown voicing plays the section's graph")
+
+
+def check_malformed_default(m):
+    """The default metadata is text any client may write: while its
+    defaults name no node, `listening` names no output, a device plugged in
+    fails no script of BigSound, and the defaults written again bring the
+    laptop back."""
+    def listening_key():
+        return (m.metadata().get('listening') or {}).get('key', '')
+
+    defaults = m.metadata('default')
+    for key, value in (('default.audio.sink', '5'), ('default.audio.source', 'true')):
+        m.run('pw-metadata', '-n', 'default', '0', key, value, 'Spa:String:JSON')
+    wait_for(lambda: not listening_key(), 'listening names no output while the default sink names none')
+    m.connect(INTERFACE)
+    for key in ('default.audio.sink', 'default.audio.source'):
+        if key in defaults:
+            m.run('pw-metadata', '-n', 'default', '0', key, json.dumps(defaults[key]), 'Spa:String:JSON')
+        else:
+            m.run('pw-metadata', '-n', 'default', '-d', '0', key)
+    wait_for(lambda: listening_key().startswith(LAPTOP), 'listening names the laptop again')
+    m.expect(LAPTOP, 'the defaults written again: the laptop plays its graph', others=[SPEAKER])
+    m.disconnect(INTERFACE)
+    log = (m.tmp / 'wireplumber.log').read_text(errors='replace')
+    failed = [line for line in log.splitlines() if 'wplua' in line]
+    assert not failed, failed
+    print('ok - defaults that name no node fail no script')
+
+
 def check_recording_devices(m):
     """An interface in a pro-audio profile plays Original sound in Automatic,
     without a graph; the USB microphone with a jack asks once whether it
@@ -839,6 +908,8 @@ def scenario(m):
     check_bluetooth(m)
     check_adjusted_controls(m)
     check_device_finite_controls(m)
+    check_unknown_voicing(m)
+    check_malformed_default(m)
     check_recording_devices(m)
     check_off_and_on(m, processed)
 

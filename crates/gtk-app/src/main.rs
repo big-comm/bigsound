@@ -178,10 +178,6 @@ fn cause(error: &client::Failure) -> String {
 /// The command line's other words go to the log, never its arguments or
 /// paths to the alert.
 fn failed_cause(said: &str) -> String {
-    // The words the command line and the files' reader end with for the
-    // causes the person can fix.
-    const DAMAGED: &str = " cannot be read (";
-    const DAMAGED_END: &str = "so nothing was changed: fix the file or move it away";
     let unavailable = speak::voice_print::unavailable_line;
     if said.contains("voxlock-not-installed") {
         unavailable(&tr("Not installed"))
@@ -191,18 +187,35 @@ fn failed_cause(said: &str) -> String {
         ))
     } else if said.contains("voxlock-no-voice") {
         unavailable(&tr("No voice is recorded"))
-    } else if let Some(at) = said.find(DAMAGED)
-        && said.ends_with(DAMAGED_END)
-    {
-        let file = said[..at].rsplit('/').next().unwrap_or_default();
-        tr("{file} cannot be read, so nothing changed: fix the file or move it away.")
-            .replace("{file}", file)
+    } else if let Some(damaged) = damaged_file(said) {
+        damaged
     } else if said.starts_with(bigsound_core::tool::MICROPHONE_CLI) {
         eprintln!("bigsound-app: {said}");
         tr("The microphone app refused the change.")
     } else {
         said.to_owned()
     }
+}
+
+/// Why the microphone app's settings, its chains or its levelings could not
+/// be read, `said` in English by the files' reader or the command line: a
+/// damaged file by its name alone, anything else without its words, which
+/// hold the command line and home paths.
+pub(crate) fn unread_cause(said: &str) -> String {
+    damaged_file(said).unwrap_or_else(|| tr("Could not read the settings."))
+}
+
+/// The sentence for a file the strict reader refused, as `said` names it
+/// (core's state_files and the microphone app's config end their error so).
+fn damaged_file(said: &str) -> Option<String> {
+    const DAMAGED: &str = " cannot be read (";
+    const DAMAGED_END: &str = "so nothing was changed: fix the file or move it away";
+    let at = said.find(DAMAGED).filter(|_| said.ends_with(DAMAGED_END))?;
+    let file = said[..at].rsplit('/').next().unwrap_or_default();
+    Some(
+        tr("{file} cannot be read, so nothing changed: fix the file or move it away.")
+            .replace("{file}", file),
+    )
 }
 
 /// What a D-Bus error says without the error's name: for a refusal, the

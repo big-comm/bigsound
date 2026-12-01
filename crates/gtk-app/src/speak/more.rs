@@ -392,7 +392,7 @@ impl More {
 /// or every microphone's and who follows them; or why that is not known.
 fn scope(state: &State, chain: Option<&MicrophoneChain>, device: Option<&str>) -> String {
     if let Some(error) = state.shared_error.as_ref().or(state.chains_error.as_ref()) {
-        return tr("Could not read the settings: {error}").replace("{error}", error);
+        return crate::unread_cause(error);
     }
     match (chain, device) {
         (None, _) => tr("Reading the settings"),
@@ -494,7 +494,18 @@ mod tests {
         reading.chains_error = Some("broken".into());
         assert_eq!(
             scope(&reading, chain.as_ref(), Some("USB")),
-            "Could not read the settings: broken"
+            "Could not read the settings."
+        );
+        // As core's state_files words a damaged file through the command line.
+        reading.shared_error = Some(
+            "biglinux-microphone-cli show: error: /home/ana/.config/biglinux-microphone/settings.json \
+             cannot be read (EOF while parsing a value at line 1 column 7), so nothing was changed: \
+             fix the file or move it away"
+                .into(),
+        );
+        assert_eq!(
+            scope(&reading, chain.as_ref(), Some("USB")),
+            "settings.json cannot be read, so nothing changed: fix the file or move it away."
         );
     }
 }

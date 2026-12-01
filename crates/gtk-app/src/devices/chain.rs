@@ -483,9 +483,7 @@ impl Chain {
             )]);
         let subtitle = match (&key, &view, &state.chains_error) {
             (None, _, _) => tr("BigSound's filters do not reach this microphone"),
-            (Some(_), _, Some(error)) => {
-                tr("Could not read the settings: {error}").replace("{error}", error)
-            }
+            (Some(_), _, Some(error)) => crate::unread_cause(error),
             (Some(_), None, None) => tr("Reading the settings"),
             (Some(_), Some(view), None) if view.own => tr("This microphone's own settings"),
             (Some(_), Some(_), None) => tr("Follows the filters of every microphone"),

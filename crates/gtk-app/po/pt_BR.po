@@ -1497,8 +1497,8 @@ msgstr "Configurações próprias deste microfone"
 msgid "BigSound's filters do not reach this microphone"
 msgstr "Os filtros do BigSound não chegam a este microfone"
 
-msgid "Could not read the settings: {error}"
-msgstr "Não foi possível ler as configurações: {error}"
+msgid "Could not read the settings."
+msgstr "Não foi possível ler as configurações."
 
 msgid "Reading the settings"
 msgstr "Lendo as configurações"

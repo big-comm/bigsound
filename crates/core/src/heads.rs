@@ -237,7 +237,8 @@ pub fn build(sofa: &Path, out: &Path) -> i32 {
     0
 }
 
-/// The voicings of the sets, in the order they are built.
+/// The voicings of the sets, in the order they are built; `processing.lua`
+/// repeats them and loads no other.
 pub const VOICINGS: [&str; 3] = ["natural", "intense", "separated"];
 
 /// The file of a model's `voicing` set at `angle`, as `processing.lua`
