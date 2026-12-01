@@ -23,7 +23,9 @@ use bigsound_core::correction::Hearing;
 use bigsound_core::equalizer_apo;
 use bigsound_core::head_model::HeadModel;
 use bigsound_core::heads;
-use bigsound_core::metadata::{CAPS, CAPTURING, DEVICES, LISTENING, METADATA, REVISION};
+use bigsound_core::metadata::{
+    CANCELER, CAPS, CAPTURING, CLEANING, DEVICES, LISTENING, METADATA, REVISION,
+};
 use bigsound_core::microphone_chains::{self, Owner};
 use bigsound_core::microphone_leveling;
 use bigsound_core::presets::read_preset_file;
@@ -347,11 +349,11 @@ fn apply_one(sound: &mut Sound, command: Command) -> Result<(), Error> {
 }
 
 /// What the graph says of BigSound's state: the runtime metadata's device
-/// in use, bounds and microphones, and the revision of the files. When it
-/// changes, the state is read again.
+/// in use, bounds, microphones, echo canceler and Clearer voice filter, and
+/// the revision of the files. When it changes, the state is read again.
 #[derive(Debug, Default, PartialEq)]
 struct Followed {
-    runtime: Option<[Option<String>; 3]>,
+    runtime: Option<[Option<String>; 5]>,
     revision: Option<String>,
 }
 
@@ -359,9 +361,9 @@ impl Followed {
     fn of(graph: &Graph) -> Self {
         let entry = |name: &str, key: &str| graph.metadata(name)?.get(key).cloned();
         Followed {
-            runtime: graph
-                .metadata(METADATA)
-                .map(|_| [LISTENING, CAPS, CAPTURING].map(|key| entry(METADATA, key))),
+            runtime: graph.metadata(METADATA).map(|_| {
+                [LISTENING, CAPS, CAPTURING, CANCELER, CLEANING].map(|key| entry(METADATA, key))
+            }),
             revision: entry(DEVICES, REVISION),
         }
     }
