@@ -844,14 +844,29 @@ local function arm_hosted (hosted, key)
     return
   end
   hosted.armed = true
+  hosted.attempt = (hosted.attempt or 0) + 1
+  local attempt = hosted.attempt
   starts [key] = tostring ((tonumber (starts [key]) or 0) + 1)
   save_canary ()
   Core.timeout_add (CANARY_MS, function ()
-    hosted.armed = false
-    starts [key] = nil
-    save_canary ()
+    if hosted.attempt == attempt then
+      hosted.armed = false
+      starts [key] = nil
+      save_canary ()
+    end
     return false
   end)
+end
+
+-- Take back the start `arm_hosted` counted for `hosted`, as `key`, when the
+-- module never loaded: a refused load is no crash, and two of them would mark
+-- it failed. The next attempt arms afresh, and this one's timer does nothing.
+local function disarm_refused (hosted, key)
+  hosted.armed = false
+  hosted.attempt = hosted.attempt + 1
+  local count = (tonumber (starts [key]) or 1) - 1
+  starts [key] = count > 0 and tostring (count) or nil
+  save_canary ()
 end
 
 -- Count a start of VoxLock with the canceler's while the canceler's
@@ -1255,6 +1270,7 @@ local function settle_canceler (source, plan)
     echo.module = LocalModule ("libpipewire-module-echo-cancel", plan.args, {})
     if echo.module == nil then
       log:warning ("libpipewire-module-echo-cancel did not load")
+      disarm_refused (echo, GTCRN)
       plan = { reason = "failed" }
     end
   end
@@ -1378,6 +1394,7 @@ local function settle_voice (source, plan)
     voice.module = LocalModule ("libpipewire-module-filter-chain", plan.args, {})
     if voice.module == nil then
       log:warning ("libpipewire-module-filter-chain did not load")
+      disarm_refused (voice, VOICE_CANARY)
       plan = { reason = "failed" }
     end
   end
