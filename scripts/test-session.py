@@ -21,6 +21,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -722,8 +723,10 @@ def check_fault_notification(s, manager, server, faults):
     wait_for(lambda: not stale.exists(), 'the stale fault removed while one stands')
     assert not routing.holds_for(lambda: server.counts()[0] > 1, 0, 1.5), server.sent
     server.click(1, 'token-for-the-window')
-    asked = ('asked: --user --collect --quiet --setenv=XDG_ACTIVATION_TOKEN=token-for-the-window -- '
-             + str(s.target / 'bigsound-app'))
+    # The launcher's words come through notify-faults' redacted warning, where
+    # a home folder reads as ~ (core's redact.rs).
+    window = re.sub(r'^(/home/[^/]+|' + re.escape(str(Path.home())) + r')(?=/)', '~', str(s.target / 'bigsound-app'))
+    asked = 'asked: --user --collect --quiet --setenv=XDG_ACTIVATION_TOKEN=token-for-the-window -- ' + window
     wait_for(lambda: asked in manager.log.read_text(errors='replace'), 'window opened')
     wait_for(lambda: 'fault.big_loud' in s.metadata(DEVICES), 'the plugin marked')
     # The failed instances go with their graph; the mark keeps the chain
