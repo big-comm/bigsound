@@ -551,7 +551,7 @@ fn bind_default_metadata(
                 let name = if key.is_none() {
                     None
                 } else {
-                    value.and_then(metadata_name)
+                    value.and_then(bigsound_audio::metadata_name)
                 };
                 s.defaults.insert(id, name);
                 drop(s);
@@ -566,18 +566,6 @@ fn bind_default_metadata(
     };
     *boot.borrow_mut() = Some(sequence);
     true
-}
-
-fn metadata_name(text: &str) -> Option<String> {
-    if text.len() > 8192 {
-        return None;
-    }
-    let value: serde_json::Value = serde_json::from_str(text).ok()?;
-    value
-        .get("name")?
-        .as_str()
-        .filter(|s| !s.is_empty() && s.len() <= 4096)
-        .map(str::to_owned)
 }
 
 #[cfg(test)]
@@ -649,12 +637,5 @@ mod tests {
         assert!(s.has_consumer());
         s.ready = false;
         assert!(!s.has_consumer());
-    }
-    #[test]
-    fn bad_metadata_never_selects_microphone() {
-        assert_eq!(metadata_name(r#"{"name":"mic"}"#), Some("mic".into()));
-        for text in ["null", "[]", "{", r#"{"name":""}"#] {
-            assert!(metadata_name(text).is_none());
-        }
     }
 }
