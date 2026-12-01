@@ -727,10 +727,8 @@ fn set_settings(pairs: &[String]) -> ExitCode {
     // my voice after VoxLock's package changed measures it for seconds,
     // which would hold every other writer of the settings back.
     let mut scratch = AppSettings::default();
-    for (key, name, value) in &sets {
-        if let Err(code) = set_key(*key, name, value, &mut scratch) {
-            return code;
-        }
+    if let Err(code) = set_keys(&sets, &mut scratch) {
+        return code;
     }
     let _settings_lock = match biglinux_microphone::config::storage::SettingsLock::acquire() {
         Ok(lock) => lock,
@@ -740,10 +738,8 @@ fn set_settings(pairs: &[String]) -> ExitCode {
         Ok(settings) => settings,
         Err(error) => return settings_unreadable(&error),
     };
-    for (key, name, value) in &sets {
-        if let Err(code) = set_key(*key, name, value, &mut settings) {
-            return code;
-        }
+    if let Err(code) = set_keys(&sets, &mut settings) {
+        return code;
     }
     if let Err(error) = apply_settings(&mut settings) {
         return exit_with_error(&format!("set: {error}"));
@@ -769,6 +765,14 @@ fn show_shared() -> ExitCode {
     }
 }
 
+/// Write every pair of `sets` into `settings`; the code of the first refused.
+fn set_keys(sets: &[(Key, &str, &str)], settings: &mut AppSettings) -> Result<(), ExitCode> {
+    for (key, name, value) in sets {
+        set_key(*key, name, value, settings)?;
+    }
+    Ok(())
+}
+
 /// Print the entry every microphone without its own chain would play with
 /// the settings of `pairs` changed, changing nothing.
 fn render_shared(pairs: &[String]) -> ExitCode {
@@ -780,10 +784,8 @@ fn render_shared(pairs: &[String]) -> ExitCode {
         Ok(settings) => settings,
         Err(error) => return settings_unreadable(&error),
     };
-    for (key, name, value) in &sets {
-        if let Err(code) = set_key(*key, name, value, &mut settings) {
-            return code;
-        }
+    if let Err(code) = set_keys(&sets, &mut settings) {
+        return code;
     }
     println!(
         "{}",
