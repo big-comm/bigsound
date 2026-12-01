@@ -31,7 +31,10 @@
 )]
 #![deny(clippy::not_unsafe_ptr_arg_deref)]
 
+use std::cell::RefCell;
+use std::collections::HashSet;
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::time::Duration;
 
 use biglinux_microphone::config::{AppSettings, config_dir};
@@ -93,10 +96,12 @@ fn parse_duration(args: &[String]) -> Result<Option<Duration>, String> {
             print_help();
             Ok(None)
         }
-        ["--duration-ms", value] => value
-            .parse::<u64>()
-            .map(|millis| Some(Duration::from_millis(millis)))
-            .map_err(|error| format!("--duration-ms value: {error}")),
+        // 0 would disarm the timer and watch until a signal.
+        ["--duration-ms", value] => match value.parse::<u64>() {
+            Ok(0) => Err("--duration-ms takes 1 or more".to_owned()),
+            Ok(millis) => Ok(Some(Duration::from_millis(millis))),
+            Err(error) => Err(format!("--duration-ms value: {error}")),
+        },
         ["--duration-ms"] => Err("--duration-ms requires a value".to_owned()),
         [other, ..] => Err(format!("unknown argument: {other}")),
     }
@@ -146,16 +151,23 @@ fn run_pipewire_probe(duration: Duration) -> Result<(), String> {
         .get_registry_rc()
         .map_err(|error| format!("get_registry: {error}"))?;
 
+    // The registry tells only the id of a global removed: the nodes'
+    // are remembered to tell their removal from any other object's.
+    let nodes = Rc::new(RefCell::new(HashSet::new()));
+    let seen = Rc::clone(&nodes);
     let _registry_listener = registry
         .add_listener_local()
-        .global(|global| {
+        .global(move |global| {
             if global.type_ != ObjectType::Node {
                 return;
             }
+            seen.borrow_mut().insert(global.id);
             print_node_global(global.id, global.props);
         })
-        .global_remove(|id| {
-            println!("probe node_removed id={id}");
+        .global_remove(move |id| {
+            if nodes.borrow_mut().remove(&id) {
+                println!("probe node_removed id={id}");
+            }
         })
         .register();
 

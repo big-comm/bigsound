@@ -103,6 +103,25 @@ fn doctor_exits_one_on_failures() {
     assert_eq!(out.status.code(), Some(1), "{stdout}");
 }
 
+/// A watch of no time would disarm the probe's timer and run until a
+/// signal: it is refused before PipeWire is reached.
+#[test]
+fn probe_refuses_zero_duration() {
+    let program = env!("CARGO_BIN_EXE_biglinux-microphone-probe");
+    let out = BigSubprocessSpec::builder()
+        .program(program)
+        .args(["--duration-ms", "0"])
+        .env_inherit(false)
+        .allow_list([program])
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .run()
+        .expect("failed to spawn the probe");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("--duration-ms"), "{stderr}");
+}
+
 #[test]
 fn unknown_subcommand_exits_with_failure() {
     let dir = tempdir().unwrap();
