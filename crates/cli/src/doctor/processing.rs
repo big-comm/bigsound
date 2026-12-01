@@ -294,14 +294,16 @@ fn judged_verdict(
             picked,
         } => (controls, automatic, picked),
     };
-    let automatic = printable(automatic);
-    let picked = picked.as_deref().map(printable);
-    let playing = match &picked {
-        Some(picked) => format!("Automatic picks {picked} now, which WirePlumber plays instead"),
+    let playing = match picked {
+        Some(picked) => format!(
+            "Automatic picks {} now, which WirePlumber plays instead",
+            printable(picked)
+        ),
         None => "WirePlumber plays it only while Automatic still picks it".to_owned(),
     };
     let text = format!(
-        "device {name}: graph not judged: its entry was written for {automatic}, and {playing}"
+        "device {name}: graph not judged: its entry was written for {}, and {playing}",
+        printable(automatic)
     );
     values["graph"] = json!("unjudged");
     values["controls"] = json!(controls);
@@ -339,7 +341,7 @@ fn check_other_devices(report: &mut Report, state: &State, dump: Option<&[serde_
     for (device, judgment) in mismatches(dump) {
         if device != state.device {
             let name = format!("[{}]", printable(&device));
-            let values = json!({"device": printable(&device)});
+            let values = json!({"device": device});
             judged_verdict(report, &name, &judgment, values);
         }
     }
@@ -480,6 +482,32 @@ mod tests {
             assert_eq!(device["values"]["graph"], graph, "{device}");
             assert_eq!(device["values"]["device"], "alsa_output.card");
         }
+    }
+
+    /// `--json` gives another device's name and Automatic's pick as read;
+    /// only the text makes them printable.
+    #[test]
+    fn other_device_values_as_read() {
+        let name = "alsa_output.usb\u{1b}[31m";
+        let dump: Vec<serde_json::Value> = serde_json::from_value(serde_json::json!([
+            {"type": "PipeWire:Interface:Node", "info": {"props": {
+                "node.name": name, "media.class": "Audio/Sink", "device.api": "alsa"},
+             "params": {"Props": [{"params": ["bigbass:mix", 0.5]}]}}},
+            {"type": "PipeWire:Interface:Metadata", "props": {"metadata.name": "bigsound-devices"},
+             "metadata": [{"subject": 0, "key": format!("device.{name}"), "type": null,
+                "value": {"graph": "chain", "automatic": "Fone\u{1b}", "params": {"bigbass:mix": 0.3}}}]}
+        ]))
+        .unwrap();
+        let mut report = Report::new(true, Identity::default());
+        check_other_devices(&mut report, &healthy(), Some(&dump));
+        let json = report.to_json();
+        let device = &json["checks"][0];
+        assert_eq!(device["values"]["device"], name, "{device}");
+        assert_eq!(device["values"]["automatic"], "Fone\u{1b}", "{device}");
+        assert!(
+            !device["text"].as_str().unwrap().contains('\u{1b}'),
+            "{device}"
+        );
     }
 
     /// A plugin mark that keeps the graph out of the device in use, even
