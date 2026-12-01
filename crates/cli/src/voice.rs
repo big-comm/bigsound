@@ -70,10 +70,7 @@ pub fn shown(readiness: &Readiness) -> String {
         Readiness::Running => "running".to_string(),
         Readiness::Starting => "starting".to_string(),
         Readiness::Idle => "off, nothing chosen".to_string(),
-        Readiness::Fault(label) => format!(
-            "refused: {} (bigsound reset-faults tries again)",
-            describe_mark(label)
-        ),
+        Readiness::Fault(label) => format!("refused: {}", describe_mark(label)),
         Readiness::Failed => "failed to load: restart WirePlumber \
                               (systemctl --user restart wireplumber.service)"
             .to_string(),
