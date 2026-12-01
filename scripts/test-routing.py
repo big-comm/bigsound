@@ -1197,6 +1197,28 @@ def broken_policy_scenario(m):
     assert all(p.poll() is None for p in m.children if p.args == ['wireplumber'])
 
 
+def malformed_choice_scenario(m):
+    """The configured defaults are text any client may write: a device that
+    comes while they name no node fails no script of BigSound. WirePlumber's
+    own state-default-nodes.lua fails on them, so this run is judged by
+    BigSound's scripts alone."""
+    m.boot([LAPTOP])
+    m.expect(LAPTOP, 'the laptop plays before the choices are damaged')
+    for key, value in (('default.configured.audio.sink', '5'), ('default.configured.audio.source', 'true')):
+        m.run('pw-metadata', '-n', 'default', '0', key, value, 'Spa:String:JSON')
+    m.connect(INTERFACE)
+    # reopen-chosen.lua looks at a device's node 2 s after it comes.
+    m.expect(LAPTOP, 'a device plugged in while the choices name no node', settle=3)
+    root = Path(__file__).resolve().parents[1]
+    ours = {f'[string "{script.name}"]' for folder in ('configs/wireplumber/scripts/bigsound',
+                                                     'crates/biglinux-microphone/data/wireplumber/scripts/biglinux')
+            for script in (root / folder).glob('*.lua')}
+    log = (m.tmp / 'wireplumber.log').read_text(errors='replace')
+    failed = [line for line in log.splitlines() if 'wplua' in line and any(name in line for name in ours)]
+    assert not failed, failed
+    print('ok - configured defaults that name no node fail no script of BigSound')
+
+
 SYNC_DELAY = 'sync:Delay (s)'
 # What audioconvert logs as it takes the delay out of a converter.
 SYNC_REMOVED = 'removing filter-graph order:' + SYNC_GRAPH.rpartition('.')[2]
@@ -1319,13 +1341,14 @@ def multi_scenario(m):
 def main(target):
     root = Path(__file__).resolve().parents[1]
     for run, voice in ((scenario, False), (voice_scenario, True), (multi_scenario, False),
-                       (broken_policy_scenario, True)):
+                       (broken_policy_scenario, True), (malformed_choice_scenario, False)):
         with tempfile.TemporaryDirectory(prefix='bigsound-routing-') as temporary:
             machine = Machine(target, root, Path(temporary), voice)
             try:
                 run(machine)
                 wireplumber = (machine.tmp / 'wireplumber.log').read_text(errors='replace')
-                assert run is broken_policy_scenario or 'wplua' not in wireplumber, wireplumber
+                exempt = run in (broken_policy_scenario, malformed_choice_scenario)
+                assert exempt or 'wplua' not in wireplumber, wireplumber
             except Exception:
                 machine.dump_logs()
                 raise
@@ -1334,7 +1357,7 @@ def main(target):
     print('Routing: the default device processed; sound-menu choices, Bluetooth and USB devices, '
           'live on/off, per-device profiles and adjusted controls, the echo '
           'canceler reference, voice cleanup per tab and per program, several outputs at once, a broken '
-          'microphone policy script OK')
+          'microphone policy script, damaged configured defaults OK')
 
 
 if __name__ == '__main__':
