@@ -224,7 +224,7 @@ entre versões:
 | `id` | O que confere | `values` |
 |---|---|---|
 | `files.home` | `HOME` aponta para uma pasta (só aparece como problema) | `variables`: as variáveis sem caminho absoluto |
-| `files.drop-in`, `files.script`, `files.voice-script` | A configuração, os scripts (`files.script` uma vez por script) e o script de voz do WirePlumber estão instalados uma vez | `path` (ou `null` se falta), `shadowed`: as cópias que ele encobre |
+| `files.drop-in`, `files.script`, `files.voice-script` | A configuração, os scripts (`files.script` uma vez por script) e o script de voz do WirePlumber estão instalados uma vez | `file`: o nome do arquivo, `path` (ou `null` se falta), `shadowed`: as cópias que ele encobre |
 | `pipewire.dump` | `pw-dump` respondeu (só aparece como problema) | `error` |
 | `plugins.load` | Os plugins carregam e se descrevem | `count`; num problema, `path`, `label` e `error` |
 | `plugins.search-path` | O PipeWire e o WirePlumber acham os plugins no caminho LADSPA | `host`, `search_path`, `outside`: os plugins fora dele |
@@ -237,6 +237,7 @@ entre versões:
 | `device.fault` | Um plugin marcado como falho tira o grafo do dispositivo em uso até `bigsound reset-faults` (só aparece como problema, no lugar de `device.graph`) | `device`, `plugin` |
 | `microphone.capturing` | O que cada microfone ALSA grava enquanto o interruptor do microfone está ligado: problema quando um plugin marcado tira os filtros; sem Só a minha voz, que a pessoa ligou, o texto diz por quê | `microphone` (a chave `<node.name>::<Route>`), `graph` (`voice` ou `original`), `model` (ou `null`), `fault` (o plugin, ou `null`), `fallback` (`voxlock-plugin-missing`, `voxlock-voice-missing` ou `null`) |
 | `microphone.in-use` | O microfone em uso pelo filtro de microfone, o modelo de ruído escolhido, o que roda e a latência estimada do processamento (nunca é problema) | `microphone` (o `node.name`, ou `null`), `description` (ou `null`), `chosen_model` (`dfn3` ou `dpdfnet`), `model` (o que roda, ou `null` com o filtro parado), `latency_ms` (ou `null`) |
+| `microphone.echo-canceler` | O cancelamento de eco que o WirePlumber carrega para Remover eco: problema quando um plugin marcado o recusa ou o módulo não carregou | `loaded`, `reason` (`on`, `speakers`, `off`, `headphones`, `no-microphone`, `fault` ou `failed`), `fault` (o plugin, ou `null`) |
 | `voice.filter` | O filtro de voz que o WirePlumber carrega: problema quando um plugin marcado o recusa ou o módulo não carregou | `loaded`, `reason` (`chosen`, `none`, `off`, `fault` ou `failed`), `fault` (o plugin, ou `null`) |
 | `device.graph` | O grafo do dispositivo em uso, e o de outro dispositivo processado quando difere da sua entrada | `device`, `description`, `profile`, `adjusted` e `graph`, veja abaixo; com `mismatched` e `unjudged`, também `controls`; com `unjudged`, também `automatic` e `picked`; outro dispositivo traz só `device`, `graph`, `controls`, `automatic` e `picked` |
 | `device.measurement` | O `pw-top` mediu (só aparece como problema) | `error` |

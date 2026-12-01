@@ -102,14 +102,22 @@ fn status_from_graph(
         .and_then(capture::graph_parts)
         .and_then(|(model, _)| model)
         .map(u8::from);
+    // A mark keeps the filters out of the microphone in use, or the
+    // canceler out, until BigSound's Try again; anything else that leaves
+    // it unfiltered (none in use, Bluetooth, every filter off) is no fault.
+    let fault = told
+        .and_then(|(_, told)| told.fault.as_deref())
+        .or_else(|| canceler.as_ref()?.fault.as_deref());
     let hosted = |told: &Hosted| serde_json::json!({ "loaded": told.loaded, "reason": told.reason, "fault": told.fault });
     serde_json::json!({
         "settings": settings,
-        "mic_enabled": capture::filter_wanted(&runtime),
+        // The applet's switch, which `set mic` writes.
+        "mic_enabled": capture::mic_chain_wanted(&runtime),
         // BigSound sends a program or a stream through the Voice filter.
         "output_enabled": cleaning.as_ref().is_some_and(|told| told.loaded || told.reason != "none"),
         "audio_available": graph.is_some(),
         "mic_running": filtered,
+        "mic_fault": fault,
         "output_running": cleaning.as_ref().is_some_and(|told| told.loaded),
         "aec_running": canceler.as_ref().is_some_and(|told| told.loaded),
         "canceller": canceler.as_ref().map(hosted),
@@ -337,6 +345,58 @@ mod tests {
         let untold = status(None);
         assert_eq!(untold["aec_running"], false);
         assert!(untold["canceller"].is_null());
+    }
+
+    /// `mic_enabled` reads what `set mic` writes: every microphone filter,
+    /// echo removal among them, so turning it on reads on, and off reads off.
+    #[test]
+    fn mic_switch_reads_what_it_writes() {
+        use crate::config::EchoMode;
+        let enabled =
+            |settings: &AppSettings| status_of(settings, None, None)["mic_enabled"].clone();
+        let mut echo_only = AppSettings::default();
+        echo_only.noise_reduction.enabled = false;
+        assert_eq!(echo_only.echo_cancel.mode, EchoMode::Automatic);
+        assert_eq!(enabled(&echo_only), true, "echo removal runs");
+        let mut nothing = echo_only.clone();
+        nothing.echo_cancel.mode = EchoMode::Never;
+        assert_eq!(enabled(&nothing), false);
+        for settings in [echo_only, nothing] {
+            let mut switched = settings.clone();
+            switched.set_microphone_enabled(true);
+            assert_eq!(enabled(&switched), true, "{settings:?}");
+            switched.set_microphone_enabled(false);
+            assert_eq!(enabled(&switched), false, "{settings:?}");
+        }
+    }
+
+    /// `mic_fault` names the mark that keeps the filters out of the
+    /// microphone in use, or the echo canceler out; a microphone without a
+    /// graph and without a mark, or none BigSound's script handles, is no
+    /// fault.
+    #[test]
+    fn status_tells_a_fault_apart() {
+        let settings = AppSettings::default();
+        let graph = graph_with(None);
+        let mut marked = told(bigsound_core::metadata::ORIGINAL_GRAPH, None, None);
+        let key = format!("{MICROPHONE}::analog-input-mic");
+        marked.insert(
+            bigsound_core::metadata::CAPTURING.to_owned(),
+            serde_json::json!({ key: {"graph": "original", "fault": "deep_filter_net3_rs_mono"} })
+                .to_string(),
+        );
+        let fault =
+            |told: &Entries| status_of(&settings, Some(&graph), Some(told))["mic_fault"].clone();
+        assert_eq!(fault(&marked), "deep_filter_net3_rs_mono");
+        let canceler = told(
+            capture::VOICE_GRAPH,
+            Some("dfn3"),
+            Some(serde_json::json!({"loaded": false, "reason": "fault", "fault": "spa_aec_gtcrn"})),
+        );
+        assert_eq!(fault(&canceler), "spa_aec_gtcrn");
+        let original = told(bigsound_core::metadata::ORIGINAL_GRAPH, None, None);
+        assert!(fault(&original).is_null());
+        assert!(fault(&Entries::new()).is_null());
     }
 
     /// The window's output row reads `output_enabled` (BigSound sends

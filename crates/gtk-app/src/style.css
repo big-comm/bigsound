@@ -103,13 +103,13 @@ list.strip-details { background-color: alpha(currentColor, 0.03); border-top: 1p
 list.strip-details > row { padding-left: 78px; background: none; }
 list.strip-details .formats, list.strip-details .channels-section { padding: 10px 12px; }
 list.mixer > label.placeholder { padding: 14px 12px; }
-/* Placas a conferir: the card, why it gives no sound, and Usar under it. */
+/* Cards to check: the card, why it gives no sound, and Use under it. */
 .notice-row { padding: 12px; }
 .notice-link { margin-top: 6px; padding: 0; }
 /* "Did you hear the sound?" under the test, its answers large pills. */
 .hearing { margin: 6px 0 4px; }
 .hearing-question > label { margin-right: 6px; }
-/* "Alto demais": the sound reached full scale, until clicked. */
+/* "Too loud": the sound reached full scale, until clicked. */
 button.tool.clip-mark { color: @error_color; }
 
 /* The level meter (meter.rs): the track and its tick take the text color,
@@ -152,7 +152,7 @@ list.home-trouble { border-radius: 14px; }
 list.home-trouble > row { border-radius: 14px; padding: 4px 6px; }
 .home-trouble row label.title { font-weight: 700; }
 
-/* Ouvir: the first card leads with where the sound plays; the cards under it
+/* Listen: the first card leads with where the sound plays; the cards under it
    are the same card. */
 .listen-hero { padding: 20px 22px 22px; }
 .listen-hero .home-device { font-size: 1.5em; }
@@ -193,15 +193,13 @@ analyzer > .mid { color: var(--warning-bg-color); }
 analyzer > .high { color: var(--error-bg-color); }
 analyzer > .peak { color: alpha(currentColor, 0.85); }
 
-/* Programas (programs.rs): a card per program, the same card as the other
-   pages' in a row's height. "→ TV", for a program sent away from the output
-   in use, takes the accent; the cover has the corners of an icon; a
+/* Programs (programs.rs): a card per program, the same card as the other
+   pages' in a row's height; the cover has the corners of an icon; a
    recording's dot and word are the one red of the page. */
 .program-section { margin: 0 4px -6px; }
 .program-card { border-radius: 18px; padding: 12px 14px; }
 .program-card image.cover { border-radius: 6px; }
 menubutton.route > button { min-height: 30px; padding: 0 8px; font-weight: 700; }
-menubutton.route.pinned > button { color: var(--accent-color); }
 button.media-play { min-width: 44px; min-height: 44px; }
 .recording-dot {
   min-width: 10px;
@@ -217,8 +215,8 @@ button.media-play { min-width: 44px; min-height: 44px; }
 .empty-card .icon-tile { min-width: 64px; min-height: 64px; border-radius: 18px; }
 .empty-card button { margin-top: 6px; }
 
-/* Dispositivos (cards.rs): the same card as the other pages', its mode a
-   button as wide as the card; "Conectar um fone Bluetooth…" is an outline
+/* Devices (cards.rs): the same card as the other pages', its mode a
+   button as wide as the card; "Connect Bluetooth headphones…" is an outline
    in the place of a card. */
 button.card-link { padding: 0; }
 button.connect-card {
@@ -229,7 +227,8 @@ button.connect-card {
   box-shadow: inset 0 0 0 2px alpha(currentColor, 0.12);
 }
 
-/* Trocar's list: the outputs, then the check boxes of several places. */
+/* The device picker's list: the outputs, then the check boxes of several
+   places. */
 popover.device-picker > contents { min-width: 340px; padding: 6px; }
 popover.device-picker .menu-item { font-weight: normal; padding: 4px 8px; }
 popover.device-picker .menu-heading { margin: 6px 8px 4px; }

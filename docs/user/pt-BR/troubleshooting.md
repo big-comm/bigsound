@@ -293,8 +293,8 @@ Quando a janela tem como resolver um ponto, a frase vem com um botão:
 | Conferência | O botão |
 |---|---|
 | `daemon.fault`, `daemon.failed-modules`, e `device.graph` com o grafo `missing` ou `mismatched` | **Recarregar** desliga e liga o processamento, que carrega os grafos de novo |
-| `wireplumber.configuration`, e `device.graph` com o grafo `unexpected` | **Reiniciar o serviço de som** |
-| `device.fault` e `microphone.capturing` | **Tentar de novo** apaga as marcas dos plugins que falharam, e os grafos carregam de novo |
+| `wireplumber.configuration`, `device.graph` com o grafo `unexpected`, e `microphone.echo-canceler` ou `voice.filter` que não carregou | **Reiniciar o serviço de som** |
+| `device.fault`, `microphone.capturing`, e `microphone.echo-canceler` ou `voice.filter` recusado por uma marca | **Tentar de novo** apaga as marcas dos plugins que falharam, e os grafos carregam de novo |
 
 Depois do botão a janela confere de novo; **Verificar de novo** também roda
 a conferência outra vez. O WirePlumber leva um instante para voltar

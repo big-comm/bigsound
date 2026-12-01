@@ -41,7 +41,44 @@ pub(super) fn check_state(report: &mut Report, state: &State, dump: Option<&[ser
         );
     }
     check_microphones(report, state);
+    check_canceler(report, state);
     check_voice_filter(report, state);
+}
+
+/// What the echo canceler WirePlumber hosts is: a problem while a mark
+/// keeps it out or its module did not load.
+fn check_canceler(report: &mut Report, state: &State) {
+    const ID: &str = "microphone.echo-canceler";
+    let Some(told) = &state.canceler else {
+        return;
+    };
+    let values = json!({"loaded": told.loaded, "reason": told.reason, "fault": told.fault});
+    match (told.loaded, told.reason.as_str(), &told.fault) {
+        (true, reason, _) => report.ok(
+            ID,
+            &format!("echo canceler: running ({})", printable(reason)),
+            values,
+        ),
+        (false, "fault", Some(label)) => report.problem(
+            ID,
+            &format!(
+                "echo canceler: refused: {}",
+                bigsound_core::faults::describe_mark(label)
+            ),
+            values,
+        ),
+        (false, "failed", _) => report.problem(
+            ID,
+            "echo canceler: failed to load: restart WirePlumber \
+             (systemctl --user restart wireplumber.service)",
+            values,
+        ),
+        (false, reason, _) => report.ok(
+            ID,
+            &format!("echo canceler: not running ({})", printable(reason)),
+            values,
+        ),
+    }
 }
 
 /// What the Voice filter WirePlumber hosts is: a problem while a mark keeps
@@ -513,7 +550,8 @@ mod tests {
     /// A plugin mark that keeps the graph out of the device in use, even
     /// one that has not played, is `device.fault`; each microphone is a
     /// `microphone.capturing`, a problem while a mark keeps its filters out
-    /// and fine, with the reason, while it plays without Only my voice.
+    /// and fine, with the reason, while it plays without Only my voice; a
+    /// mark keeping the echo canceler out is a `microphone.echo-canceler`.
     #[test]
     fn fault_marks_reported() {
         let mut state = healthy();
@@ -524,6 +562,10 @@ mod tests {
             "alsa_input.b": {"graph": "voice", "model": "dfn3"},
             "alsa_input.c": {"graph": "voice", "model": "dfn3", "fallback": "voxlock-voice-missing"},
         }))
+        .unwrap();
+        state.canceler = serde_json::from_value(serde_json::json!(
+            {"loaded": false, "reason": "fault", "fault": "spa_aec_gtcrn"}
+        ))
         .unwrap();
         state.voice_filter = serde_json::from_value(serde_json::json!(
             {"loaded": false, "reason": "fault", "fault": "dpdfnet_native_48hr"}
@@ -551,6 +593,7 @@ mod tests {
                 ("microphone.capturing", "problem"),
                 ("microphone.capturing", "ok"),
                 ("microphone.capturing", "ok"),
+                ("microphone.echo-canceler", "problem"),
                 ("voice.filter", "problem"),
             ]
         );
@@ -581,8 +624,18 @@ mod tests {
             "{:?}",
             report.lines
         );
-        assert_eq!(json["checks"][5]["values"]["fault"], "dpdfnet_native_48hr");
-        assert!(report.lines[5].contains("refused"), "{:?}", report.lines);
+        assert_eq!(
+            json["checks"][5]["values"],
+            serde_json::json!({"loaded": false, "reason": "fault", "fault": "spa_aec_gtcrn"})
+        );
+        assert!(
+            report.lines[5].contains("the echo canceler")
+                && report.lines[5].contains("reset-faults"),
+            "{:?}",
+            report.lines
+        );
+        assert_eq!(json["checks"][6]["values"]["fault"], "dpdfnet_native_48hr");
+        assert!(report.lines[6].contains("refused"), "{:?}", report.lines);
     }
 
     /// A pw-dump with two processed outputs whose `bigbass:mix` is

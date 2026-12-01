@@ -30,11 +30,17 @@ pub(crate) struct Choice {
     pub(crate) told: Rc<dyn Fn(&Standing)>,
 }
 
+/// What the window says of the microphone app's failure `error`, without
+/// its arguments or paths.
+fn said(error: bigsound_core::Error) -> String {
+    crate::cause(&crate::client::Failure::State(error))
+}
+
 /// Whether Only my voice can be turned on here, asked off the main loop: the first
 /// time after the plugin changes takes seconds.
 pub(crate) async fn standing() -> Standing {
     match gio::spawn_blocking(microphone_chains::voice_print).await {
-        Ok(read) => read.map_err(|error| error.to_string()),
+        Ok(read) => read.map_err(said),
         Err(_) => Err(tr("The check stopped unexpectedly")),
     }
 }
@@ -167,7 +173,7 @@ pub(crate) fn delete(opener: &impl IsA<gtk::Widget>, done: impl Fn() + 'static) 
         }
         glib::spawn_future_local(async move {
             let forgotten = match gio::spawn_blocking(microphone_chains::forget_voice).await {
-                Ok(forgotten) => forgotten.map_err(|error| error.to_string()),
+                Ok(forgotten) => forgotten.map_err(said),
                 Err(_) => Err(tr("The deletion stopped unexpectedly")),
             };
             if let Err(cause) = forgotten {
@@ -181,6 +187,19 @@ pub(crate) fn delete(opener: &impl IsA<gtk::Widget>, done: impl Fn() + 'static) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A failure of `voice-print show` or `delete` reaches the window
+    /// without the command's arguments. Oracle: core's `run`, which words
+    /// a failure "<program> <arguments>: <cause>".
+    #[test]
+    fn failure_said_without_argv() {
+        let failed = bigsound_core::Error::Failed(
+            "biglinux-microphone-cli voice-print show: exited with status 1: error: busy".into(),
+        );
+        let cause = said(failed);
+        assert!(!cause.contains("voice-print"), "{cause}");
+        assert!(!cause.contains("biglinux-microphone-cli"), "{cause}");
+    }
 
     /// Each standing `voice-print show` prints against whether Only my
     /// voice can be chosen. Oracle: the command line's own refusal order,

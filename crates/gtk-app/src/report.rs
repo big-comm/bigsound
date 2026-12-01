@@ -408,7 +408,7 @@ struct Report {
     front: Front,
     details: Details,
     client: Weak<Client>,
-    /// The state the window shows, which Recarregar keeps on or off.
+    /// The state the window shows, which Reload keeps on or off.
     shown: Weak<RefCell<State>>,
     /// The doctor running and the task that waits for it.
     running: RefCell<Option<(glib::JoinHandle<()>, gio::Subprocess)>>,

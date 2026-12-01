@@ -135,7 +135,7 @@ fn canceler_note(shared: &SharedView, told: Option<&Hosted>) -> String {
         (true, _) => tr("People on the call do not hear their own voice back"),
         (false, "headphones") => tr("Off with headphones"),
         (false, "no-microphone") => tr("Not running: no microphone in use"),
-        (false, "fault") => tr("Failed: try again on Listen"),
+        (false, "fault") => tr("Stopped working: use Try again above"),
         (false, "failed") => tr("Could not start"),
         (false, _) => tr("Not running"),
     }
@@ -310,7 +310,11 @@ impl Speak {
             .as_ref()
             .and_then(|(_, name, _)| Capturing::of(&state.microphones, name))
             .map(|(_, told)| told);
-        self.show_fault(told.and_then(|told| told.fault.as_deref()));
+        let canceler = state.canceler.as_ref();
+        self.show_fault(
+            told.and_then(|told| told.fault.as_deref())
+                .or_else(|| canceler?.fault.as_deref()),
+        );
         let fallback = told.and_then(|told| told.fallback.as_deref());
         let device = in_use.as_ref().map(|(_, _, device)| device.clone());
         let read = Some((chain.clone(), state.shared.clone()));
@@ -334,7 +338,8 @@ impl Speak {
     }
 
     /// The banner while the plugin `fault` keeps the filters out of the
-    /// microphone in use; it takes no room otherwise.
+    /// microphone in use, or the echo canceler out; it takes no room
+    /// otherwise.
     fn show_fault(&self, fault: Option<&str>) {
         let said = fault.map(crate::running::microphone_fault);
         self.banner.set_visible(said.is_some());
@@ -410,7 +415,7 @@ mod tests {
             (false, "headphones", "Off with headphones"),
             (false, "off", "Not running"),
             (false, "no-microphone", "Not running: no microphone in use"),
-            (false, "fault", "Failed: try again on Listen"),
+            (false, "fault", "Stopped working: use Try again above"),
             (false, "failed", "Could not start"),
         ];
         for (loaded, reason, said) in rows {

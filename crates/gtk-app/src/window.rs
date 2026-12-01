@@ -191,7 +191,7 @@ impl Pages {
 
     /// Listen: its first card, the questions about the device in use,
     /// Improve the sound and Enveloping sound, and the way to Adjust to my
-    /// gosto.
+    /// taste.
     fn listen_page(&self) -> gtk::ScrolledWindow {
         crate::home::scrolled_column(
             crate::home::PAGE_TOP,
@@ -679,7 +679,7 @@ fn view_actions(
     let mut actions = Vec::new();
     // "processing-view" and "output-view" lead to where Listen keeps what
     // their pages held: Listen itself, and Sound outputs; "input-view" to
-    // Speak, which holds what Entrada held.
+    // Speak, which holds what the input page held.
     for (name, page, tags, accelerator) in [
         ("home-view", HOME_PAGE, &[][..], None),
         ("listen-view", LISTEN_PAGE, LISTEN, Some("<Primary>1")),
@@ -956,7 +956,7 @@ fn split_view(
 
 /// What a state read reaches: the pages, the sidebar's items of Home and
 /// Listen, and the values of the profile in use, which the sliders mark and
-/// Restaurar returns to.
+/// Back to default returns to.
 struct Followers {
     updating: Rc<Cell<bool>>,
     audio: Weak<Audio>,

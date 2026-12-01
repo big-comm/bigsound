@@ -86,6 +86,9 @@ pub struct AppSettings {
 }
 
 impl AppSettings {
+    /// Every microphone filter's switch, which `status` reads back as
+    /// [`crate::pipeline::mic_chain_wanted`]: on with none to run turns the
+    /// noise filter on.
     pub fn set_microphone_enabled(&mut self, enabled: bool) {
         self.mic_bypass = !enabled;
         if enabled && !crate::pipeline::mic_chain_wanted(self) {

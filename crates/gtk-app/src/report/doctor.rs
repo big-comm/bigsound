@@ -11,6 +11,7 @@
 //! the doctor prints them.
 use crate::client::{Client, Command, Failure};
 use crate::tr;
+use bigsound_core::voice::Readiness;
 use gtk::gio;
 use serde::Deserialize;
 
@@ -160,7 +161,7 @@ impl Fix {
 }
 
 /// A problem with WirePlumber's files, `files.*`, in plain words: one of
-/// the three missing, or shadowed by an old copy, or HOME unset.
+/// them missing, or shadowed by an old copy, or HOME unset.
 fn file_point(check: &Check) -> String {
     let missing = check
         .values
@@ -172,10 +173,10 @@ fn file_point(check: &Check) -> String {
         ),
         "files.drop-in" if missing => tr("BigSound's configuration is not installed."),
         "files.drop-in" => tr("An old copy of BigSound's configuration hides the current one."),
-        "files.script" if missing => tr("BigSound's enhancements script is not installed."),
-        "files.script" => {
-            tr("An old copy of BigSound's enhancements script hides the current one.")
-        }
+        "files.script" if missing => tr("BigSound's script {file} is not installed.")
+            .replace("{file}", text_value(check, "file")),
+        "files.script" => tr("An old copy of BigSound's script {file} hides the current one.")
+            .replace("{file}", text_value(check, "file")),
         "files.voice-script" if missing => {
             tr("The script that highlights the voice is not installed.")
         }
@@ -216,8 +217,9 @@ fn graph_point(check: &Check) -> (String, Option<Fix>) {
     }
 }
 
-/// The plugin label in value `name` of `check`, "" without one.
-fn fault_label<'a>(check: &'a Check, name: &str) -> &'a str {
+/// The text of value `name` of `check`, a plugin label or a file name, ""
+/// without one.
+fn text_value<'a>(check: &'a Check, name: &str) -> &'a str {
     check
         .values
         .get(name)
@@ -226,7 +228,7 @@ fn fault_label<'a>(check: &'a Check, name: &str) -> &'a str {
 }
 
 /// A problem in plain words, and its fix where the window has one. An id
-/// this build does not know reads as the doctor's English line.
+/// a newer doctor adds reads as its English line.
 pub(crate) fn point(check: &Check) -> (String, Option<Fix>) {
     let (sentence, fix) = match check.id.as_str() {
         id if id.starts_with("files.") => (file_point(check), None),
@@ -242,13 +244,28 @@ pub(crate) fn point(check: &Check) -> (String, Option<Fix>) {
             None,
         ),
         "device.fault" => (
-            crate::running::device_fault(fault_label(check, "plugin")),
+            crate::running::device_fault(text_value(check, "plugin")),
             Some(Fix::TryAgain),
         ),
         "microphone.capturing" => (
-            crate::running::microphone_fault(fault_label(check, "fault")),
+            crate::running::microphone_fault(text_value(check, "fault")),
             Some(Fix::TryAgain),
         ),
+        "microphone.echo-canceler" => match text_value(check, "fault") {
+            "" => (
+                tr("Echo removal could not start."),
+                Some(Fix::RestartWirePlumber),
+            ),
+            label => (crate::running::microphone_fault(label), Some(Fix::TryAgain)),
+        },
+        "voice.filter" => {
+            let told = serde_json::from_value(check.values.clone()).ok();
+            match crate::programs::voice_problem(&Readiness::told(told, false)) {
+                Some((sentence, fix)) => (sentence, Some(fix)),
+                None => (check.text.clone(), None),
+            }
+        }
+        "state.read" => (tr("Could not read BigSound's settings"), None),
         "daemon.fault" | "daemon.failed-modules" => (
             tr("One of the enhancements stopped working, and the sound plays without it."),
             Some(Fix::Reload),
@@ -492,8 +509,16 @@ mod tests {
         let cases = [
             (
                 "files.script",
-                json!({"path": null}),
-                "BigSound's enhancements script is not installed.",
+                json!({"file": "multi-output.lua", "path": null, "shadowed": []}),
+                "BigSound's script multi-output.lua is not installed.",
+                None,
+            ),
+            (
+                "files.script",
+                json!({"file": "reopen-chosen.lua",
+                    "path": "/home/ana/.local/share/wireplumber/scripts/bigsound/reopen-chosen.lua",
+                    "shadowed": ["/usr/share/wireplumber/scripts/bigsound/reopen-chosen.lua"]}),
+                "An old copy of BigSound's script reopen-chosen.lua hides the current one.",
                 None,
             ),
             (
@@ -527,6 +552,18 @@ mod tests {
                 Some(Fix::TryAgain),
             ),
             (
+                "microphone.echo-canceler",
+                json!({"loaded": false, "reason": "fault", "fault": "spa_aec_gtcrn"}),
+                "Echo removal stopped working, so the microphone records with its echo until you try again.",
+                Some(Fix::TryAgain),
+            ),
+            (
+                "microphone.echo-canceler",
+                json!({"loaded": false, "reason": "failed", "fault": null}),
+                "Echo removal could not start.",
+                Some(Fix::RestartWirePlumber),
+            ),
+            (
                 "wireplumber.configuration",
                 json!({}),
                 "The sound service has not loaded BigSound's configuration, so no device is processed.",
@@ -550,6 +587,24 @@ mod tests {
                 "The pipewire-audio package is missing, so no device is processed.",
                 None,
             ),
+            (
+                "voice.filter",
+                json!({"loaded": false, "reason": "fault", "fault": "dpdfnet_native_48hr"}),
+                "The voice filter stopped working, so the voice cannot be highlighted.",
+                Some(Fix::TryAgain),
+            ),
+            (
+                "voice.filter",
+                json!({"loaded": false, "reason": "failed", "fault": null}),
+                "The voice filter did not start, so the voice cannot be highlighted.",
+                Some(Fix::RestartWirePlumber),
+            ),
+            (
+                "state.read",
+                json!({"error": "bigsound-devices: no answer"}),
+                "Could not read BigSound's settings",
+                None,
+            ),
             ("a.future-check", json!({}), "the doctor's own line", None),
         ];
         for (id, values, sentence, fix) in cases {
@@ -560,6 +615,71 @@ mod tests {
                 values,
             };
             assert_eq!(point(&check), (sentence.to_owned(), fix), "{id}");
+        }
+    }
+
+    /// Every id the doctor reports a problem under, with values it gives,
+    /// reads in the window's words. Oracle: the `report.problem` calls of
+    /// crates/cli/src/doctor.rs and crates/cli/src/doctor/.
+    #[test]
+    fn every_problem_id_worded() {
+        let problems = [
+            ("files.home", json!({"variables": ["HOME"]})),
+            ("files.drop-in", json!({"path": null, "shadowed": []})),
+            (
+                "files.script",
+                json!({"path": "/usr/x", "shadowed": ["~/x"]}),
+            ),
+            ("files.voice-script", json!({"path": null, "shadowed": []})),
+            ("plugins.load", json!({"count": 0})),
+            (
+                "plugins.search-path",
+                json!({"host": "pipewire", "outside": ["x"]}),
+            ),
+            (
+                "pipewire.ladspa-support",
+                json!({"host": "pipewire", "path": null}),
+            ),
+            ("pipewire.dump", json!({"error": "timed out"})),
+            ("state.read", json!({"error": "no answer"})),
+            ("daemon.fault", json!({"plugin": "big_loud"})),
+            ("daemon.failed-modules", json!({"modules": ["bigloud"]})),
+            ("wireplumber.configuration", json!({})),
+            (
+                "device.fault",
+                json!({"device": "alsa_output.card", "plugin": "big_eq"}),
+            ),
+            ("device.graph", json!({"graph": "missing"})),
+            ("device.graph", json!({"graph": "mismatched"})),
+            ("device.graph", json!({"graph": "unknown"})),
+            ("device.graph", json!({"graph": "unexpected"})),
+            (
+                "microphone.capturing",
+                json!({"fault": "dpdfnet_native_48hr"}),
+            ),
+            (
+                "microphone.echo-canceler",
+                json!({"loaded": false, "reason": "failed", "fault": null}),
+            ),
+            (
+                "voice.filter",
+                json!({"loaded": false, "reason": "fault", "fault": "dpdfnet_native_48hr"}),
+            ),
+            (
+                "voice.filter",
+                json!({"loaded": false, "reason": "failed", "fault": null}),
+            ),
+            ("device.measurement", json!({"error": "pw-top: timed out"})),
+            ("device.dropouts", json!({"device": "alsa_output.card"})),
+        ];
+        for (id, values) in problems {
+            let check = Check {
+                id: id.into(),
+                status: "problem".into(),
+                text: "the doctor's own line".into(),
+                values,
+            };
+            assert_ne!(point(&check).0, check.text, "{id} {}", check.values);
         }
     }
 }

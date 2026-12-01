@@ -381,6 +381,9 @@ msgstr "{module} parou de funcionar, então o aparelho em uso toca sem as melhor
 msgid "Only my voice stopped working, perhaps because this computer lacks the processing power for it, so the microphone records without its filters until you try again."
 msgstr "Só a minha voz parou de funcionar, talvez porque este computador não tenha processamento suficiente para ela, então o microfone grava sem os filtros até você tentar de novo."
 
+msgid "Echo removal stopped working, so the microphone records with its echo until you try again."
+msgstr "A remoção de eco parou de funcionar, então o microfone grava com o eco até você tentar de novo."
+
 msgid "{module} stopped working, so the microphone records without its filters until you try again."
 msgstr "{module} parou de funcionar, então o microfone grava sem os filtros até você tentar de novo."
 
@@ -1186,11 +1189,11 @@ msgstr "A pasta Meus arquivos não está definida, então suas cópias da config
 msgid "BigSound's configuration is not installed."
 msgstr "A configuração do BigSound não está instalada."
 
-msgid "BigSound's enhancements script is not installed."
-msgstr "O script de processamento do BigSound não está instalado."
+msgid "BigSound's script {file} is not installed."
+msgstr "O script {file} do BigSound não está instalado."
 
-msgid "An old copy of BigSound's enhancements script hides the current one."
-msgstr "Uma cópia antiga do script de processamento do BigSound esconde o atual."
+msgid "An old copy of BigSound's script {file} hides the current one."
+msgstr "Uma cópia antiga do script {file} do BigSound esconde o atual."
 
 msgid "The script that highlights the voice is not installed."
 msgstr "O script da voz mais clara não está instalado."
@@ -2446,8 +2449,11 @@ msgstr "Volume de cada lado, conector, sincronia com a imagem, formatos e as cor
 msgid "More options"
 msgstr "Mais opções"
 
-msgid "Failed: try again on Listen"
-msgstr "Falhou: tente de novo em Ouvir"
+msgid "Echo removal could not start."
+msgstr "Não foi possível iniciar a remoção de eco."
+
+msgid "Stopped working: use Try again above"
+msgstr "Parou de funcionar: use Tentar de novo acima"
 
 msgid "Choose the type: speakers, headphones, TV…"
 msgstr "Escolher o tipo: caixas de som, fones, TV…"

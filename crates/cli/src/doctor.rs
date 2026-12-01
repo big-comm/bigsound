@@ -78,20 +78,22 @@ fn search_order(file: &str) -> Vec<PathBuf> {
 }
 
 /// The copy WirePlumber loads, when exactly one exists. Check `id`:
-/// `path` is the copy used or null, `shadowed` the copies it hides.
+/// `file` is the name of `file`, `path` the copy used or null, `shadowed`
+/// the copies it hides.
 fn installed(report: &mut Report, id: &'static str, what: &str, file: &str) -> Option<PathBuf> {
     let found: Vec<PathBuf> = search_order(file)
         .into_iter()
         .filter(|path| path.is_file())
         .collect();
+    let name = file.rsplit('/').next();
     match found.as_slice() {
         [] => {
-            let values = json!({"path": null, "shadowed": []});
+            let values = json!({"file": name, "path": null, "shadowed": []});
             report.problem(id, &format!("{what}: not installed"), values);
             None
         }
         [used] => {
-            let values = json!({"path": used.display().to_string(), "shadowed": []});
+            let values = json!({"file": name, "path": used.display().to_string(), "shadowed": []});
             report.ok(id, &format!("{what}: {}", used.display()), values);
             Some(used.clone())
         }
@@ -104,7 +106,7 @@ fn installed(report: &mut Report, id: &'static str, what: &str, file: &str) -> O
                     used.display(),
                     shadowed.join(", ")
                 ),
-                json!({"path": used.display().to_string(), "shadowed": shadowed}),
+                json!({"file": name, "path": used.display().to_string(), "shadowed": shadowed}),
             );
             Some(used.clone())
         }

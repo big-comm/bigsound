@@ -223,7 +223,7 @@ between versions:
 | `id` | What it checks | `values` |
 |---|---|---|
 | `files.home` | `HOME` points to a folder (only appears as a problem) | `variables`: the variables without an absolute path |
-| `files.drop-in`, `files.script`, `files.voice-script` | WirePlumber's configuration, scripts (`files.script` once per script) and voice script are installed once | `path` (or `null` if missing), `shadowed`: the copies it hides |
+| `files.drop-in`, `files.script`, `files.voice-script` | WirePlumber's configuration, scripts (`files.script` once per script) and voice script are installed once | `file`: the file's name, `path` (or `null` if missing), `shadowed`: the copies it hides |
 | `pipewire.dump` | `pw-dump` answered (only appears as a problem) | `error` |
 | `plugins.load` | The plugins load and describe themselves | `count`; in a problem, `path`, `label` and `error` |
 | `plugins.search-path` | PipeWire and WirePlumber find the plugins on the LADSPA path | `host`, `search_path`, `outside`: the plugins outside it |
@@ -236,6 +236,7 @@ between versions:
 | `device.fault` | A plugin marked as failed keeps the graph out of the device in use until `bigsound reset-faults` (only appears as a problem, in place of `device.graph`) | `device`, `plugin` |
 | `microphone.capturing` | What each ALSA microphone records while the microphone switch is on: a problem when a marked plugin takes the filters away; without Only my voice, which the person turned on, the text says why | `microphone` (the `<node.name>::<Route>` key), `graph` (`voice` or `original`), `model` (or `null`), `fault` (the plugin, or `null`), `fallback` (`voxlock-plugin-missing`, `voxlock-voice-missing` or `null`) |
 | `microphone.in-use` | The microphone the microphone filter uses, the chosen noise model, what runs and the estimated processing latency (never a problem) | `microphone` (the `node.name`, or `null`), `description` (or `null`), `chosen_model` (`dfn3` or `dpdfnet`), `model` (what runs, or `null` with the filter stopped), `latency_ms` (or `null`) |
+| `microphone.echo-canceler` | The echo canceler WirePlumber loads for Remove echo: a problem when a marked plugin refuses it or the module did not load | `loaded`, `reason` (`on`, `speakers`, `off`, `headphones`, `no-microphone`, `fault` or `failed`), `fault` (the plugin, or `null`) |
 | `voice.filter` | The voice filter WirePlumber loads: a problem when a marked plugin refuses it or the module did not load | `loaded`, `reason` (`chosen`, `none`, `off`, `fault` or `failed`), `fault` (the plugin, or `null`) |
 | `device.graph` | The graph of the device in use, and that of another processed device when it differs from its entry | `device`, `description`, `profile`, `adjusted` and `graph`, see below; with `mismatched` and `unjudged`, also `controls`; with `unjudged`, also `automatic` and `picked`; another device carries only `device`, `graph`, `controls`, `automatic` and `picked` |
 | `device.measurement` | `pw-top` measured (only appears as a problem) | `error` |
