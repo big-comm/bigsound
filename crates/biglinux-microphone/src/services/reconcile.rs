@@ -111,7 +111,8 @@ fn status_from_graph(
     let hosted = |told: &Hosted| serde_json::json!({ "loaded": told.loaded, "reason": told.reason, "fault": told.fault });
     serde_json::json!({
         "settings": settings,
-        "mic_enabled": capture::filter_wanted(&runtime),
+        // The applet's switch, which `set mic` writes.
+        "mic_enabled": capture::mic_chain_wanted(&runtime),
         // BigSound sends a program or a stream through the Voice filter.
         "output_enabled": cleaning.as_ref().is_some_and(|told| told.loaded || told.reason != "none"),
         "audio_available": graph.is_some(),
@@ -344,6 +345,29 @@ mod tests {
         let untold = status(None);
         assert_eq!(untold["aec_running"], false);
         assert!(untold["canceller"].is_null());
+    }
+
+    /// `mic_enabled` reads what `set mic` writes: every microphone filter,
+    /// echo removal among them, so turning it on reads on, and off reads off.
+    #[test]
+    fn mic_switch_reads_what_it_writes() {
+        use crate::config::EchoMode;
+        let enabled =
+            |settings: &AppSettings| status_of(settings, None, None)["mic_enabled"].clone();
+        let mut echo_only = AppSettings::default();
+        echo_only.noise_reduction.enabled = false;
+        assert_eq!(echo_only.echo_cancel.mode, EchoMode::Automatic);
+        assert_eq!(enabled(&echo_only), true, "echo removal runs");
+        let mut nothing = echo_only.clone();
+        nothing.echo_cancel.mode = EchoMode::Never;
+        assert_eq!(enabled(&nothing), false);
+        for settings in [echo_only, nothing] {
+            let mut switched = settings.clone();
+            switched.set_microphone_enabled(true);
+            assert_eq!(enabled(&switched), true, "{settings:?}");
+            switched.set_microphone_enabled(false);
+            assert_eq!(enabled(&switched), false, "{settings:?}");
+        }
     }
 
     /// `mic_fault` names the mark that keeps the filters out of the
