@@ -179,6 +179,14 @@ fn witnessed_percent(sink: &str) -> f64 {
 fn core_survives_pipewire_restart() {
     let daemon_pid = private_pipewire();
 
+    // One settled reading already names the default the fixtures set.
+    let once = bigsound_audio::read_once(TESTED, Duration::from_secs(5))
+        .expect("the private server answers");
+    assert_eq!(
+        once.default_sink().map(|node| node.name.as_str()),
+        Some("test_speakers")
+    );
+
     let (seen_tx, seen) = mpsc::channel();
     let audio = AudioConnection::spawn_extended(TESTED, move || Probe {
         seen: seen_tx,
