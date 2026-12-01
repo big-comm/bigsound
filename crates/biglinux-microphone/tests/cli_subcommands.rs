@@ -284,7 +284,9 @@ fn eq_refuses_non_finite_gains() {
 #[test]
 fn level_range_words_refused() {
     let dir = tempdir().unwrap();
-    let cases: [(&[&str], &str); 3] = [
+    // The words are judged before the microphone is looked for; a value
+    // may carry the percent sign the usage shows.
+    let cases: [(&[&str], &str); 5] = [
         (&["level-range"], "give a low and a high percentage"),
         (
             &["level-range", "90", "210", "mic", "more"],
@@ -292,6 +294,14 @@ fn level_range_words_refused() {
         ),
         (
             &["level-range", "off", "qa-nobody"],
+            "qa-nobody is no real microphone",
+        ),
+        (
+            &["level-range", "150x", "210", "qa-nobody"],
+            "two percentages",
+        ),
+        (
+            &["level-range", "150%", "210%", "qa-nobody"],
             "qa-nobody is no real microphone",
         ),
     ];

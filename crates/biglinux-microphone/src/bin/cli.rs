@@ -636,6 +636,11 @@ fn level_range(args: &[String]) -> ExitCode {
     let (bounds, microphone) = match args {
         [off, rest @ ..] if off == "off" && rest.len() <= 1 => (None, rest.first()),
         [low, high, rest @ ..] if low != "off" && rest.len() <= 1 => {
+            // The usage writes them `<low%> <high%>`: the sign may come along.
+            let percent = |word: &str| word.trim_suffix('%').parse::<f32>();
+            let (Ok(low), Ok(high)) = (percent(low), percent(high)) else {
+                return exit_with_error("level-range: two percentages, for example `150 210`");
+            };
             (Some((low, high)), rest.first())
         }
         _ => return exit_with_error("level-range: give a low and a high percentage, or `off`"),
@@ -654,9 +659,6 @@ fn level_range(args: &[String]) -> ExitCode {
     };
     let entry = settings.mic_calibration.devices.entry(device).or_default();
     if let Some((low, high)) = bounds {
-        let (Ok(low), Ok(high)) = (low.parse::<f32>(), high.parse::<f32>()) else {
-            return exit_with_error("level-range: two percentages, for example `150 210`");
-        };
         if let Err(error) = entry.set_window_percent(low, high) {
             return exit_with_error(&format!("level-range: {error}"));
         }
