@@ -332,7 +332,6 @@ impl FeatureExtractor {
         Features {
             speech_dbfs: self.speech_env.unwrap_or(floor),
             noise_dbfs: floor,
-            raw_clip_fraction: 0.0,
             speech_probability: 0.0,
             snr_db: 0.0,
             muted,
@@ -399,8 +398,6 @@ impl FeatureExtractor {
         Features {
             speech_dbfs: env,
             noise_dbfs: floor,
-            // Post-volume peaks cannot prove clipping at the ADC.
-            raw_clip_fraction: 0.0,
             // Authorization, not a calibrated P(speech).
             speech_probability: if active { 1.0 } else { 0.0 },
             snr_db: if active { env - floor } else { peak - floor },

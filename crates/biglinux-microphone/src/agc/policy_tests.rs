@@ -4,7 +4,6 @@ fn feature(p: f64) -> Features {
     Features {
         speech_dbfs: -55.0,
         noise_dbfs: -100.0,
-        raw_clip_fraction: 0.0,
         speech_probability: p,
         snr_db: 45.0,
         muted: false,
@@ -22,7 +21,7 @@ fn physical_ceiling_is_reachable() {
         rise_ceil_db_per_s: 8.0,
         ..Config::default()
     };
-    let mut p = GainPolicy::new(None, c).unwrap();
+    let mut p = GainPolicy::new(c).unwrap();
     for _ in 0..4000 {
         p.update(&feature(1.0), 0.05).unwrap();
     }
@@ -36,7 +35,7 @@ fn large_peak_cuts_with_bounded_slew() {
         fall_ceil_db_per_s: 14.0,
         ..Config::default()
     };
-    let mut p = GainPolicy::new(None, c).unwrap();
+    let mut p = GainPolicy::new(c).unwrap();
     let mut previous = 0.0;
     for _ in 0..40 {
         let d = p
@@ -44,7 +43,6 @@ fn large_peak_cuts_with_bounded_slew() {
             .unwrap();
         assert!(d.digital_gain_db <= previous);
         assert!(previous - d.digital_gain_db <= 14.0 * 0.05 + 1e-8);
-        assert!(d.hardware_request.is_none());
         previous = d.digital_gain_db;
     }
     assert!(previous < -20.0, "fast reduction, got {previous}");
@@ -52,7 +50,7 @@ fn large_peak_cuts_with_bounded_slew() {
 
 #[test]
 fn peak_guard_never_boosts_or_overrides() {
-    let mut p = GainPolicy::new(None, Config::default()).unwrap();
+    let mut p = GainPolicy::new(Config::default()).unwrap();
     for _ in 0..400 {
         p.update_with_peak_guard(&feature(0.0), 0.05, -60.0, -3.0)
             .unwrap();
@@ -78,7 +76,7 @@ fn peak_guard_honors_mute_and_discontinuity() {
             ..feature(1.0)
         },
     ] {
-        let mut p = GainPolicy::new(None, Config::default()).unwrap();
+        let mut p = GainPolicy::new(Config::default()).unwrap();
         let d = p.update_with_peak_guard(&f, 0.05, 40.0, -3.0).unwrap();
         assert_eq!(d.digital_gain_db, 0.0);
         assert!(matches!(d.state, "muted" | "settling"));
@@ -87,7 +85,7 @@ fn peak_guard_honors_mute_and_discontinuity() {
 
 #[test]
 fn reconciliation_keeps_manual_refuses_nonfinite() {
-    let mut p = GainPolicy::new(None, Config::default()).unwrap();
+    let mut p = GainPolicy::new(Config::default()).unwrap();
     p.user_changed_gain();
     p.synchronize_external_gain(3.0).unwrap();
     assert_eq!(p.update(&feature(1.0), 0.05).unwrap().state, "manual_hold");
@@ -99,24 +97,8 @@ fn reconciliation_keeps_manual_refuses_nonfinite() {
 }
 
 #[test]
-fn reconciliation_cannot_bypass_hardware_ack_protocol() {
-    let h = Hardware {
-        device_epoch: "epoch".into(),
-        gain_db: 0.0,
-        min_db: 0.0,
-        max_db: 30.0,
-        step_db: 1.5,
-        verified_before_adc: true,
-        writable_and_readable: true,
-        raw_clip_meter_verified: true,
-    };
-    let mut p = GainPolicy::new(Some(h), Config::default()).unwrap();
-    assert!(p.synchronize_external_gain(1.0).is_err());
-}
-
-#[test]
 fn invalid_peak_guard_leaves_policy() {
-    let mut p = GainPolicy::new(None, Config::default()).unwrap();
+    let mut p = GainPolicy::new(Config::default()).unwrap();
     assert!(
         p.update_with_peak_guard(&feature(1.0), 0.05, f64::NAN, -3.0)
             .is_err()

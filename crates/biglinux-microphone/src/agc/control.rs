@@ -90,7 +90,7 @@ impl SourceController {
             noise_ceiling_dbfs,
             window: None,
             extractor: FeatureExtractor::new(),
-            policy: GainPolicy::new(None, agc_config(target_dbfs, base_db, noise_ceiling_dbfs))?,
+            policy: GainPolicy::new(agc_config(target_dbfs, base_db, noise_ceiling_dbfs))?,
             faulted: false,
             last_request: None,
         })
@@ -204,10 +204,11 @@ impl SourceController {
         self.base_db = new_base;
         self.applied_db = new_base;
         self.applied_volume = volume;
-        self.policy = GainPolicy::new(
-            None,
-            agc_config(self.target_dbfs, new_base, self.noise_ceiling_dbfs),
-        )?;
+        self.policy = GainPolicy::new(agc_config(
+            self.target_dbfs,
+            new_base,
+            self.noise_ceiling_dbfs,
+        ))?;
         if let Some((low, high)) = self.window {
             self.policy.set_external_gain_bounds(
                 wpctl_to_db(low) - new_base,

@@ -2,9 +2,8 @@
 //!
 //! It turns pre-gain dBFS features into a gain in dB. It processes no PCM and
 //! touches no device: `agc::control::SourceController` applies the decision as
-//! the source's capture volume through WirePlumber and reads it back. Nothing
-//! in production uses the optional `Hardware` stage. Constants are
-//! engineering starting points, not acoustically validated.
+//! the source's capture volume through WirePlumber and reads it back.
+//! Constants are engineering starting points, not acoustically validated.
 //!
 //! All dBFS features are measured BEFORE this policy's gain.
 
@@ -53,8 +52,6 @@ pub struct Config {
     /// toward the value it was already walking toward. Silence with no reference
     /// ever learned still freezes, as does a pause longer than this.
     pub track_release_s: f64,
-    pub hardware_interval_s: f64,
-    pub hardware_ack_timeout_s: f64,
     pub manual_hold_requires_rearm: bool,
 }
 
@@ -72,8 +69,6 @@ impl Config {
             self.rate_span_db,
             self.speech_hold_s,
             self.track_release_s,
-            self.hardware_interval_s,
-            self.hardware_ack_timeout_s,
         ];
         if !numeric
             .iter()
@@ -91,9 +86,7 @@ impl Config {
             && self.fall_ceil_db_per_s >= self.fall_db_per_s
             && self.rate_span_db > 0.0
             && self.speech_hold_s > 0.0
-            && self.track_release_s >= 0.0
-            && self.hardware_interval_s >= 2.0
-            && self.hardware_ack_timeout_s > 0.0)
+            && self.track_release_s >= 0.0)
         {
             return Err("invalid configuration bounds".into());
         }
@@ -122,36 +115,8 @@ impl Default for Config {
             rate_span_db: 15.0,
             speech_hold_s: 0.5,
             track_release_s: 1.5,
-            hardware_interval_s: 2.0,
-            hardware_ack_timeout_s: 1.0,
             manual_hold_requires_rearm: true,
         }
-    }
-}
-
-/// Hardware capability. Every field must be established by the backend, never
-/// inferred from a volume percentage.
-#[derive(Clone, Debug)]
-pub struct Hardware {
-    pub device_epoch: String,
-    pub gain_db: f64,
-    pub min_db: f64,
-    pub max_db: f64,
-    pub step_db: f64,
-    pub verified_before_adc: bool,
-    pub writable_and_readable: bool,
-    pub raw_clip_meter_verified: bool,
-}
-
-impl Hardware {
-    /// A finite range that holds the current gain, in steps no coarser than 3 dB.
-    fn is_valid(&self) -> bool {
-        let vals = [self.gain_db, self.min_db, self.max_db, self.step_db];
-        vals.iter().all(|x| x.is_finite())
-            && !self.device_epoch.is_empty()
-            && (self.min_db..=self.max_db).contains(&self.gain_db)
-            && self.step_db > 0.0
-            && self.step_db <= 3.0
     }
 }
 
@@ -159,7 +124,6 @@ impl Hardware {
 pub struct Features {
     pub speech_dbfs: f64,
     pub noise_dbfs: f64,
-    pub raw_clip_fraction: f64,
     pub speech_probability: f64,
     pub snr_db: f64,
     pub muted: bool,
@@ -168,26 +132,15 @@ pub struct Features {
     pub discontinuity: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct HardwareRequest {
-    pub request_id: u64,
-    pub device_epoch: String,
-    pub expected_db: f64,
-    pub requested_db: f64,
-    pub reason: &'static str,
-}
-
 #[derive(Clone, Debug)]
 pub struct Decision {
     pub digital_gain_db: f64,
     pub mute: bool,
     pub state: &'static str,
-    pub hardware_request: Option<HardwareRequest>,
 }
 
 pub struct GainPolicy {
     config: Config,
-    hardware: Option<Hardware>,
     // Reachability uses physical headroom, not a subsequently narrowed license.
     evidence_max_boost_db: f64,
     gain_db: f64,
@@ -195,16 +148,8 @@ pub struct GainPolicy {
     speech_time: f64,
     /// Seconds since the last frame of trusted speech; infinite until the first.
     since_trusted: f64,
-    clip_time: f64,
-    low_time: f64,
-    last_hardware_time: f64,
     manual_hold: bool,
-    hardware_failed: bool,
-    pending: Option<HardwareRequest>,
-    pending_time: f64,
-    next_id: u64,
     settle_until: f64,
-    last_muted: bool,
 }
 
 /// How far under the reachable level a voice may still sit before the
@@ -219,58 +164,38 @@ pub struct GainPolicy {
 const UNREACHABLE_SLACK_DB: f64 = 25.0;
 
 impl GainPolicy {
-    pub fn new(hardware: Option<Hardware>, config: Config) -> Result<Self, String> {
+    pub fn new(config: Config) -> Result<Self, String> {
         config.validate()?;
-        if hardware.as_ref().is_some_and(|hw| !hw.is_valid()) {
-            return Err("invalid or excessively coarse hardware range".into());
-        }
         Ok(Self {
             evidence_max_boost_db: config.max_boost_db,
             config,
-            hardware,
             gain_db: 0.0,
             time: 0.0,
             speech_time: 0.0,
             since_trusted: f64::INFINITY,
-            clip_time: 0.0,
-            low_time: 0.0,
-            last_hardware_time: 0.0,
             manual_hold: false,
-            hardware_failed: false,
-            pending: None,
-            pending_time: 0.0,
-            next_id: 1,
             settle_until: 0.0,
-            last_muted: false,
         })
     }
 
-    /// The native backend must distinguish our ACKs from unrelated/manual changes.
+    /// The caller must tell its own volume writes from a person's change.
     pub fn user_changed_gain(&mut self) {
         self.manual_hold = true;
-        self.pending = None;
-        self.speech_time = 0.0;
-        self.since_trusted = f64::INFINITY;
-        self.clip_time = 0.0;
-        self.low_time = 0.0;
+        self.interrupt_tracking();
     }
 
     /// Invalidate evidence without granting permission to override a manual
     /// setting. A capture discontinuity or a rejected speaker is not a word gap.
     pub fn interrupt_tracking(&mut self) {
-        self.pending = None;
         self.speech_time = 0.0;
         self.since_trusted = f64::INFINITY;
-        self.clip_time = 0.0;
-        self.low_time = 0.0;
     }
 
     /// Bind the software integrator to the actual external actuator window.
     /// Clipping only the final wpctl command leaves an integrator wound up
     /// outside that window and delays the next reversal.
     pub fn set_external_gain_bounds(&mut self, min_db: f64, max_db: f64) -> Result<(), String> {
-        if self.hardware.is_some() || !min_db.is_finite() || !max_db.is_finite() || min_db > max_db
-        {
+        if !min_db.is_finite() || !max_db.is_finite() || min_db > max_db {
             return Err("invalid external actuator bounds".into());
         }
         self.config.min_digital_db = min_db;
@@ -290,103 +215,18 @@ impl GainPolicy {
     /// Explicit user action, not silence, a timer, or an application reconnect.
     pub fn rearm(&mut self) {
         self.manual_hold = false;
-        self.speech_time = 0.0;
-        self.since_trusted = f64::INFINITY;
-        self.clip_time = 0.0;
-        self.low_time = 0.0;
-        self.last_hardware_time = self.time;
-    }
-
-    pub fn acknowledge(
-        &mut self,
-        request_id: u64,
-        device_epoch: &str,
-        readback_db: f64,
-        success: bool,
-    ) -> bool {
-        let Some(request) = self.pending.clone() else {
-            return false;
-        };
-        if request_id != request.request_id || device_epoch != request.device_epoch {
-            return false;
-        }
-        let hw = self.hardware.clone();
-        self.pending = None;
-        // Readback must match the request within measurement tolerance, not a whole
-        // hardware step: otherwise an external user's simultaneous change could win.
-        let bad = match &hw {
-            None => true,
-            Some(hw) => {
-                !(success
-                    && readback_db.is_finite()
-                    && self.time - self.pending_time <= self.config.hardware_ack_timeout_s
-                    && (hw.min_db..=hw.max_db).contains(&readback_db)
-                    && (readback_db - request.requested_db).abs() <= 0.1)
-            }
-        };
-        if bad {
-            self.hardware_failed = true;
-            return false;
-        }
-        let hw = hw.expect("hw is Some when !bad");
-        let delta = readback_db - hw.gain_db;
-        self.hardware = Some(Hardware {
-            gain_db: readback_db,
-            ..hw
-        });
-        // A clipping-reduction request must not immediately boost digital gain to
-        // undo the safety action. Normal upstream gain increases are compensated.
-        if request.reason != "persistent_raw_clipping" {
-            self.gain_db =
-                (self.gain_db - delta).clamp(self.config.min_digital_db, self.config.max_boost_db);
-        }
-        self.settle_until = self.time + 0.5;
-        self.speech_time = 0.0;
-        self.clip_time = 0.0;
-        self.low_time = 0.0;
-        true
-    }
-
-    fn proposal(&mut self, steps: f64, reason: &'static str) -> Option<HardwareRequest> {
-        let hw = self.hardware.clone()?;
-        if !hw.verified_before_adc
-            || !hw.writable_and_readable
-            || self.hardware_failed
-            || self.pending.is_some()
-            || self.last_muted
-            || self.time - self.last_hardware_time < self.config.hardware_interval_s
-        {
-            return None;
-        }
-        let target = (hw.gain_db + steps * hw.step_db).clamp(hw.min_db, hw.max_db);
-        // Do not write a partial step at a range edge: backend must expose exact grid.
-        if (target - hw.gain_db).abs() < hw.step_db - 1e-9 {
-            return None;
-        }
-        let req = HardwareRequest {
-            request_id: self.next_id,
-            device_epoch: hw.device_epoch.clone(),
-            expected_db: hw.gain_db,
-            requested_db: target,
-            reason,
-        };
-        self.next_id += 1;
-        self.pending = Some(req.clone());
-        self.pending_time = self.time;
-        self.last_hardware_time = self.time;
-        Some(req)
+        self.interrupt_tracking();
     }
 
     pub fn current_gain_db(&self) -> f64 {
         self.gain_db
     }
 
-    /// Reconcile this software policy with a successful external actuator readback.
-    /// Do not use for hardware proposals: their epoch/request ACK protocol remains
-    /// authoritative. This neither rearms manual ownership nor creates speech.
+    /// Reconcile this policy with a successful external actuator readback.
+    /// This neither rearms manual ownership nor creates speech.
     pub fn synchronize_external_gain(&mut self, applied_db: f64) -> Result<(), String> {
-        if self.hardware.is_some() || !applied_db.is_finite() {
-            return Err("external synchronization requires a finite software-only gain".into());
+        if !applied_db.is_finite() {
+            return Err("external synchronization requires a finite gain".into());
         }
         if applied_db < self.config.min_digital_db - 0.01
             || applied_db > self.config.max_boost_db + 0.01
@@ -423,7 +263,6 @@ impl GainPolicy {
             digital_gain_db: self.gain_db,
             mute: false,
             state,
-            hardware_request: None,
         }
     }
 
@@ -437,12 +276,10 @@ impl GainPolicy {
         let vals = [
             features.speech_dbfs,
             features.noise_dbfs,
-            features.raw_clip_fraction,
             features.speech_probability,
             features.snr_db,
         ];
         if !vals.iter().all(|x| x.is_finite())
-            || !(0.0..=1.0).contains(&features.raw_clip_fraction)
             || !(0.0..=1.0).contains(&features.speech_probability)
         {
             return Err("invalid feature vector; the audio adapter must fail safely".into());
@@ -451,61 +288,29 @@ impl GainPolicy {
     }
 
     /// Every reason this frame decides nothing: the source is muted or just
-    /// restarted, somebody is holding the volume by hand, or a previous request
-    /// has not been acknowledged yet.
+    /// restarted, or somebody is holding the volume by hand.
     fn halted(&mut self, features: &Features) -> Option<Decision> {
         if features.muted || features.discontinuity {
-            // Cancels only the local request; the worker must also recheck mute
-            // and epoch immediately before every actual write and cancel stale
-            // requests.
-            self.pending = None;
-            self.speech_time = 0.0;
-            self.since_trusted = f64::INFINITY;
-            self.clip_time = 0.0;
-            self.low_time = 0.0;
+            self.interrupt_tracking();
             self.settle_until = self.time + 0.5;
             return Some(Decision {
                 digital_gain_db: self.gain_db,
                 mute: features.muted,
                 state: if features.muted { "muted" } else { "settling" },
-                hardware_request: None,
             });
         }
         if self.manual_hold {
             return Some(self.steady("manual_hold"));
         }
-        if self.time < self.settle_until || self.pending.is_some() {
-            return Some(self.steady(if self.pending.is_none() {
-                "settling"
-            } else {
-                "awaiting_ack"
-            }));
+        if self.time < self.settle_until {
+            return Some(self.steady("settling"));
         }
         None
     }
 
-    /// Reduction of VERIFIED pre-ADC clipping does not require a VAD decision.
-    fn clipping_safety(&mut self) -> Option<Decision> {
-        let verified = self
-            .hardware
-            .as_ref()
-            .is_some_and(|hw| hw.raw_clip_meter_verified);
-        if self.clip_time < 0.1 || !verified {
-            return None;
-        }
-        let request = self.proposal(-1.0, "persistent_raw_clipping")?;
-        Some(Decision {
-            digital_gain_db: self.gain_db,
-            mute: false,
-            state: "hardware_safety",
-            hardware_request: Some(request),
-        })
-    }
-
     /// A large peak can require a cut before enough evidence exists to permit a
-    /// boost. Mute, discontinuity, manual ownership and hardware ACKs are all
-    /// honored before this runs. This meter never authorizes an unverified
-    /// ADC-gain request.
+    /// boost. Mute, discontinuity and manual ownership are honored before this
+    /// runs.
     fn peak_safety(&mut self, peak_guard: Option<(f64, f64)>, dt: f64) -> Option<Decision> {
         let (peak, ceiling) = peak_guard?;
         let desired = (ceiling - peak).clamp(self.config.min_digital_db, self.config.max_boost_db);
@@ -517,7 +322,6 @@ impl GainPolicy {
         let u = (excess / c.rate_span_db).clamp(0.0, 1.0);
         let rate = c.fall_db_per_s + (c.fall_ceil_db_per_s - c.fall_db_per_s) * u * u;
         self.gain_db -= (rate * dt).min(excess);
-        self.low_time = 0.0;
         Some(self.steady("peak_safety"))
     }
 
@@ -557,22 +361,7 @@ impl GainPolicy {
             let step = (rate * dt).min(delta.abs());
             self.gain_db += step.copysign(delta);
         }
-        self.low_time = if features.speech_dbfs < c.target_speech_dbfs - 12.0
-            && features.snr_db >= 18.0
-            && features.raw_clip_fraction == 0.0
-        {
-            self.low_time + dt
-        } else {
-            0.0
-        };
-        Decision {
-            digital_gain_db: self.gain_db,
-            mute: false,
-            state: "tracking_speech",
-            hardware_request: (self.low_time >= 3.0)
-                .then(|| self.proposal(1.0, "sustained_quiet_clean_speech"))
-                .flatten(),
-        }
+        self.steady("tracking_speech")
     }
 
     fn update_impl(
@@ -583,13 +372,6 @@ impl GainPolicy {
     ) -> Result<Decision, String> {
         Self::validate(features, dt)?;
         self.time += dt;
-        self.last_muted = features.muted;
-        if self.pending.is_some()
-            && self.time - self.pending_time > self.config.hardware_ack_timeout_s
-        {
-            self.pending = None;
-            self.hardware_failed = true;
-        }
         if let Some(decision) = self.halted(features) {
             return Ok(decision);
         }
@@ -602,14 +384,6 @@ impl GainPolicy {
         } else {
             0.0
         };
-        self.clip_time = if features.raw_clip_fraction >= 0.002 {
-            self.clip_time + dt
-        } else {
-            0.0
-        };
-        if let Some(decision) = self.clipping_safety() {
-            return Ok(decision);
-        }
         if let Some(decision) = self.peak_safety(peak_guard, dt) {
             return Ok(decision);
         }
@@ -622,7 +396,6 @@ impl GainPolicy {
         // syllables: a conversation supplies trusted frames in bursts, and
         // stopping dead between them is what made the whole loop feel inert.
         if self.since_trusted > self.config.track_release_s {
-            self.low_time = 0.0;
             return Ok(self.steady("frozen_no_trusted_speech"));
         }
         Ok(self.track(features, dt))

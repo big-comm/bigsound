@@ -817,7 +817,7 @@ mod tests {
     fn pass_lifts_weak_microphone_while_talking() {
         const DT: f64 = 0.05;
         let base_db = control::wpctl_to_db(0.3);
-        let mut policy = GainPolicy::new(None, pass_config(base_db, None)).unwrap();
+        let mut policy = GainPolicy::new(pass_config(base_db, None)).unwrap();
         let mut extractor = FeatureExtractor::new();
         let mut applied_db = base_db;
         for _ in 0..40 {
