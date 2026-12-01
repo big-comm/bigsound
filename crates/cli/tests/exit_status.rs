@@ -60,11 +60,14 @@ fn statuses_follow_the_table() {
     }
 }
 
+/// Without PipeWire a command prints nothing on stdout and says why on
+/// stderr: no server answers.
 #[test]
 fn show_without_pipewire_prints_nothing() {
     let output = run(&mut alone(&["show"]));
     assert!(output.stdout.is_empty(), "{output:?}");
-    assert!(!output.stderr.is_empty(), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("not running"), "{stderr}");
 }
 
 /// The refusal comes before PipeWire is asked, so it holds without it.

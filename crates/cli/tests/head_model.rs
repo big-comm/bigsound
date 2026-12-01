@@ -3,7 +3,7 @@
 //! and the models directory holds nothing afterwards. The builder is this
 //! build's `bigsound`, found beside the running one.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 
 /// The largest SOFA file accepted, as `docs/user/en/profiles.md`
@@ -42,9 +42,8 @@ fn mkfifo(path: &Path) {
 
 #[test]
 fn hostile_files_are_refused() {
-    let scratch = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("head-model-hostile");
-    let _ = std::fs::remove_dir_all(&scratch);
-    std::fs::create_dir_all(&scratch).unwrap();
+    let temporary = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let scratch = temporary.path();
     let data_home = scratch.join("data");
     let at = |name: &str| scratch.join(name);
 
@@ -99,7 +98,6 @@ fn hostile_files_are_refused() {
             .unwrap_or_default();
         assert!(left.is_empty(), "{}: {left:?} left", path.display());
     }
-    std::fs::remove_dir_all(scratch).unwrap();
 }
 
 /// The builder parses a SOFA file only once it is confined: when it cannot
@@ -111,9 +109,8 @@ fn hostile_files_are_refused() {
     reason = "the test runs the builder itself, which waits for nothing"
 )]
 fn unconfined_builder_refuses() {
-    let scratch = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("head-model-unconfined");
-    let _ = std::fs::remove_dir_all(&scratch);
-    std::fs::create_dir_all(&scratch).unwrap();
+    let temporary = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let scratch = temporary.path();
     let sofa = scratch.join("head.sofa");
     std::fs::write(&sofa, b"not a SOFA file").unwrap();
     let out = scratch.join("out");
@@ -127,5 +124,4 @@ fn unconfined_builder_refuses() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(1), "{stderr}");
     assert!(stderr.contains("cannot be confined"), "{stderr}");
-    std::fs::remove_dir_all(scratch).unwrap();
 }

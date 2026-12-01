@@ -344,18 +344,17 @@ mod tests {
 
     #[test]
     fn clashing_slug_takes_a_number() {
-        let dir = std::env::temp_dir().join(format!("bigsound-slug-test-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
-        let first = new_preset_path(&dir, "QA Mix").unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
+        let first = new_preset_path(dir, "QA Mix").unwrap();
         assert_eq!(first, dir.join("99-user-qa-mix.json"));
         std::fs::write(&first, b"{}").unwrap();
         // A dangling link takes its name too.
         std::os::unix::fs::symlink(dir.join("missing"), dir.join("99-user-qa-mix-2.json")).unwrap();
         assert_eq!(
-            new_preset_path(&dir, "qa  mix").unwrap(),
+            new_preset_path(dir, "qa  mix").unwrap(),
             dir.join("99-user-qa-mix-3.json")
         );
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -488,9 +487,17 @@ mod tests {
             .remove("bigloud:release_ms");
         let mut unknown = missing.clone();
         unknown["params"]["bigloud:mystery"] = 1.0.into();
+        // Past the limit inside a string, so only the size check refuses it
+        // before the parser reads it.
+        let size_rule = preset_size_rule();
+        let padded = preset_json("Big", 5, Some("tv")).replacen(
+            "User-saved profile",
+            &"d".repeat(PRESET_FILE_LIMIT),
+            1,
+        );
         // Each row breaks one rule of a preset `preset_json` makes valid;
-        // a refusal over controls names the control.
-        for (json, control) in [
+        // a refusal over a control or the file's size names it.
+        for (json, named) in [
             ("[]".to_string(), None),
             (preset_json("Next", PROFILE_VERSION + 1, Some("tv")), None),
             (preset_json("No base", 5, None), None),
@@ -506,20 +513,20 @@ mod tests {
                 " ".repeat(PROFILE_FILE_LIMIT + 1) + &preset_json("Big", 5, Some("tv")),
                 None,
             ),
-            (" ".repeat(PRESET_FILE_LIMIT + 1), None),
+            (padded, Some(size_rule.as_str())),
         ] {
             let label = json.chars().take(80).collect::<String>();
             let error = parse_preset(&json).expect_err(&label);
-            if let Some(control) = control {
-                assert!(error.contains(control), "{error}");
+            if let Some(named) = named {
+                assert!(error.contains(named), "{error}");
             }
         }
     }
 
     #[test]
     fn preset_file_must_be_bounded_text() {
-        let dir = std::env::temp_dir().join(format!("bigsound-preset-read-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
         let written = |name: &str, bytes: &[u8]| {
             let path = dir.join(name);
             std::fs::write(&path, bytes).unwrap();
@@ -550,7 +557,7 @@ mod tests {
                 "not UTF-8",
                 written("latin1.json", b"{\"name\": \"F\xe1bio\"}"),
             ),
-            ("a directory", dir.clone()),
+            ("a directory", dir.to_path_buf()),
             ("a FIFO", fifo),
             ("a pipe", pipe_path),
         ] {
@@ -560,7 +567,6 @@ mod tests {
                 "{what}: {result:?}"
             );
         }
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

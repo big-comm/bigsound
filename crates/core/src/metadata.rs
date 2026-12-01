@@ -416,6 +416,21 @@ pub const FALLBACK_PLUGIN_MISSING: &str = "voxlock-plugin-missing";
 /// The [`FALLBACK`] of a microphone with no voice recorded for VoxLock.
 pub const FALLBACK_VOICE_MISSING: &str = "voxlock-voice-missing";
 
+/// The filters a [`Capturing::model`] runs, as the command line and the
+/// doctor say them: the noise model, Only my voice (`voxlock`), or the noise
+/// model then Only my voice (`dfn3-voxlock`), as the microphone app's
+/// capture pipeline names its graphs.
+pub fn describe_model(model: &str) -> String {
+    let model = crate::state::printable(model);
+    if model == "voxlock" {
+        return "only my voice".to_owned();
+    }
+    match model.strip_suffix("-voxlock") {
+        Some(noise) => format!("noise model {noise}, then only my voice"),
+        None => format!("noise model {model}"),
+    }
+}
+
 /// A [`FALLBACK`] word as the command line and the doctor say it.
 pub fn describe_fallback(word: &str) -> String {
     match word {
@@ -661,6 +676,27 @@ mod tests {
         assert_eq!(
             entry_writes(&written, BTreeMap::new(), &adjustments),
             [(MULTI_OUTPUT.to_owned(), None)]
+        );
+    }
+
+    /// An entry stays while its device is remembered, whether or not its
+    /// profile is still there to render it; only the entry of a device
+    /// neither rendered nor remembered goes.
+    #[test]
+    fn remembered_device_keeps_its_entry() {
+        let mut adjustments = Adjustments::default();
+        adjustments.remember(crate::adjustments::Adjustment {
+            device: "alsa_output.b".into(),
+            profile: "Removed preset".into(),
+            ..Default::default()
+        });
+        let written = mirror(&[
+            ("device.alsa_output.b", r#"{"graph":"chain"}"#),
+            ("device.alsa_output.unplugged", r#"{"graph":"original"}"#),
+        ]);
+        assert_eq!(
+            entry_writes(&written, BTreeMap::new(), &adjustments),
+            [("device.alsa_output.unplugged".to_owned(), None)]
         );
     }
 

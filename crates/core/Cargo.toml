@@ -31,5 +31,9 @@ serde.workspace = true
 # Exact float parsing: a preset exported and imported keeps every value.
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 
+[dev-dependencies]
+# Scratch folders a test removes however it ends.
+tempfile = "3"
+
 [lints]
 workspace = true

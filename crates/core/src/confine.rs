@@ -44,6 +44,7 @@ const ACCESS_NET_CONNECT_SEND_UDP: u64 = 1 << 3;
 /// `BPF_RET | BPF_K` of `linux/bpf_common.h`.
 const BPF_LD_W_ABS: u16 = 0x20;
 const BPF_JMP_JEQ_K: u16 = 0x15;
+const BPF_JMP_JGE_K: u16 = 0x35;
 const BPF_RET_K: u16 = 0x06;
 /// Where `struct seccomp_data` holds the system call and the architecture.
 const SECCOMP_DATA_NR: u32 = 0;
@@ -54,6 +55,9 @@ const SECCOMP_DATA_ARCH: u32 = 4;
 const AUDIT_ARCH: u32 = 0xC000_003E;
 #[cfg(target_arch = "aarch64")]
 const AUDIT_ARCH: u32 = 0xC000_00B7;
+/// `__X32_SYSCALL_BIT` of `asm/unistd.h`: an x32 call carries x86_64's
+/// architecture and its number with this bit set, which no native call has.
+const X32_SYSCALL_BIT: u32 = 0x4000_0000;
 
 /// `struct landlock_ruleset_attr`. A kernel of an older ABI reads only its
 /// first fields and accepts the rest while they are zero.
@@ -131,8 +135,8 @@ fn ruleset_for(abi: libc::c_long) -> RulesetAttr {
 
 /// The seccomp filter: `socket`, `socketpair` and `io_uring_setup`, whose
 /// rings make network calls seccomp never sees, fail with `EPERM`; a call
-/// through a foreign ABI kills the process; the rest runs.
-fn socket_filter() -> [libc::sock_filter; 9] {
+/// through a foreign ABI, x32 included, kills the process; the rest runs.
+fn socket_filter() -> [libc::sock_filter; 11] {
     let statement = |code, k| libc::sock_filter {
         code,
         jt: 0,
@@ -151,6 +155,13 @@ fn socket_filter() -> [libc::sock_filter; 9] {
         jump_if(AUDIT_ARCH, 1, 0),
         statement(BPF_RET_K, libc::SECCOMP_RET_KILL_PROCESS),
         statement(BPF_LD_W_ABS, SECCOMP_DATA_NR),
+        libc::sock_filter {
+            code: BPF_JMP_JGE_K,
+            jt: 0,
+            jf: 1,
+            k: X32_SYSCALL_BIT,
+        },
+        statement(BPF_RET_K, libc::SECCOMP_RET_KILL_PROCESS),
         jump_if(number(libc::SYS_socket), 3, 0),
         jump_if(number(libc::SYS_socketpair), 2, 0),
         jump_if(number(libc::SYS_io_uring_setup), 1, 0),
@@ -320,11 +331,44 @@ mod tests {
         }
     }
 
+    /// Guards: security refusal: x32 calls share x86_64's audit
+    /// architecture and differ by `__X32_SYSCALL_BIT` (`asm/unistd.h`), so
+    /// only their numbers tell them apart. Run in a child, which the filter
+    /// kills.
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn x32_call_kills_the_process() {
+        // SAFETY: the child calls only prctl, seccomp, syscall and _exit,
+        // which take no lock and allocate nothing, so the threads fork left
+        // behind cannot block it.
+        let child = unsafe { libc::fork() };
+        assert!(child >= 0, "fork: {}", io::Error::last_os_error());
+        if child == 0 {
+            // SAFETY: integer arguments; the filter outlives the call.
+            unsafe {
+                if libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0
+                    || deny_sockets().is_err()
+                {
+                    libc::_exit(2);
+                }
+                libc::syscall(libc::c_long::from(X32_SYSCALL_BIT) | libc::SYS_getpid);
+                libc::_exit(0);
+            }
+        }
+        let mut status = 0;
+        // SAFETY: `status` is a live integer the call writes.
+        assert_eq!(unsafe { libc::waitpid(child, &mut status, 0) }, child);
+        assert!(
+            libc::WIFSIGNALED(status) && libc::WTERMSIG(status) == libc::SIGSYS,
+            "the child ended with wait status {status:#x}"
+        );
+    }
+
     /// Restricting a thread of its own leaves the test process as it was.
     #[test]
     fn confined_thread_writes_only_its_directory() {
-        let root =
-            std::env::temp_dir().join(format!("bigsound-confine-test-{}", std::process::id()));
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path();
         let out = root.join("out");
         std::fs::create_dir_all(&out).unwrap();
         let outside = root.join("secret");
@@ -368,6 +412,5 @@ mod tests {
             assert_eq!(reached_bus, denied, "reached a local socket by its path");
         }
         assert_eq!(std::fs::read(out.join("hrir.wav")).unwrap(), b"set");
-        std::fs::remove_dir_all(root).unwrap();
     }
 }

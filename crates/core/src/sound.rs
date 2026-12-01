@@ -20,18 +20,17 @@ use crate::state_files::{Files, write};
 use bigsound_audio::{AudioCommand, AudioConnection, AudioEvent, Graph, Identity, NodeState};
 use std::time::{Duration, Instant};
 
-/// How long [`Sound::connect`] waits for the server's reading, and for
-/// BigSound's metadata objects to appear (WirePlumber may be starting).
-const PATIENCE: Duration = Duration::from_secs(2);
-
 /// How long [`Sound::publish`] waits for the graph to show its writes.
 const ECHO_WAIT: Duration = Duration::from_secs(1);
 
 /// The session manager's metadata of the default devices.
 const DEFAULT: &str = "default";
 
-/// How long a reading of a metadata object waits for WirePlumber, which
-/// owns it and answers once the work each change starts there lets it.
+/// How long [`Sound::connect`] waits for the server's reading and for
+/// BigSound's metadata objects to appear (WirePlumber may be starting), and
+/// a reading of a metadata object for WirePlumber, which owns it and answers
+/// once the work each change starts there lets it. A busy machine takes
+/// more than 2 s.
 const OWNER_WAIT: Duration = Duration::from_secs(5);
 
 /// The node of the output `listening` names by its key, in `graph`.
@@ -77,7 +76,7 @@ pub struct Sound {
 
 impl Sound {
     /// Connect as `identity`, read the graph and BigSound's runtime
-    /// metadata, waiting at most 2 s for it to appear: once that passes
+    /// metadata, waiting at most 5 s for it to appear: once that passes
     /// without it, the reading says so (see [`Sound::runtime_entries`]).
     ///
     /// # Errors
@@ -85,7 +84,7 @@ impl Sound {
     /// [`Error::Failed`] when there is no PipeWire to connect to, or it does
     /// not answer.
     pub fn connect(identity: Identity) -> Result<Self, Error> {
-        Self::connect_within(identity, PATIENCE)
+        Self::connect_within(identity, OWNER_WAIT)
     }
 
     /// [`Sound::connect`], waiting at most `patience` for PipeWire and for

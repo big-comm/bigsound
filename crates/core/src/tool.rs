@@ -42,6 +42,11 @@ impl std::fmt::Display for ToolError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ToolError::Start(e) => write!(f, "{e}"),
+            // A program that fails without a word still says how it ended.
+            ToolError::Exit { status, said } if said.is_empty() => match status {
+                Some(code) => write!(f, "ended with status {code}"),
+                None => f.write_str("ended by a signal"),
+            },
             ToolError::Exit { said, .. } | ToolError::Bound(said) => f.write_str(said),
         }
     }
@@ -113,4 +118,51 @@ pub fn output(
         });
     }
     Ok(output.stdout)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WAIT: Duration = Duration::from_secs(10);
+
+    /// A program that fails without a word is told by how it ended.
+    #[test]
+    fn silent_failure_says_how_it_ended() {
+        for (script, told) in [
+            ("exit 3", "ended with status 3"),
+            ("kill -TERM $$", "ended by a signal"),
+            ("echo ' no such file ' >&2; exit 1", "no such file"),
+        ] {
+            let error = output("sh", &["-c", script], WAIT).expect_err(script);
+            assert_eq!(error.to_string(), told, "{script}");
+        }
+    }
+
+    /// A program past its time bound is killed with what it started: a
+    /// child still holding the output pipe would keep the reading open.
+    #[test]
+    fn hung_program_killed_at_its_bound() {
+        let started = std::time::Instant::now();
+        let error = output("sh", &["-c", "sleep 30; :"], Duration::from_millis(100))
+            .expect_err("sleeps past its bound");
+        assert!(matches!(error, ToolError::Bound(_)), "{error:?}");
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "returned after {:?}",
+            started.elapsed()
+        );
+    }
+
+    /// Oracle: `head -c` prints exactly the bytes it is given.
+    #[test]
+    fn output_bounded_at_limit() {
+        let at_limit = OUTPUT_LIMIT.to_string();
+        let printed = output("head", &["-c", &at_limit, "/dev/zero"], WAIT).unwrap();
+        assert_eq!(printed.len(), OUTPUT_LIMIT);
+        let past_limit = (OUTPUT_LIMIT + 1).to_string();
+        let error = output("head", &["-c", &past_limit, "/dev/zero"], WAIT)
+            .expect_err("prints past the limit");
+        assert!(matches!(error, ToolError::Bound(_)), "{error:?}");
+    }
 }
