@@ -481,8 +481,8 @@ mod tests {
     #[test]
     fn bounded_read_refuses_links_and_oversize() {
         use std::os::unix::fs::symlink;
-        let dir = std::env::temp_dir().join(format!("bigsound-read-test-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
         let path = dir.join("profile.json");
         std::fs::write(&path, b"data").unwrap();
         assert_eq!(read_regular_file(&path, 4).unwrap(), b"data");
@@ -490,8 +490,7 @@ mod tests {
         let link = dir.join("link.json");
         symlink(&path, &link).unwrap();
         assert!(read_regular_file(&link, 10).is_err());
-        assert!(read_regular_file(&dir, 10).is_err());
-        std::fs::remove_dir_all(dir).unwrap();
+        assert!(read_regular_file(dir, 10).is_err());
     }
 
     /// No file is no chain, as on installs from before them; a newer
@@ -499,8 +498,8 @@ mod tests {
     /// kept to put back.
     #[test]
     fn microphone_chains_file_read() {
-        let dir = std::env::temp_dir().join(format!("bigsound-chains-test-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
         let path = dir.join("microphone-chains.json");
         let (chains, bytes) = read_microphone_chains(&path, false).unwrap();
         assert_eq!((chains, bytes), (MicrophoneChains::default(), None));
@@ -530,6 +529,5 @@ mod tests {
             read_microphone_chains(&path, false),
             Err(Error::Failed(_))
         ));
-        std::fs::remove_dir_all(dir).unwrap();
     }
 }

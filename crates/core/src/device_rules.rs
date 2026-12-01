@@ -184,13 +184,6 @@ mod tests {
 
     const NODE: &str = "alsa_output.pci-0000_00_1f.3.analog-stereo";
 
-    fn scratch(name: &str) -> PathBuf {
-        let directory =
-            std::env::temp_dir().join(format!("bigsound-rules-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&directory);
-        directory
-    }
-
     /// The rule WirePlumber reads: the node by its name and the one
     /// property. Oracle: `monitor.alsa.rules` in WirePlumber 0.5's
     /// documentation, and the properties `api.alsa.headroom` and
@@ -212,46 +205,46 @@ mod tests {
     /// from the other.
     #[test]
     fn rules_set_apart() {
-        let directory = scratch("apart");
-        assert!(!in_force_in(&directory, NODE, Adjustment::Headroom).unwrap());
-        set_in(&directory, NODE, Adjustment::Headroom, true).unwrap();
-        set_in(&directory, NODE, Adjustment::KeepAwake, true).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let directory = scratch.path();
+        assert!(!in_force_in(directory, NODE, Adjustment::Headroom).unwrap());
+        set_in(directory, NODE, Adjustment::Headroom, true).unwrap();
+        set_in(directory, NODE, Adjustment::KeepAwake, true).unwrap();
         assert_eq!(
-            every_in_force_in(&directory).unwrap(),
+            every_in_force_in(directory).unwrap(),
             [
                 (NODE.to_owned(), Adjustment::Headroom),
                 (NODE.to_owned(), Adjustment::KeepAwake)
             ]
         );
-        set_in(&directory, NODE, Adjustment::Headroom, false).unwrap();
-        set_in(&directory, NODE, Adjustment::Headroom, false).unwrap();
-        assert!(!in_force_in(&directory, NODE, Adjustment::Headroom).unwrap());
-        assert!(in_force_in(&directory, NODE, Adjustment::KeepAwake).unwrap());
-        let names: Vec<_> = std::fs::read_dir(&directory)
+        set_in(directory, NODE, Adjustment::Headroom, false).unwrap();
+        set_in(directory, NODE, Adjustment::Headroom, false).unwrap();
+        assert!(!in_force_in(directory, NODE, Adjustment::Headroom).unwrap());
+        assert!(in_force_in(directory, NODE, Adjustment::KeepAwake).unwrap());
+        let names: Vec<_> = std::fs::read_dir(directory)
             .unwrap()
             .map(|entry| entry.unwrap().file_name().into_string().unwrap())
             .collect();
         assert_eq!(names, [format!("52-bigsound-awake-{NODE}.conf")]);
-        std::fs::remove_dir_all(directory).unwrap();
     }
 
     /// A rule changed by hand is the person's: neither overwritten, removed
     /// nor listed as BigSound's.
     #[test]
     fn edited_rule_left_alone() {
-        let directory = scratch("edited");
-        set_in(&directory, NODE, Adjustment::Headroom, true).unwrap();
-        let path = path_in(&directory, NODE, Adjustment::Headroom).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let directory = scratch.path();
+        set_in(directory, NODE, Adjustment::Headroom, true).unwrap();
+        let path = path_in(directory, NODE, Adjustment::Headroom).unwrap();
         std::fs::write(&path, "monitor.alsa.rules = []\n").unwrap();
-        assert!(in_force_in(&directory, NODE, Adjustment::Headroom).is_err());
-        assert!(set_in(&directory, NODE, Adjustment::Headroom, false).is_err());
-        assert!(set_in(&directory, NODE, Adjustment::Headroom, true).is_err());
+        assert!(in_force_in(directory, NODE, Adjustment::Headroom).is_err());
+        assert!(set_in(directory, NODE, Adjustment::Headroom, false).is_err());
+        assert!(set_in(directory, NODE, Adjustment::Headroom, true).is_err());
         assert_eq!(
             std::fs::read_to_string(&path).unwrap(),
             "monitor.alsa.rules = []\n"
         );
-        assert!(every_in_force_in(&directory).unwrap().is_empty());
-        std::fs::remove_dir_all(directory).unwrap();
+        assert!(every_in_force_in(directory).unwrap().is_empty());
     }
 
     /// Only a sound card's node with a plain name: a quote, a path or a
@@ -259,7 +252,8 @@ mod tests {
     /// writing a rule for one leaves no file in the folder or beside it.
     #[test]
     fn node_names_refused() {
-        let root = scratch("refused");
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path();
         let directory = root.join("wireplumber.conf.d");
         std::fs::create_dir_all(&directory).unwrap();
         for node in [
@@ -282,8 +276,7 @@ mod tests {
                 .map(|entry| entry.unwrap().file_name())
                 .collect()
         };
-        assert_eq!(entries(&root), ["wireplumber.conf.d"]);
+        assert_eq!(entries(root), ["wireplumber.conf.d"]);
         assert!(entries(&directory).is_empty());
-        std::fs::remove_dir_all(root).unwrap();
     }
 }

@@ -367,8 +367,8 @@ mod tests {
     /// Restricting a thread of its own leaves the test process as it was.
     #[test]
     fn confined_thread_writes_only_its_directory() {
-        let root =
-            std::env::temp_dir().join(format!("bigsound-confine-test-{}", std::process::id()));
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path();
         let out = root.join("out");
         std::fs::create_dir_all(&out).unwrap();
         let outside = root.join("secret");
@@ -412,6 +412,5 @@ mod tests {
             assert_eq!(reached_bus, denied, "reached a local socket by its path");
         }
         assert_eq!(std::fs::read(out.join("hrir.wav")).unwrap(), b"set");
-        std::fs::remove_dir_all(root).unwrap();
     }
 }

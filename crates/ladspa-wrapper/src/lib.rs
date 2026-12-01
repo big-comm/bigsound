@@ -764,10 +764,8 @@ mod tests {
             // SAFETY: the test owns these buffers and the instance, live through the call.
             let handle = unsafe { instantiate::<Probe, 2>(std::ptr::null(), 48000) };
             assert!(!handle.is_null());
-            let dir = std::env::temp_dir().join(format!(
-                "bigsound-fault-test-{}-{entry}",
-                std::process::id()
-            ));
+            let scratch = tempfile::tempdir().unwrap();
+            let dir = scratch.path();
             let file = dir.join("faults/instance");
             probe(handle).fault_file = Some(file.clone());
             let mut input = [0.25_f32, -0.5, 1.0];
@@ -816,7 +814,6 @@ mod tests {
             // SAFETY: the test owns these buffers and the instance, live through the call.
             unsafe { cleanup::<Probe, 2>(handle) };
             assert!(!file.exists(), "{entry}: fault file left behind");
-            std::fs::remove_dir_all(dir).unwrap();
         }
     }
 }

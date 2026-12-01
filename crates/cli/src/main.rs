@@ -910,8 +910,8 @@ mod tests {
     /// was; with it the file is replaced, and a link keeps naming it.
     #[test]
     fn export_refuses_existing_entries_unless_forced() {
-        let dir = std::env::temp_dir().join(format!("bigsound-export-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
         let existing = dir.join("existing.bigsound.json");
         std::fs::write(&existing, "kept").unwrap();
         let link = dir.join("link.bigsound.json");
@@ -934,7 +934,6 @@ mod tests {
         save_export(&link, true, || Ok("{}".into())).unwrap();
         assert_eq!(read(&existing), b"{}");
         assert!(link.is_symlink());
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

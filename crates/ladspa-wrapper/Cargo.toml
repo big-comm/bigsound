@@ -11,5 +11,9 @@ repository.workspace = true
 [lib]
 name = "ladspa_wrapper"
 
+[dev-dependencies]
+# Scratch folders a test removes however it ends.
+tempfile = "3"
+
 [lints]
 workspace = true

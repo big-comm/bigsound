@@ -523,14 +523,15 @@ mod tests {
     /// anything else, a path above all, finds nothing.
     #[test]
     fn model_keys_are_sha256_hex() {
-        let models = std::env::temp_dir().join(format!("bigsound-keys-{}", std::process::id()));
+        let scratch = tempfile::tempdir().unwrap();
+        let models = scratch.path();
         let key = "a1".repeat(32);
         std::fs::create_dir_all(models.join(&key)).unwrap();
         std::fs::write(models.join(&key).join("head.sofa"), b"sofa").unwrap();
         std::fs::write(models.join(&key).join("name"), b"mine.sofa").unwrap();
         assert!(valid_sha256(&key));
         assert_eq!(
-            find_in(&models, &key).map(|sofa| sofa.name),
+            find_in(models, &key).map(|sofa| sofa.name),
             Some("mine.sofa".into())
         );
         let nested = format!("{key}/../{key}");
@@ -543,9 +544,8 @@ mod tests {
             &nested,
         ] {
             assert!(!valid_sha256(bad), "{bad}");
-            assert_eq!(find_in(&models, bad), None, "{bad}");
+            assert_eq!(find_in(models, bad), None, "{bad}");
         }
-        std::fs::remove_dir_all(models).unwrap();
     }
 
     #[test]
@@ -635,30 +635,13 @@ mod tests {
         }
     }
 
-    /// A scratch directory for one test, removed when it ends.
-    struct Scratch(PathBuf);
-
-    impl Scratch {
-        fn new(test: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("bigsound-{test}-{}", std::process::id()));
-            std::fs::create_dir(&dir).unwrap();
-            Scratch(dir)
-        }
-    }
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
     /// Guards: security refusal: a key that is no sha256 opens and builds
     /// nothing, even a path to a model's file that is there.
     #[test]
     fn hostile_keys_open_and_build_nothing() {
-        let scratch = Scratch::new("heads-keys-test");
-        std::fs::write(scratch.0.join("head.sofa"), b"sofa").unwrap();
-        let elsewhere = scratch.0.to_str().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        std::fs::write(scratch.path().join("head.sofa"), b"sofa").unwrap();
+        let elsewhere = scratch.path().to_str().unwrap();
         for bad in [elsewhere, "../../etc", "", &"A1".repeat(32)] {
             assert!(open(bad).is_err(), "opened {bad:?}");
             let built = ensure_sets(bad);
@@ -671,8 +654,8 @@ mod tests {
 
     #[test]
     fn chosen_file_must_be_bounded_regular() {
-        let scratch = Scratch::new("heads-read-test");
-        let dir = &scratch.0;
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
         let sized = |name: &str, len: usize| {
             let path = dir.join(name);
             std::fs::File::create(&path)
@@ -699,7 +682,7 @@ mod tests {
         }
         for refused in [
             fifo,
-            dir.clone(),
+            dir.to_path_buf(),
             sized("over-limit.sofa", FILE_LIMIT + 1),
             dir.join("missing.sofa"),
         ] {
@@ -756,11 +739,11 @@ mod tests {
     /// written while another thread forks can be busy when it runs.
     #[test]
     fn builder_outcome_reported_and_cleaned() {
-        let scratch = Scratch::new("heads-builder-test");
-        let models = scratch.0.join("hrtf");
-        failed_builds_leave_nothing(&scratch.0, &models);
-        let refuses = scratch.0.join("refuses");
-        built_model_whole_and_rebuilt(&scratch.0, &models, &refuses);
+        let scratch = tempfile::tempdir().unwrap();
+        let models = scratch.path().join("hrtf");
+        failed_builds_leave_nothing(scratch.path(), &models);
+        let refuses = scratch.path().join("refuses");
+        built_model_whole_and_rebuilt(scratch.path(), &models, &refuses);
     }
 
     /// A builder that refuses, fails, crashes or stalls after writing part

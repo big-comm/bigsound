@@ -344,18 +344,17 @@ mod tests {
 
     #[test]
     fn clashing_slug_takes_a_number() {
-        let dir = std::env::temp_dir().join(format!("bigsound-slug-test-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
-        let first = new_preset_path(&dir, "QA Mix").unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
+        let first = new_preset_path(dir, "QA Mix").unwrap();
         assert_eq!(first, dir.join("99-user-qa-mix.json"));
         std::fs::write(&first, b"{}").unwrap();
         // A dangling link takes its name too.
         std::os::unix::fs::symlink(dir.join("missing"), dir.join("99-user-qa-mix-2.json")).unwrap();
         assert_eq!(
-            new_preset_path(&dir, "qa  mix").unwrap(),
+            new_preset_path(dir, "qa  mix").unwrap(),
             dir.join("99-user-qa-mix-3.json")
         );
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -526,8 +525,8 @@ mod tests {
 
     #[test]
     fn preset_file_must_be_bounded_text() {
-        let dir = std::env::temp_dir().join(format!("bigsound-preset-read-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
         let written = |name: &str, bytes: &[u8]| {
             let path = dir.join(name);
             std::fs::write(&path, bytes).unwrap();
@@ -558,7 +557,7 @@ mod tests {
                 "not UTF-8",
                 written("latin1.json", b"{\"name\": \"F\xe1bio\"}"),
             ),
-            ("a directory", dir.clone()),
+            ("a directory", dir.to_path_buf()),
             ("a FIFO", fifo),
             ("a pipe", pipe_path),
         ] {
@@ -568,7 +567,6 @@ mod tests {
                 "{what}: {result:?}"
             );
         }
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

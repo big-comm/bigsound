@@ -314,6 +314,7 @@ dependencies = [
  "ladspa-wrapper",
  "libc",
  "serde_json",
+ "tempfile",
  "zbus",
 ]
 
@@ -335,6 +336,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -1218,6 +1220,9 @@ dependencies = [
 [[package]]
 name = "ladspa-wrapper"
 version = "0.8.0"
+dependencies = [
+ "tempfile",
+]
 
 [[package]]
 name = "lazy_static"
