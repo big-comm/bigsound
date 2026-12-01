@@ -74,20 +74,27 @@ printf 'Install: %d links of retired units removed, %d others and a plain file k
     "${#retired[@]}" "${#kept[@]}"
 
 # scripts/install.sh for a person: the stand-ins take the place of the build,
-# which a stub cargo skips.
-home=$root/home stubs=$root/stubs built=$root/target/release
-mkdir -p "$home" "$stubs" "$built"
+# which a stub cargo skips. The stubs are exported functions, not files on
+# PATH: bash skips a file on a noexec mount, such as /tmp when TMPDIR is
+# unset, and runs the next cargo or systemctl it finds.
+home=$root/home built=$root/target/release
+mkdir -p "$home" "$built"
 for name in bass clarity space cross eq loud deesser; do
     : >"$built/libbig_$name.so"
 done
 for program in bigsound bigsound-app biglinux-microphone-cli biglinux-microphone-probe; do
     : >"$built/$program"
 done
-for stub in cargo systemctl; do
-    printf '#!/bin/sh\nprintf "%%s\\n" "%s $*" >>"%s/stubs.log"\n' "$stub" "$root" >"$stubs/$stub"
-    chmod 755 "$stubs/$stub"
-done
-HOME=$home CARGO_TARGET_DIR=$root/target PATH=$stubs:$PATH scripts/install.sh >"$root/install.log"
+export stubs_log=$root/stubs.log
+cargo() { printf '%s\n' "cargo $*" >>"$stubs_log"; }
+systemctl() { printf '%s\n' "systemctl $*" >>"$stubs_log"; }
+export -f cargo systemctl
+bash -c 'cargo stub-check; systemctl stub-check' || :
+if [[ $(<"$stubs_log") != $'cargo stub-check\nsystemctl stub-check' ]]; then
+    echo 'a stub did not answer: install.sh would run the real program' >&2
+    exit 1
+fi
+HOME=$home CARGO_TARGET_DIR=$root/target scripts/install.sh >"$root/install.log"
 units=$home/.config/systemd/user
 for file in .local/bin/biglinux-microphone-cli .local/bin/biglinux-microphone-probe \
     .local/share/wireplumber/scripts/biglinux/echo-cancel-routing.lua \
@@ -105,7 +112,7 @@ for unit in biglinux-microphone.service biglinux-microphone-agc.service; do
         exit 1
     fi
 done
-if [[ $(<"$root/stubs.log") != *'systemctl --user enable bigsound-sync.service biglinux-microphone.service'* ]]; then
+if [[ $(<"$stubs_log") != *'systemctl --user enable bigsound-sync.service biglinux-microphone.service'* ]]; then
     echo 'install.sh did not enable biglinux-microphone.service' >&2
     exit 1
 fi
