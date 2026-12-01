@@ -882,10 +882,16 @@ def microphone_chain(gui, work):
     session.run('pw-metadata', '-n', 'bigsound-devices', '0', 'microphone', '1')
     key = wait_for(lambda: next(k for k in session.metadata().get('capturing') or {} if k.startswith(SOURCE)),
                    'the microphone told')
+    # The stand-in says VoxLock is not installed: Only my voice rests and says why.
+    standing_file = work / 'voice-print.json'
+    standing_file.write_text(json.dumps({**VOICE_PRINT, 'installed': False}), encoding='utf-8')
     view('microphones-view')
     press('Mais configurações de Microfone interno', 'toggle button')
     wait_for(lambda: accessible('Segue os filtros de todos os microfones', 'label'), 'following the app')
     assert accessible('Voltar ao padrão de Microfone interno', 'button') is None
+    wait_for(lambda: accessible('Só a minha voz: Não instalado.', 'label')
+             and not sensitive('Só a minha voz', 'switch'), 'Only my voice resting with its reason')
+    standing_file.unlink()
     # An expander offers a screen reader no action; Enter opens it from the keyboard.
     scroll_to(wait_for(lambda: topmost('Mais filtros', 'label'), 'the further filters'))
     click(topmost('Mais filtros', 'label'))
@@ -924,13 +930,22 @@ def microphone_chain(gui, work):
         press('Voltar ao padrão de Microfone interno', 'button')
         wait_for(lambda: accessible('Segue os filtros de todos os microfones', 'label'), 'following the app again')
         assert kept() == set() and entry() is None, (kept(), entry())
+        # The default chain has the compressor and the de-esser off: their amounts rest, as on Speak.
+        wait_for(lambda: not sensitive('Quanto igualar (compressor)', 'slider')
+                 and not sensitive('Quanto suavizar (de-esser)', 'slider'), 'the amounts resting with their filters')
         reached = focused_controls(keys, 44)
     print(f'ok - Tab reached {len(reached)} controls in the microphone\'s filters: {reached}', flush=True)
     for control in [('switch', 'Filtro de ruído'), ('slider', 'Intensidade'), ('switch', 'Igualar voz alta e baixa'),
-                    ('slider', 'Quanto igualar (compressor)'), ('switch', 'Suavizar o chiado do S'),
-                    ('slider', 'Quanto suavizar (de-esser)'), ('switch', 'Equalizador')]:
+                    ('switch', 'Suavizar o chiado do S'), ('switch', 'Equalizador')]:
         assert control in reached, (control, reached)
     assert any(name in ('Leve', 'Alta qualidade') for _, name in reached), reached
+    # The noise filter off rests its quality and intensity.
+    press('Filtro de ruído', 'switch')
+    wait_for(lambda: not sensitive('Intensidade', 'slider'), 'the intensity resting with the noise filter off')
+    press('Filtro de ruído', 'switch')
+    wait_for(lambda: sensitive('Intensidade', 'slider'), 'the intensity back with the noise filter')
+    press('Voltar ao padrão de Microfone interno', 'button')
+    wait_for(lambda: kept() == set(), 'following the app once more')
     session.run('pw-metadata', '-n', 'bigsound-devices', '-d', '0', 'microphone')
     wait_for(lambda: 'capturing' not in session.metadata(), 'the microphone switch off')
     return captures

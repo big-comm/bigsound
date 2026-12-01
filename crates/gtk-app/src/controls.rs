@@ -234,6 +234,13 @@ impl Slider {
         slider
     }
 
+    /// Usable while `on`: the scale and its typed number each, as AT-SPI
+    /// tells a control's own sensitivity, not its row's.
+    pub fn offer(&self, on: bool) {
+        self.scale.set_sensitive(on);
+        self.value.set_sensitive(on);
+    }
+
     /// What a screen reader says for the slider's value.
     fn describe(&self) {
         let value = self.scale.value();

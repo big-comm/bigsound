@@ -124,6 +124,9 @@ struct Filter {
     word: &'static str,
     switch: gtk::Switch,
     amount: Rc<Slider>,
+    /// The intensity's row, which rests with the filter off: GtkListBox
+    /// moves the focus only into a sensitive row.
+    amount_row: adw::PreferencesRow,
 }
 
 impl Filter {
@@ -145,11 +148,13 @@ impl Filter {
                 writer.drag(amount_word, slider.scale.value().round().to_string());
             }
         });
-        group.add(&amount_row(&amount));
+        let amount_row = amount_row(&amount);
+        group.add(&amount_row);
         Filter {
             word,
             switch,
             amount,
+            amount_row,
         }
     }
 
@@ -161,7 +166,8 @@ impl Filter {
         if fresh && !crate::mixer::held(scale) {
             scale.set_value(f64::from(amount));
         }
-        scale.set_sensitive(on);
+        self.amount_row.set_sensitive(on);
+        self.amount.offer(on);
     }
 }
 

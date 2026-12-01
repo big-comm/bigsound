@@ -12,6 +12,7 @@ use gtk::{gio, glib};
 use libadwaita as adw;
 use libadwaita::prelude::*;
 pub(crate) use recording::level;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// Whether Only my voice can be turned on here, or why that could not be
@@ -38,6 +39,31 @@ pub(crate) async fn standing() -> Standing {
     }
 }
 
+/// The last answer a page that offers Only my voice had to whether this
+/// computer can use it; `None` until one comes.
+#[derive(Default)]
+pub(crate) struct Asked {
+    pub(crate) standing: RefCell<Option<Standing>>,
+    asking: Cell<bool>,
+}
+
+impl Asked {
+    /// Ask again, unless that is being asked already; `told` runs once the
+    /// answer is kept.
+    pub(crate) fn ask(self: &Rc<Self>, told: impl FnOnce() + 'static) {
+        if self.asking.replace(true) {
+            return;
+        }
+        let asked = Rc::clone(self);
+        glib::spawn_future_local(async move {
+            let answer = standing().await;
+            asked.asking.set(false);
+            asked.standing.replace(Some(answer));
+            told();
+        });
+    }
+}
+
 /// Why Only my voice cannot be chosen, after "Only my voice:"; `None`
 /// once this computer can use it, recorded voice or not.
 pub(crate) fn unavailable(standing: &Standing) -> Option<String> {
@@ -58,6 +84,12 @@ pub(crate) fn unavailable(standing: &Standing) -> Option<String> {
 /// its name.
 pub(crate) fn unavailable_line(reason: &str) -> String {
     tr("Only my voice: {reason}.").replace("{reason}", reason)
+}
+
+/// Whether Only my voice's switch can be used: `on`, to turn it off, or
+/// once `standing` says this computer can use it.
+pub(crate) fn offered(standing: Option<&Standing>, on: bool) -> bool {
+    on || standing.is_some_and(|standing| unavailable(standing).is_none())
 }
 
 /// Name `button` `name` for a screen reader, longer than its label: GTK

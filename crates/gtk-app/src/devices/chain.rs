@@ -49,6 +49,17 @@ pub(super) struct Chain {
     controls: Vec<gtk::Widget>,
     quality: adw::ToggleGroup,
     toggles: Vec<Toggle>,
+    /// Only my voice's row, which says why it cannot be chosen.
+    voice_row: adw::ActionRow,
+    /// Whether this computer can use Only my voice, once asked.
+    asked: Rc<voice_print::Asked>,
+    /// The rows that rest while their filter, by its index in `toggles`, is
+    /// off: the noise filter's quality and intensity, the compressor's and
+    /// the de-esser's amounts. A whole row rests, as GtkListBox moves the
+    /// focus only into a sensitive one.
+    resting: Vec<(gtk::Widget, usize)>,
+    /// Whether the chain is known, so its controls can be used.
+    known: Cell<bool>,
     /// The noise filter's, the compressor's and the de-esser's intensity.
     amounts: Vec<Rc<Slider>>,
     bands: Vec<Rc<Slider>>,
@@ -103,6 +114,11 @@ fn quality_row() -> (adw::PreferencesRow, adw::ToggleGroup) {
     body.append(&quality);
     quality.set_margin_bottom(8);
     (titled_row(&title, &body), quality)
+}
+
+/// What Only my voice's row says while it can be chosen.
+fn voice_about() -> String {
+    tr("Keeps only your voice: other voices near you and the TV are removed.")
 }
 
 /// Name `expander` after its title: libadwaita names its header, and a
@@ -206,7 +222,7 @@ pub(crate) fn amount_row(slider: &Rc<Slider>) -> adw::PreferencesRow {
 /// bands, behind one row.
 fn more_filters(
     toggles: &[Toggle],
-    amounts: &[Rc<Slider>],
+    [compressor, deesser]: [&adw::PreferencesRow; 2],
     bands: &[Rc<Slider>],
 ) -> adw::ExpanderRow {
     let more = adw::ExpanderRow::builder()
@@ -222,9 +238,9 @@ fn more_filters(
         "Even out loud and quiet speech",
         "Compressor",
     ));
-    more.add_row(&amount_row(&amounts[1]));
+    more.add_row(compressor);
     more.add_row(&switch(&toggles[2], "Soften harsh S sounds", "De-esser"));
-    more.add_row(&amount_row(&amounts[2]));
+    more.add_row(deesser);
     more.add_row(&switch(
         &toggles[3],
         "Equalizer",
@@ -262,17 +278,22 @@ impl Chain {
             );
             // Without the experimental tag: the ⌄'s indent leaves no room
             // for it in a narrow window.
-            let voice = switch_row(
-                &toggles[4].switch,
-                &tr("Only my voice"),
-                &tr("Keeps only your voice: other voices near you and the TV are removed."),
-            );
+            let voice_row = switch_row(&toggles[4].switch, &tr("Only my voice"), &voice_about());
+            let [intensity, compressor, deesser] =
+                [0, 1, 2].map(|amount| amount_row(&amounts[amount]));
+            let more = more_filters(&toggles, [&compressor, &deesser], &bands);
+            let resting = vec![
+                (quality_row.clone().upcast(), 0),
+                (intensity.clone().upcast(), 0),
+                (compressor.upcast(), 1),
+                (deesser.upcast(), 2),
+            ];
             let controls: Vec<gtk::Widget> = vec![
                 filter.upcast(),
                 quality_row.upcast(),
-                amount_row(&amounts[0]).upcast(),
-                voice.upcast(),
-                more_filters(&toggles, &amounts, &bands).upcast(),
+                intensity.upcast(),
+                voice_row.clone().upcast(),
+                more.upcast(),
             ];
             let mut rows: Vec<gtk::Widget> = vec![
                 heading.state.clone().upcast(),
@@ -285,6 +306,10 @@ impl Chain {
                 controls,
                 quality,
                 toggles,
+                voice_row,
+                asked: Rc::default(),
+                resting,
+                known: Cell::new(false),
                 amounts,
                 bands,
                 owner: RefCell::new(None),
@@ -310,8 +335,15 @@ impl Chain {
                     let value = if switch.is_active() { "on" } else { "off" };
                     chain.write(switch, word, value.to_owned());
                 }
+                chain.offer();
             });
         }
+        let chain = Rc::downgrade(self);
+        self.voice_row.connect_map(move |_| {
+            if let Some(chain) = chain.upgrade() {
+                chain.check();
+            }
+        });
         let chain = Rc::downgrade(self);
         self.quality.connect_active_name_notify(move |quality| {
             if let (Some(chain), Some(model)) = (chain.upgrade(), quality.active_name()) {
@@ -329,6 +361,42 @@ impl Chain {
                 chain.heading.state.grab_focus();
             }
         });
+    }
+
+    /// Ask whether this computer can use Only my voice, unless that is
+    /// being asked already.
+    fn check(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        self.asked.ask(move || {
+            if let Some(chain) = weak.upgrade() {
+                chain.offer();
+            }
+        });
+    }
+
+    /// The controls usable as the switches stand, from their click on, as
+    /// Speak offers them: the noise filter's quality and intensity, each
+    /// amount with its filter, and Only my voice while this computer can
+    /// use it, else its row says why.
+    fn offer(&self) {
+        let on = |filter: usize| self.known.get() && self.toggles[filter].switch.is_active();
+        for (row, filter) in &self.resting {
+            row.set_sensitive(on(*filter));
+        }
+        // AT-SPI tells a control's own sensitivity, not its row's.
+        self.quality.set_sensitive(on(0));
+        for (amount, filter) in self.amounts.iter().zip([0, 1, 2]) {
+            amount.offer(on(filter));
+        }
+        let voice = &self.toggles[4].switch;
+        let standing = self.asked.standing.borrow();
+        voice.set_sensitive(voice_print::offered(standing.as_ref(), voice.is_active()));
+        let reason = standing.as_ref().and_then(voice_print::unavailable);
+        self.voice_row.set_subtitle(
+            &reason
+                .as_deref()
+                .map_or_else(voice_about, voice_print::unavailable_line),
+        );
     }
 
     /// The person turned Only my voice on with `switch`: it stays off until
@@ -444,9 +512,11 @@ impl Chain {
 
     /// Show `view`, the chain read last; `None` while it is unknown.
     fn show_view(&self, view: Option<&ChainView>) {
+        self.known.set(view.is_some());
         for row in &self.controls {
             row.set_sensitive(view.is_some());
         }
+        self.offer();
         let Some(view) = view else {
             return;
         };
@@ -485,6 +555,7 @@ impl Chain {
         }
         self.quality.set_active_name(Some(&view.model));
         self.updating.set(false);
+        self.offer();
         self.shown.replace(Some(view.clone()));
     }
 }
