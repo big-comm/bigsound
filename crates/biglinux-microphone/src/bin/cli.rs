@@ -841,13 +841,13 @@ fn show_chains(keys: &[String]) -> ExitCode {
         Ok(settings) => settings,
         Err(error) => return exit_with_error(&error.to_string()),
     };
-    let files = match bigsound_core::state_files::Files::read_strict() {
-        Ok(files) => files,
+    let chains = match bigsound_core::state_files::microphone_chains_strict() {
+        Ok(chains) => chains,
         Err(error) => return exit_with_error(&error.to_string()),
     };
     let mut shown = std::collections::BTreeMap::new();
     for key in keys {
-        match mirror::microphone_settings(&settings, &files.microphone_chains, key) {
+        match mirror::microphone_settings(&settings, &chains, key) {
             Ok((played, own)) => {
                 shown.insert(key, MicrophoneChain::of(&played).view(own));
             }

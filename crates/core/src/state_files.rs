@@ -150,18 +150,6 @@ impl Files {
         Self::read_files(false)
     }
 
-    /// The files as [`Files::read`] reads them, but a malformed one is
-    /// refused, for a reader that must not show its default as the
-    /// person's choice.
-    ///
-    /// # Errors
-    ///
-    /// Those of [`Files::read`], and [`Error::Failed`] naming a file that
-    /// cannot be parsed.
-    pub fn read_strict() -> Result<Self, Error> {
-        Self::read_files(true)
-    }
-
     /// The files as [`Files::read`] reads them; `strict`, for a writer,
     /// refuses a malformed file instead, which saving would replace with
     /// the default.
@@ -356,6 +344,18 @@ fn read_voice_programs(
         .take(VOICE_PROGRAMS_LIMIT)
         .collect();
     Ok((valid, bytes))
+}
+
+/// The microphones' own chains as the file holds them, refusing a damaged
+/// file instead of reading it as none, for a reader that must not show the
+/// default as the person's choice.
+///
+/// # Errors
+///
+/// As [`Files::read`] for this file, and [`Error::Failed`] naming it when
+/// it cannot be parsed.
+pub fn microphone_chains_strict() -> Result<MicrophoneChains, Error> {
+    read_microphone_chains(&microphone_chains_path(), true).map(|(chains, _)| chains)
 }
 
 /// The microphones' chains at `path`, and the file's bytes, `None` when
