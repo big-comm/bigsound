@@ -53,15 +53,24 @@ fn archive_as_seen(path: &Path, metadata: &std::fs::Metadata) -> io::Result<()> 
         }
         Err(error) => return Err(error),
     }
-    if !same_regular_file(metadata, &std::fs::symlink_metadata(path)?) {
+    if let Some(parent) = path.parent() {
+        std::fs::File::open(parent)?.sync_all()?;
+    }
+    // Moved aside, then checked, rather than checked, then removed: a file
+    // renamed over `path` between a check and the removal would be lost,
+    // and Linux removes no entry by descriptor.
+    let aside = path.with_added_extension("biglinux-migrating");
+    std::fs::rename(path, &aside)?;
+    let moved = std::fs::symlink_metadata(&aside)?;
+    if !same_regular_file(metadata, &moved) {
+        // Put back without replacing what may have taken the path since.
+        std::fs::hard_link(&aside, path)?;
+        std::fs::remove_file(&aside)?;
         return Err(io::Error::other(
             "legacy configuration changed during migration",
         ));
     }
-    if let Some(parent) = path.parent() {
-        std::fs::File::open(parent)?.sync_all()?;
-    }
-    std::fs::remove_file(path)?;
+    std::fs::remove_file(&aside)?;
     if let Some(parent) = path.parent() {
         std::fs::File::open(parent)?.sync_all()?;
     }
