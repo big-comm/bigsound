@@ -10,7 +10,7 @@ use pw::spa::param::ParamType;
 
 use super::watch::write_system_sounds;
 use super::{AudioCommand, Building, Watched, with_metadata};
-use crate::graph::{GlobalId, NodeKind, PortDirection};
+use crate::graph::{GlobalId, Graph, NodeKind, PortDirection};
 use crate::route::{Iec958Codec, Volume};
 use crate::tone::Reach;
 use crate::{bluetooth_codec, profile, route};
@@ -322,26 +322,28 @@ fn end(building: &Building, node: GlobalId) {
     }
 }
 
-/// Start a tone on `reach` of one output, in place of any still playing.
-///
-/// A channel the output does not have is refused: with no port of that
-/// position to link to, the tone would play nowhere.
-fn test_tone(building: &Building, device: GlobalId, reach: Reach) {
-    let target = {
-        let graph = building.graph.borrow();
-        let has_channel = match reach {
-            Reach::Channel(position) | Reach::Hearing { position, .. } => {
-                graph.volume_of(device).is_none_or(|volume| {
-                    volume.positions.is_empty() || volume.positions.contains(&position)
-                })
-            }
-            Reach::Device => true,
-        };
-        graph
-            .node(device)
-            .filter(|node| node.kind == NodeKind::Sink && has_channel)
-            .and_then(|node| node.serial)
+/// The serial of output `device` to play a tone on `reach` of. A channel the
+/// output does not have is refused: with no port of that position to link
+/// to, the tone would play nowhere.
+fn tone_target(graph: &Graph, device: GlobalId, reach: Reach) -> Option<u64> {
+    let has_channel = match reach {
+        Reach::Channel(position) | Reach::Hearing { position, .. } => {
+            graph.volume_of(device).is_none_or(|volume| {
+                volume.positions.is_empty() || volume.positions.contains(&position)
+            })
+        }
+        Reach::Device => true,
     };
+    graph
+        .node(device)
+        .filter(|node| node.kind == NodeKind::Sink && has_channel)
+        .and_then(|node| node.serial)
+}
+
+/// Start a tone on `reach` of one output, in place of any still playing
+/// (see [`tone_target`]).
+fn test_tone(building: &Building, device: GlobalId, reach: Reach) {
+    let target = tone_target(&building.graph.borrow(), device, reach);
     let core = building.core.borrow().clone();
     let (Some(target), Some(core)) = (target, core) else {
         log::info!("audio: no {reach:?} on output {device} to test");
@@ -631,4 +633,58 @@ pub(super) fn write_target(
     with_metadata(building, "default", |metadata| {
         metadata.set_property(stream, "target.object", Some("Spa:Id"), Some(&target));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A tone plays on a channel the output has, or on any channel of one
+    /// whose positions are unknown, and never on a node that is no output.
+    #[test]
+    fn tone_only_on_a_channel_the_output_has() {
+        const FL: u32 = pw::spa::sys::SPA_AUDIO_CHANNEL_FL;
+        const LFE: u32 = pw::spa::sys::SPA_AUDIO_CHANNEL_LFE;
+        let mut graph = Graph::default();
+        for (id, kind) in [
+            (1, NodeKind::Sink),
+            (2, NodeKind::Sink),
+            (3, NodeKind::Source),
+        ] {
+            graph.upsert_node(crate::Node {
+                id,
+                serial: Some(u64::from(id) + 1000),
+                kind,
+                ..crate::Node::default()
+            });
+        }
+        graph.set_volume(
+            1,
+            Volume {
+                channels: vec![1.0, 1.0],
+                positions: vec![FL, pw::spa::sys::SPA_AUDIO_CHANNEL_FR],
+                ..Volume::default()
+            },
+        );
+        let hearing = |position| Reach::Hearing {
+            position,
+            pitch: 1000.0,
+            level_db: -40.0,
+        };
+        for (device, reach, target) in [
+            (1, Reach::Channel(FL), Some(1001)),
+            (1, Reach::Channel(LFE), None),
+            (1, hearing(LFE), None),
+            (1, Reach::Device, Some(1001)),
+            (2, Reach::Channel(LFE), Some(1002)),
+            (3, Reach::Device, None),
+            (4, Reach::Device, None),
+        ] {
+            assert_eq!(
+                tone_target(&graph, device, reach),
+                target,
+                "{device} {reach:?}"
+            );
+        }
+    }
 }

@@ -1131,7 +1131,7 @@ fn read_link(id: u32, props: &DictRef) -> Option<Link> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Building, Node, NodeKind, out_of_the_plumbing, pw, read_node};
+    use super::{Building, Node, NodeKind, out_of_the_plumbing, pw, read_device, read_node};
 
     /// A `Building` with no loop and no server, for what it decides from the
     /// graph alone.
@@ -1267,6 +1267,25 @@ mod tests {
                 *pw::keys::NODE_DESCRIPTION => "Dummy Output",
             };
             assert_eq!(read_node(7, props.dict()).kind, kind, "{name}");
+        }
+    }
+
+    /// Only a sound card is a card: a webcam's `Video/Device` and a device
+    /// without a class are left out.
+    #[test]
+    fn only_audio_devices_are_cards() {
+        for (class, card) in [
+            (Some("Audio/Device"), true),
+            (Some("Video/Device"), false),
+            (None, false),
+        ] {
+            let mut props = pw::properties::properties! {
+                *pw::keys::DEVICE_DESCRIPTION => "Lenovo FHD Webcam Audio",
+            };
+            if let Some(class) = class {
+                props.insert(*pw::keys::MEDIA_CLASS, class);
+            }
+            assert_eq!(read_device(7, props.dict()).is_some(), card, "{class:?}");
         }
     }
 
