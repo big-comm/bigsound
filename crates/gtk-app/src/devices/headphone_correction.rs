@@ -150,6 +150,8 @@ impl HeadphoneCorrection {
                 &tr("Play the headphone correction on {device}").replace("{device}", device),
             )]);
         self.remove.set_visible(headphone.is_some());
+        // Under Original sound it rests with Import, which its click focuses.
+        self.remove.set_sensitive(!original);
         self.remove
             .update_property(&[gtk::accessible::Property::Label(
                 &tr("Remove the headphone correction of {device}").replace("{device}", device),

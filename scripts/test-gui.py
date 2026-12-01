@@ -1669,6 +1669,12 @@ def headphone_correction(gui, work):
     gui.cli('headphone-correction', 'import', str(apo))
     wait_for(lambda: accessible('Correção para Test Phones aplicada · 2 filtros', 'label'), 'the correction shown')
     captures = [gui.shot('output-headphone-correction')]
+    # Under Original sound the correction rests, Remove with Import and the switch.
+    gui.cli('profile', 'apply', 'original')
+    wait_for(lambda: not sensitive('Remover a correção de fone de Alto-falantes', 'button')
+             and not sensitive('Tocar a correção de fone em Alto-falantes', 'switch'), 'the correction resting')
+    gui.cli('profile', 'apply', 'BigSound')
+    wait_for(lambda: sensitive('Remover a correção de fone de Alto-falantes', 'button'), 'Remove back with BigSound')
     press('Tocar a correção de fone em Alto-falantes', 'switch')
     wait_for(lambda: (kept() or {}).get('off') is True
              and accessible('Correção para Test Phones guardada, desligada', 'label'), 'the correction turned off')

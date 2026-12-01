@@ -311,6 +311,8 @@ impl HearingTest {
                 &tr("Test my hearing with {device}").replace("{device}", device),
             )]);
         self.remove.set_visible(state.hearing.is_some());
+        // Under Original sound it rests with Start, which its click focuses.
+        self.remove.set_sensitive(!original);
         self.remove
             .update_property(&[gtk::accessible::Property::Label(
                 &tr("Remove the hearing adjustment of {device}").replace("{device}", device),
