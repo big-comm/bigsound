@@ -1,7 +1,7 @@
 //! Listen's "Improve the sound": the switch that turns processing on and off,
 //! what it does now under its title, the command that brings it back when
 //! WirePlumber did not load it, and "Type of sound", which opens the targets.
-use crate::home::text;
+use crate::home::{text, titled};
 use crate::tr;
 use gtk::prelude::*;
 
@@ -23,15 +23,8 @@ fn kind_line() -> (gtk::Button, gtk::Label) {
     let title = text(&[]);
     title.set_text(&tr("Type of sound"));
     let note = text(&["dim-label", "caption"]);
-    let words = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .hexpand(true)
-        .build();
-    words.append(&title);
-    words.append(&note);
     let line = gtk::Box::builder().spacing(12).build();
-    line.append(&words);
+    line.append(&titled(&title, &note));
     line.append(
         &gtk::Image::builder()
             .icon_name("go-next-symbolic")
@@ -54,17 +47,10 @@ impl EnhanceCard {
         let title = text(&["heading"]);
         title.set_text(&tr("Improve the sound"));
         let note = text(&["dim-label", "caption"]);
-        let words = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(2)
-            .hexpand(true)
-            .build();
-        words.append(&title);
-        words.append(&note);
         let switch = gtk::Switch::builder().valign(gtk::Align::Start).build();
         switch.update_property(&[gtk::accessible::Property::Label(&tr("Improve the sound"))]);
         let head = gtk::Box::builder().spacing(12).build();
-        head.append(&words);
+        head.append(&titled(&title, &note));
         head.append(&switch);
         let detail = text(&["monospace"]);
         detail.set_selectable(true);

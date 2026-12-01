@@ -197,16 +197,9 @@ fn voice_line() -> (gtk::Box, gtk::Switch) {
     title.set_text(&feature);
     let note_label = text(&["dim-label", "caption"]);
     note_label.set_text(&note);
-    let words = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .hexpand(true)
-        .build();
-    words.append(&experimental(&title));
-    words.append(&note_label);
     let line = gtk::Box::builder().spacing(12).build();
     line.append(&tile("avatar-default-symbolic"));
-    line.append(&words);
+    line.append(&crate::home::titled(&experimental(&title), &note_label));
     line.append(&switch);
     (line, switch)
 }

@@ -208,6 +208,18 @@ pub(crate) fn centered(words: &str, classes: &[&str]) -> gtk::Label {
     label
 }
 
+/// `title` over `note`, which take the rest of their line.
+pub(crate) fn titled(title: &impl IsA<gtk::Widget>, note: &impl IsA<gtk::Widget>) -> gtk::Box {
+    let words = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .hexpand(true)
+        .build();
+    words.append(title);
+    words.append(note);
+    words
+}
+
 /// A card's head: `lead`, then `title` over `under`, which take the
 /// rest of the line.
 pub(crate) fn card_head(
@@ -215,14 +227,8 @@ pub(crate) fn card_head(
     title: &gtk::Label,
     under: &gtk::Label,
 ) -> gtk::Box {
-    let words = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .hexpand(true)
-        .valign(gtk::Align::Center)
-        .build();
-    words.append(title);
-    words.append(under);
+    let words = titled(title, under);
+    words.set_valign(gtk::Align::Center);
     let row = gtk::Box::builder().spacing(12).build();
     row.append(lead);
     row.append(&words);
@@ -241,15 +247,8 @@ pub(crate) fn feature_line(feature: &str, note: &str) -> (gtk::Box, gtk::Switch,
     title.set_text(feature);
     let note_label = text(&["dim-label", "caption"]);
     note_label.set_text(note);
-    let words = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .hexpand(true)
-        .build();
-    words.append(&title);
-    words.append(&note_label);
     let line = gtk::Box::builder().spacing(12).build();
-    line.append(&words);
+    line.append(&titled(&title, &note_label));
     line.append(&switch);
     (line, switch, note_label)
 }
