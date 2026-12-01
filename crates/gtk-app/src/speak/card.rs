@@ -116,7 +116,8 @@ impl MicrophoneCard {
             .update_property(&[gtk::accessible::Property::Label(
                 &tr("Sound level of {device}").replace("{device}", &device),
             )]);
-        self.volume.name(&device);
+        self.volume
+            .name(in_use.is_some().then_some(device.as_str()));
         self.volume.show(
             in_use.map(|(_, node)| node.id),
             in_use.and_then(|(graph, node)| graph.volume_of(node.id)),

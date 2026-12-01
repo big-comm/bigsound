@@ -775,6 +775,12 @@ msgstr "Canais de {name}"
 msgid "Volume of {name}"
 msgstr "Volume de {name}"
 
+msgid "Volume"
+msgstr "Volume"
+
+msgid "Volume, in percent"
+msgstr "Volume, em porcentagem"
+
 msgid "Test"
 msgstr "Testar"
 

@@ -177,7 +177,7 @@ impl Recorder {
         }
         show_icon(&self.icon, &program_icons(node, player));
         let volume = graph.volume_of(node.id);
-        self.volume.name(&label);
+        self.volume.name(Some(&label));
         self.volume.show(Some(node.id), volume);
         self.sides.show(volume, &label);
         self.meter

@@ -361,6 +361,8 @@ impl Hero {
     pub fn show(&self, graph: Option<&Graph>) {
         self.stopped.set(graph.is_none());
         let Some(graph) = graph else {
+            self.volume.name(None);
+            self.volume.show(None, None);
             self.hearing.reset();
             self.said.replace(None);
             self.show_problem();
@@ -374,13 +376,12 @@ impl Hero {
         // The volume and the meter are the default sink's, a virtual one
         // included; the sound test only plays on a device.
         let sink = graph.default_sink();
-        let name = sink
-            .map(|node| naming(graph, node).name)
-            .unwrap_or_default();
-        self.volume.name(&name);
+        let name = sink.map(|node| naming(graph, node).name);
+        self.volume.name(name.as_deref());
         self.meter
             .update_property(&[gtk::accessible::Property::Label(
-                &tr("Sound level of {device}").replace("{device}", &name),
+                &tr("Sound level of {device}")
+                    .replace("{device}", name.as_deref().unwrap_or_default()),
             )]);
         self.volume.show(
             sink.map(|node| node.id),
@@ -459,7 +460,7 @@ impl Hero {
             let named = naming(graph, node);
             place.name.set_text(&named.name);
             show_icon(&place.tile, named.icons);
-            place.volume.name(&named.name);
+            place.volume.name(Some(&named.name));
             place.volume.show(Some(node.id), graph.volume_of(node.id));
         }
     }

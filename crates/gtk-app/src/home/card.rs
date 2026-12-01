@@ -110,14 +110,13 @@ impl Card {
     pub(super) fn show(&self, graph: &Graph) {
         let node = self.in_use(graph);
         self.head.show(graph);
-        let device = node
-            .map(|node| naming(graph, node).name)
-            .unwrap_or_default();
+        let device = node.map(|node| naming(graph, node).name);
         self.meter
             .update_property(&[gtk::accessible::Property::Label(
-                &tr("Sound level of {device}").replace("{device}", &device),
+                &tr("Sound level of {device}")
+                    .replace("{device}", device.as_deref().unwrap_or_default()),
             )]);
-        self.volume.name(&device);
+        self.volume.name(device.as_deref());
         self.volume.show(
             node.map(|node| node.id),
             node.and_then(|node| graph.volume_of(node.id)),
