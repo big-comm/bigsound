@@ -28,7 +28,7 @@ o perfil recusam.
 | `bigsound doctor` | Confere a instalação, os plugins e os dispositivos processados, sem mudar nada: mede as falhas de som e a carga de cada dispositivo que toca, e começa com as versões do BigSound, do PipeWire e do WirePlumber e o sistema. A saída inteira serve de relatório para pedir ajuda: os caminhos dentro da sua pasta pessoal aparecem a partir de `~`, e os endereços de rede e Bluetooth, os números de série, o nome do computador, o seu login e o seu nome saem, com uma marca no lugar. Leva uns 2 segundos quando algum dispositivo toca. Veja [Diagnóstico](troubleshooting.md). |
 | `bigsound doctor --json` | As mesmas conferências num objeto JSON, para um programa ler (veja [O relatório em JSON](#o-relatório-em-json)). |
 | `bigsound reset-faults` | Carrega de novo os plugins que falharam. Um plugin que falha fica marcado, e nenhum dispositivo carrega um grafo com ele até este comando: uma saída toca em Som original, um microfone fica sem filtro. O comando apaga as marcas e mostra o nome de cada plugin que volta. Se o plugin falhar de novo, ele é marcado de novo. |
-| `bigsound sync` | Publica de novo para o WirePlumber os ajustes que os arquivos guardam e liga ou desliga o filtro do **Voz** conforme os programas lembrados. A unidade `bigsound-sync.service` roda este comando a cada início do WirePlumber, no login e depois de um reinício; ele espera até 10 segundos o WirePlumber criar os metadados do BigSound. Sem o comando do filtro de microfone, `biglinux-microphone-cli`, o comando só avisa. |
+| `bigsound sync` | Publica de novo para o WirePlumber os ajustes que os arquivos guardam e liga ou desliga o filtro do **Voz** conforme os programas lembrados. A unidade `bigsound-sync.service` roda este comando a cada início do WirePlumber, no login e depois de um reinício; ele espera até 10 segundos o WirePlumber criar os metadados do BigSound. Quando não consegue publicar os ajustes dos microfones, ele avisa e sai com código 1, depois de publicar o resto. |
 
 ## Controles
 
@@ -260,7 +260,7 @@ problema).
 | Código | Quando |
 |---|---|
 | 0 | O comando fez o que pediu, ou `bigsound doctor` não achou problema. |
-| 1 | O pedido foi recusado ou não pôde ser feito (a mensagem diz o motivo: sem PipeWire, sem a configuração do BigSound no WirePlumber, outro programa mudando os arquivos por mais de 5 segundos, um arquivo de uma versão mais nova do BigSound, um arquivo SOFA que não serve, ou, em `bigsound voice set`, o comando do aplicativo de microfone falhando), o arquivo de `profile export` já existe, ou `bigsound doctor` achou um problema. |
+| 1 | O pedido foi recusado ou não pôde ser feito (a mensagem diz o motivo: sem PipeWire, sem a configuração do BigSound no WirePlumber, outro programa mudando os arquivos por mais de 5 segundos, um arquivo de uma versão mais nova do BigSound, um arquivo SOFA que não serve, ou, em `bigsound voice set`, o comando do aplicativo de microfone falhando), o arquivo de `profile export` já existe, `bigsound sync` não conseguiu publicar os ajustes dos microfones, ou `bigsound doctor` achou um problema. |
 | 2 | O comando foi digitado errado: comando desconhecido, argumento faltando, um valor que não é número, ou `profile export` sem nome e sem `--current` (ou com os dois, ou com `--name` sem `--current`). A mensagem mostra o uso certo. |
 
 Dois comandos são internos e não aparecem na ajuda. `bigsound notify-faults`

@@ -27,7 +27,7 @@ use, the commands that change the controls or the profile refuse.
 | `bigsound doctor` | Checks the installation, the plugins and the processed devices without changing anything: it measures the dropouts and the load of each device that plays, and starts with the versions of BigSound, PipeWire and WirePlumber and the system. The whole output serves as a report when you ask for help: paths inside your home folder show from `~`, and network and Bluetooth addresses, serial numbers, the computer name, your login and your name are removed, with a mark in their place. It takes about 2 seconds when a device plays. See [Troubleshooting](troubleshooting.md). |
 | `bigsound doctor --json` | The same checks in a JSON object, for a program to read (see [The JSON report](#the-json-report)). |
 | `bigsound reset-faults` | Loads the plugins that failed again. A plugin that fails stays marked, and no device loads a graph with it until this command: an output plays the Original sound, a microphone goes without filters. The command clears the marks and shows the name of each plugin that comes back. If the plugin fails again, it is marked again. |
-| `bigsound sync` | Publishes again to WirePlumber the settings the files keep, and turns the **Voice** filter on or off according to the remembered programs. The `bigsound-sync.service` unit runs this command at every WirePlumber start, at login and after a restart; it waits up to 10 seconds for WirePlumber to create BigSound's metadata. Without the microphone filter's command, `biglinux-microphone-cli`, the command only warns. |
+| `bigsound sync` | Publishes again to WirePlumber the settings the files keep, and turns the **Voice** filter on or off according to the remembered programs. The `bigsound-sync.service` unit runs this command at every WirePlumber start, at login and after a restart; it waits up to 10 seconds for WirePlumber to create BigSound's metadata. When the microphones' settings cannot be published, it says so and exits with status 1, after publishing the rest. |
 
 ## Controls
 
@@ -259,7 +259,7 @@ yet), `missing` (it plays without the graph, a problem), `unknown` (no
 | Status | When |
 |---|---|
 | 0 | The command did what it was asked, or `bigsound doctor` found no problem. |
-| 1 | The request was refused or could not be carried out (the message says why: no PipeWire, no BigSound configuration in WirePlumber, another program changing the files for more than 5 seconds, a file from a newer BigSound version, a SOFA file that does not work, or, in `bigsound voice set`, the microphone app's command failing), the `profile export` file already exists, or `bigsound doctor` found a problem. |
+| 1 | The request was refused or could not be carried out (the message says why: no PipeWire, no BigSound configuration in WirePlumber, another program changing the files for more than 5 seconds, a file from a newer BigSound version, a SOFA file that does not work, or, in `bigsound voice set`, the microphone app's command failing), the `profile export` file already exists, `bigsound sync` could not publish the microphones' settings, or `bigsound doctor` found a problem. |
 | 2 | The command was typed wrong: unknown command, missing argument, a value that is not a number, or `profile export` with no name and no `--current` (or with both, or with `--name` without `--current`). The message shows the correct usage. |
 
 Two commands are internal and do not appear in the help.
