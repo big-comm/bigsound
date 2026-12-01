@@ -434,6 +434,23 @@ mod tests {
     use crate::controls::depth;
     use crate::head_model::KEMAR;
 
+    /// The first files of a directory by name, up to the limit; the rest
+    /// are left out.
+    #[test]
+    fn profile_files_bounded_per_directory() {
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
+        let name = |n: usize| format!("{n:04}.json");
+        for n in 0..=DIRECTORY_LIMIT {
+            std::fs::write(dir.join(name(n)), b"{}").unwrap();
+        }
+        std::fs::write(dir.join("notes.txt"), b"").unwrap();
+        let read = profile_files(dir);
+        assert_eq!(read.len(), DIRECTORY_LIMIT);
+        assert_eq!(read.first(), Some(&dir.join(name(0))));
+        assert_eq!(read.last(), Some(&dir.join(name(DIRECTORY_LIMIT - 1))));
+    }
+
     #[test]
     fn bundled_profiles_and_defaults_obey_control_ranges() {
         for (name, _, control) in PARAMS {

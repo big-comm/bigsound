@@ -664,6 +664,27 @@ mod tests {
         );
     }
 
+    /// An entry stays while its device is remembered, whether or not its
+    /// profile is still there to render it; only the entry of a device
+    /// neither rendered nor remembered goes.
+    #[test]
+    fn remembered_device_keeps_its_entry() {
+        let mut adjustments = Adjustments::default();
+        adjustments.remember(crate::adjustments::Adjustment {
+            device: "alsa_output.b".into(),
+            profile: "Removed preset".into(),
+            ..Default::default()
+        });
+        let written = mirror(&[
+            ("device.alsa_output.b", r#"{"graph":"chain"}"#),
+            ("device.alsa_output.unplugged", r#"{"graph":"original"}"#),
+        ]);
+        assert_eq!(
+            entry_writes(&written, BTreeMap::new(), &adjustments),
+            [("device.alsa_output.unplugged".to_owned(), None)]
+        );
+    }
+
     /// A key belongs to the sink it starts with, alone or before `::` and
     /// a port, and to no sink whose name it merely starts with.
     #[test]
