@@ -1251,6 +1251,23 @@ def check_fault_blocks_microphones(s):
     print('Faults: a fault file marks the noise filter, which no microphone loads until reset-faults clears it')
 
 
+def check_entry_words(s):
+    """A microphone's entry is text a file holds: a model no graph has loads
+    the default one, and only a short word is taken as its fallback."""
+    key = f'capture.{MONO_MIC}'
+    s.set_entry(key, {'graph': 'voice', 'model': 'rnnoise', 'params': {ATTENUATION: 20}})
+    wait_for(lambda: (s.capturing() or {}).get(MONO_MIC) == {'graph': 'voice', 'model': 'dfn3'},
+             'an unknown model told as the default')
+    wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 20, 'the default graph in the microphone')
+    # Each word tells otherwise than the one before it, so each wait sees its own.
+    for word, taken in ((VOICE_MISSING, True), ('x' * 65, False), (VOICE_MISSING, True), (7, False)):
+        s.set_entry(key, {'graph': 'voice', 'model': 'dfn3', 'params': {ATTENUATION: 30}, 'fallback': word})
+        told = {'graph': 'voice', 'model': 'dfn3'} | ({'fallback': word} if taken else {})
+        wait_for(lambda told=told: (s.capturing() or {}).get(MONO_MIC) == told, f'the fallback {word!r} told')
+    s.set_entry(key, {'graph': 'voice', 'params': {ATTENUATION: 30}})
+    print('Entries: an unknown model loads the default graph; a fallback past 64 bytes or not a word is dropped')
+
+
 def check_fault_blocks_output(s):
     """A mark of BigLoud: the output in use plays Som original and says
     why; reset-faults brings the chain back."""
@@ -1406,6 +1423,7 @@ def scenario(s):
     check_route_rekeys(s)
     check_noise_floor(s)
     check_fault_blocks_microphones(s)
+    check_entry_words(s)
     check_fault_blocks_output(s)
     check_switch_off(s)
     check_default_user(s)
