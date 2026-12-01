@@ -180,11 +180,9 @@ fn read_node_props(building: &Building, core: &pw::core::CoreRc, id: GlobalId, p
     if monitor {
         building.changed(core);
     }
-    // A `Props` with no `channelVolumes` is not a level of zero; it is a node
-    // that does not keep one. Storing it would draw a slider at the bottom under
-    // a device that is playing.
-    let Some(volume) = route::volume_from_pod(param).filter(|volume| !volume.channels.is_empty())
-    else {
+    // Storing a node's missing level as zero would draw a slider at the bottom
+    // under a device that is playing.
+    let Some(volume) = route::volume_from_pod(param) else {
         return;
     };
     // Props come again for keys that are not the level, and each change
