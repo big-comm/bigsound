@@ -7,7 +7,9 @@ or `python -m unittest lib.test_metrics`.
 
 from __future__ import annotations
 
+import importlib.util
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -56,15 +58,19 @@ class GainSensitiveMetrics(unittest.TestCase):
 
     def test_score_pair_exposes_the_new_keys(self) -> None:
         try:
-            import pesq  # noqa: F401
             import pyloudnorm  # noqa: F401
         except ImportError:
-            # requirements-extra.txt brings PESQ, which score_pair calls.
-            self.skipTest("pyloudnorm or pesq not installed; score_pair needs the full metric stack")
+            self.skipTest("pyloudnorm not installed; score_pair needs the full metric stack")
         sr = 48000
         ref = np.concatenate([_sine(sr), np.zeros(sr, dtype=np.float32)])
         proc = (0.5 * ref).astype(np.float32)
-        out = metrics.score_pair(ref, proc, sr)
+        # PESQ comes from requirements-extra.txt and says nothing of these
+        # keys: without it, a stand-in scores.
+        if importlib.util.find_spec("pesq") is not None:
+            out = metrics.score_pair(ref, proc, sr)
+        else:
+            with mock.patch.object(metrics, "pesq_wb", lambda *_: float("nan")):
+                out = metrics.score_pair(ref, proc, sr)
         for key in ("clip_pct", "sdr_db", "level_delta_db", "active_speech_gain_db", "pause_residual_db"):
             self.assertIn(key, out)
         self.assertAlmostEqual(out["level_delta_db"], -6.02, delta=0.2)
