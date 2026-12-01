@@ -31,10 +31,8 @@ serde_json = "1"
 log = "0.4"
 env_logger = "0.11"
 
-# PipeWire client — registry listening, node property inspection, live
-# parameter updates (Props). libspa is re-exported by `pipewire::spa`, so
-# we don't depend on it directly until the SPA POD builder for live
-# parameter updates lands in a later stage.
+# PipeWire client: registry listening, node property inspection, live
+# parameter updates (Props). libspa comes re-exported as `pipewire::spa`.
 pipewire = { version = "0.10", features = ["v1_2_0"] }
 
 # Direct libc calls: inotify, poll, open flags and the CLI's locale.
@@ -44,8 +42,8 @@ libc = "0.2"
 # command that reads it.
 async-channel = "2"
 
-# FFT for the spectrum analyzer. `rustfft` is pure Rust, so no libffts
-# FFI to worry about — and it compiles under Miri for unit tests.
+# FFT for the spectrum analyzer. `rustfft` is pure Rust, with no FFI, and
+# compiles under Miri for unit tests.
 rustfft = "6"
 
 # gio for the settings-file watcher and preview blocking spawns; the crate

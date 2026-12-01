@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 #[derive(Parser, Debug)]
 #[command(
     name = "big-bass-cli",
-    about = "BigBass — psychoacoustic bass enhancement (offline WAV processor)"
+    about = "BigBass: psychoacoustic bass enhancement (offline WAV processor)"
 )]
 struct Cli {
     /// Input WAV file

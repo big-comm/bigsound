@@ -1,7 +1,7 @@
 -- BigSound
 --
 -- Voice cleanup: links the playback streams the person chose to
--- "output-biglinux", the sink of the Voz filter, which processing.lua
+-- "output-biglinux", the sink of the Clearer voice filter, which processing.lua
 -- makes while a stream is chosen.
 --
 -- The choices are subject-0 entries, which this hook reads each time

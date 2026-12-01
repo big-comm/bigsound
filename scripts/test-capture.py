@@ -570,7 +570,7 @@ def check_canceler(s):
 
 
 def check_reference_physical(s):
-    """A virtual sink made the default output, as the Voz filter's
+    """A virtual sink made the default output, as the Clearer voice filter's
     output-biglinux could be, or an effects sink that is no ALSA or
     Bluetooth output and does not say it is virtual: the canceler's
     reference stays on a physical output's monitor, the one the automatic
@@ -1280,7 +1280,7 @@ def check_entry_words(s):
 
 
 def check_fault_blocks_output(s):
-    """A mark of BigLoud: the output in use plays Som original and says
+    """A mark of BigLoud: the output in use plays Original sound and says
     why; reset-faults brings the chain back."""
     s.cli('enable')
     s.run('pactl', 'set-default-sink', OUTPUT)

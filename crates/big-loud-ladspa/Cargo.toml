@@ -1,6 +1,6 @@
 [package]
 name = "big-loud-ladspa"
-description = "LADSPA wrapper around BigLoud — stereo loudness shaper for PipeWire filter graphs"
+description = "LADSPA wrapper around BigLoud, stereo loudness shaper for PipeWire filter graphs"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

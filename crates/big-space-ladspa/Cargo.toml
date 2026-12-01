@@ -1,6 +1,6 @@
 [package]
 name = "big-space-ladspa"
-description = "LADSPA wrapper around BigSpace — stereo widener for PipeWire filter graphs"
+description = "LADSPA wrapper around BigSpace, stereo widener for PipeWire filter graphs"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

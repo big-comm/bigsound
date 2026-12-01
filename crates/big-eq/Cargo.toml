@@ -1,6 +1,6 @@
 [package]
 name = "big-eq"
-description = "Six-band equalizer with click-free gain ramps — BigSound module ahead of BigLoud"
+description = "Six-band equalizer with click-free gain ramps, BigSound module ahead of BigLoud"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

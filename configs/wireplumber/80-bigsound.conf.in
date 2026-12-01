@@ -1,4 +1,4 @@
-# BigSound — runs the BigSound chain inside every ALSA and Bluetooth output
+# BigSound runs its chain inside every ALSA and Bluetooth output
 # while processing is on: no virtual sink is added, and the output the user
 # chooses stays the output. scripts/bigsound/processing.lua loads the graph
 # below into each output's converter, and into an echo canceler's
@@ -6,12 +6,12 @@
 # metadata is true, and sets each graph's controls from the output's entry
 # in that metadata, which BigSound's programs write, or from the profile Automatic
 # picks for it (bigsound.rules and bigsound.profiles below). An output in
-# Som original gets no graph, or on Bluetooth the limiter graph below.
+# Original sound gets no graph, or on Bluetooth the limiter graph below.
 # While the "microphone" key is "1", every ALSA microphone gets the noise
 # filter of bigsound.capture-graphs below in its converter. The echo
 # canceler of bigsound.echo-cancel below loads inside WirePlumber while the
-# "echo-cancel" key asks for it, and the Voz filter of bigsound.voice-filter
-# while Voz sends a stream through it.
+# "echo-cancel" key asks for it, and the Clearer voice filter of bigsound.voice-filter
+# while Clearer voice sends a stream through it.
 #
 # Chain:
 #   device input (FL) ─┐
@@ -26,19 +26,19 @@
 #   sets align, so they blend)
 #
 # Modules:
-#   BigBass    — psychoacoustic bass enhancement (missing fundamental)
-#   BigClarity — treble exciter (odd-order harmonics for sparkle)
-#   BigSpace   — stereo widening (Mid/Side) with bass-keep-mono safety
-#   BigCross   — Bauer crossfeed (out-of-head soundstage on headphones)
-#   HRTF       — a speaker pair to both ears, from the SADIE II HRIRs of
-#                one head model at one angle: natural (neutral center),
-#                intense (headphone voicing) or separated (the headphone
-#                voicing in the center, the head's own crosstalk at the
-#                sides), blended with the dry sound
-#   BigEq      — low shelf, four peaks and high shelf, ahead of the limiter
-#   Correction — the device's headphone correction, one instance per ear
-#                (big_correction, in BigEq's library): flat without one
-#   BigLoud    — stereo-linked compressor + limiter (FxSound-style loudness)
+#   BigBass:    psychoacoustic bass enhancement (missing fundamental)
+#   BigClarity: treble exciter (the 2nd harmonic of the high-mid band)
+#   BigSpace:   stereo widening (Mid/Side) with bass-keep-mono safety
+#   BigCross:   Bauer crossfeed (out-of-head soundstage on headphones)
+#   HRTF:       a speaker pair to both ears, from the SADIE II HRIRs of
+#               one head model at one angle: natural (neutral center),
+#               intense (headphone voicing) or separated (the headphone
+#               voicing in the center, the head's own crosstalk at the
+#               sides), blended with the dry sound
+#   BigEq:      low shelf, four peaks and high shelf, ahead of the limiter
+#   Correction: the device's headphone correction, one instance per ear
+#               (big_correction, in BigEq's library): flat without one
+#   BigLoud:    stereo-linked compressor + limiter (FxSound-style loudness)
 #
 # The PKGBUILD and install.sh substitute the absolute .so and HRIR paths.
 # PipeWire loads a LADSPA plugin a converter graph names only from its
@@ -49,13 +49,13 @@ wireplumber.components = [
     {
         name = bigsound/processing.lua, type = script/lua
         provides = hooks.bigsound.processing
-        # The echo canceler and the Voz filter it loads live in
+        # The echo canceler and the Clearer voice filter it loads live in
         # WirePlumber's client context.
         requires = [ support.client-context ]
     }
     # Voice cleanup: the programs remembered, in the "bigsound-devices"
     # metadata, and the streams the window chose, in the "bigsound"
-    # metadata, play through the Voz filter processing.lua loads; the
+    # metadata, play through the Clearer voice filter processing.lua loads; the
     # hook links them there.
     {
         name = metadata.lua, type = script/lua
@@ -358,10 +358,10 @@ bigsound.filter-graph = {
     # when it has a mixer. Mapping it into BigLoud as well applied it twice.
 }
 
-# Som original on a Bluetooth output: BigLoud alone, the compressor at
+# Original sound on a Bluetooth output: BigLoud alone, the compressor at
 # unity and the limiter on at -1.5 dBTP, below where SBC, aptX and AAC
 # clip. It adds the limiter's 1.6 ms of lookahead and nothing else; no
-# entry sets these controls. Other outputs in Som original get no
+# entry sets these controls. Other outputs in Original sound get no
 # graph at all.
 bigsound.limiter-graph = {
     nodes = [
@@ -407,10 +407,10 @@ bigsound.sync-graph = {
 
 # What an output's graph holds whatever its entry or profile asks, by the
 # output's device.api: each control in "max" at most its value, each in
-# "min" at least, and in Som original the "original" graph. Bluetooth
+# "min" at least, and in Original sound the "original" graph. Bluetooth
 # codecs clip a full-scale signal, SBC and aptX above 0 and -0.5 dBTP, AAC
 # above -1.5 dBTP: a Bluetooth output keeps its limiter on, its ceiling at
-# most -1.5 dB, and in Som original the limiter graph above.
+# most -1.5 dB, and in Original sound the limiter graph above.
 bigsound.device-caps = {
     "bluez5": {
         "max": { "bigloud:ceiling_db": -1.5 },
@@ -431,7 +431,7 @@ bigsound.device-caps = {
 # hpf_pre and hpf are two Butterworth high-passes (24 dB/oct), at 5 Hz
 # while the high-pass is off; voice is the noise model; gate is PipeWire's
 # builtin noisegate, its thresholds at 0 (always open) while the gate is
-# off. Only the Voz filter, which plays these graphs too, sets the
+# off. Only the Clearer voice filter, which plays these graphs too, sets the
 # high-pass and the gate: a microphone keeps both open. eq1 … eq10 are
 # peaking bands at 0 dB while the equalizer is off; deesser is BigDeEsser,
 # which compresses the 5 to 9 kHz band of the "s" alone, at ratio 1 (a
@@ -458,7 +458,7 @@ bigsound.device-caps = {
 # is the denoiser's delay before it. After a denoiser it runs the gate in
 # the denoiser's place, whose look-ahead would add to the delay. The
 # microphone app names these graphs only while the plugin is installed and
-# a voice is recorded, and the Voz filter never.
+# a voice is recorded, and the Clearer voice filter never.
 bigsound.capture-graphs = {
     default = dfn3
     models = {
@@ -1165,7 +1165,7 @@ bigsound.capture-graphs = {
 # last rule that matches it, as bigsound.rules matches outputs
 # ("route.name" is the Route its card records it through), else what the
 # "capture" entry of every microphone says. A card in its pro-audio
-# profile is set up for recording: Som original.
+# profile is set up for recording: Original sound.
 bigsound.capture-rules = [
     {
         matches = [
@@ -1213,7 +1213,7 @@ bigsound.echo-cancel = {
     }
 }
 
-# The Voz filter processing.lua loads while Voz sends a stream through it
+# The Clearer voice filter processing.lua loads while Clearer voice sends a stream through it
 # and the "voice-filter" entry allows it: the sink, which voice-cleanup.lua
 # links the chosen streams to, and libpipewire-module-filter-chain inside
 # WirePlumber, which reads the sink's monitor, runs the voice graph of the
@@ -1310,7 +1310,7 @@ bigsound.rules = [
         ]
         actions = { profile = "Headphones" }
     }
-    # Som original: a card in its pro-audio profile is set up for
+    # Original sound: a card in its pro-audio profile is set up for
     # recording, unless the person said it is a headphone.
     {
         matches = [

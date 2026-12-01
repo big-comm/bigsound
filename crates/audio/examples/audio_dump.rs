@@ -20,7 +20,7 @@ const BIGSOUND: Identity = Identity {
 
 fn main() {
     let audio = AudioConnection::spawn(BIGSOUND);
-    println!("reading the graph — Ctrl+C to stop");
+    println!("reading the graph; Ctrl+C stops");
     // `--meter <name>[,<name>]` watches those nodes' levels, which is how the tap
     // is checked against a signal somebody can hear.
     //

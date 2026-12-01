@@ -1,6 +1,6 @@
 [package]
 name = "big-bass-ladspa"
-description = "LADSPA wrapper around the BigBass DSP — loaded by PipeWire filter graphs"
+description = "LADSPA wrapper around the BigBass DSP, loaded by PipeWire filter graphs"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

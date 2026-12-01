@@ -64,11 +64,11 @@ end
 
 -- ── On-demand AEC gate ──────────────────────────────────────────────
 -- The AEC module's streams share one `node.link-group`, so a linked
--- reference tap (`echo-cancel-sink`) drags the whole group — including
--- `echo-cancel-capture` and the physical microphone it is linked to —
+-- reference tap (`echo-cancel-sink`) drags the whole group, including
+-- `echo-cancel-capture` and the physical microphone it is linked to,
 -- into RUNNING whenever anything plays audio. Verified on PipeWire
 -- 1.6.6: with the module linked and the speaker monitor busy, a
--- suspended mic wakes and the WebRTC APM processes even though no app
+-- suspended mic wakes and the canceler processes even though no app
 -- records. The gate below keeps both AEC streams *unlinked* until at
 -- least one real recording stream exists, so the mic and the canceler
 -- idle at zero cost; a rescan relinks them the moment recording starts.
@@ -518,8 +518,8 @@ SimpleEventHook {
     end
     local source = event:get_source ()
     -- Only the closed→open transition needs this. With another recorder
-    -- already open the AEC is linked, and `linking/rescan-trigger` — which
-    -- this hook runs before — schedules a rescan for the new linkable
+    -- already open the AEC is linked, and `linking/rescan-trigger`, which
+    -- this hook runs before, schedules a rescan for the new linkable
     -- anyway, so every extra recorder was paying for a second full pass.
     local om = source:call ("get-object-manager", "session-item")
     if has_real_capture_consumer (om, si.id) then

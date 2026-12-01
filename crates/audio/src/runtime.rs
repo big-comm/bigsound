@@ -891,7 +891,7 @@ fn core_errored(
     // Anything else is still fatal, because anything else is the socket rather
     // than one object on it.
     if res == -NO_SUCH_OBJECT {
-        log::info!("audio: {message} — an object went before we let go of it");
+        log::info!("audio: {message}: an object went before we let go of it");
         return;
     }
     let _ = building.events.send(AudioEvent::Unavailable {

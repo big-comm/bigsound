@@ -1,6 +1,6 @@
 [package]
 name = "big-bass"
-description = "Psychoacoustic bass enhancement DSP — first module of BigSound"
+description = "Psychoacoustic bass enhancement DSP, first module of BigSound"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

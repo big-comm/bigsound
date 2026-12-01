@@ -1,6 +1,6 @@
 [package]
 name = "big-deesser-ladspa"
-description = "LADSPA wrapper around BigDeEsser — mono de-esser for the microphone's filter graph"
+description = "LADSPA wrapper around BigDeEsser, mono de-esser for the microphone's filter graph"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

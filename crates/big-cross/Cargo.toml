@@ -1,6 +1,6 @@
 [package]
 name = "big-cross"
-description = "Stereo crossfeed (Bauer-style) — fifth BigSound module, Atmos-on-headphones psychoacoustic feel"
+description = "Stereo crossfeed (Bauer-style), fifth BigSound module, Atmos-on-headphones psychoacoustic feel"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
