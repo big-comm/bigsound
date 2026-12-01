@@ -1084,10 +1084,12 @@ def voice_scenario(m):
     check_remembered_browser(m, a, b)
     check_chain_stream_stays(m)
     check_filter_settings(m)
-    check_filter_finite_controls(m)
     check_filter_default(m)
     check_filter_fault(m)
     check_voice_canary(m)
+    # After the canary: the entry it writes, read back through pw-dump's rounding,
+    # never matches WirePlumber's saved copy the canary waits for.
+    check_filter_finite_controls(m)
     check_voice_restarts(m, c)
 
 
