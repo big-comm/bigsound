@@ -32,6 +32,9 @@ const TEXT_LIMIT: usize = 200;
 const ART_URL_LIMIT: usize = 8192;
 /// How long a desktop entry's name looked up can be.
 const DESKTOP_ENTRY_LIMIT: usize = 255;
+/// How long reading one player may take: players are read one after
+/// another, and the signals wait for them.
+const PLAYER_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 /// How many parents up a stream's process is looked for: a browser plays
 /// from a child of the process that publishes its player.
 const ANCESTRY: usize = 6;
@@ -327,8 +330,8 @@ async fn add_player(
     dbus: &zbus::fdo::DBusProxy<'_>,
     bus: &str,
 ) {
-    match read_player(connection, dbus, bus).await {
-        Ok((owner, player)) => {
+    match glib::future_with_timeout(PLAYER_WAIT, read_player(connection, dbus, bus)).await {
+        Ok(Ok((owner, player))) => {
             if let Some(players) = weak.upgrade() {
                 let mut list = players.players.borrow_mut();
                 if list.len() < PLAYERS_LIMIT {
@@ -336,7 +339,8 @@ async fn add_player(
                 }
             }
         }
-        Err(error) => eprintln!("bigsound-app: media player {bus}: {error}"),
+        Ok(Err(error)) => eprintln!("bigsound-app: media player {bus}: {error}"),
+        Err(_) => eprintln!("bigsound-app: media player {bus} did not answer in {PLAYER_WAIT:?}"),
     }
 }
 
@@ -551,6 +555,58 @@ mod tests {
             assert_eq!(desktop_entry(name).is_some(), valid, "{name}");
         }
         assert!(desktop_entry(&"a".repeat(DESKTOP_ENTRY_LIMIT + 1)).is_none());
+    }
+
+    /// Guards: regression: players are read one after another, so a player
+    /// that owns its name and never answers must not hold the others.
+    #[test]
+    fn frozen_player_skipped() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("bus.conf");
+        std::fs::write(
+            &config,
+            format!(
+                "<busconfig><type>session</type><listen>unix:tmpdir={}</listen>\
+                 <policy context=\"default\"><allow send_destination=\"*\"/>\
+                 <allow receive_sender=\"*\"/><allow own=\"*\"/></policy></busconfig>",
+                dir.path().display()
+            ),
+        )
+        .unwrap();
+        let mut daemon = std::process::Command::new("dbus-daemon")
+            .arg(format!("--config-file={}", config.display()))
+            .args(["--nofork", "--print-address=1"])
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("dbus-daemon runs");
+        let mut address = String::new();
+        std::io::BufRead::read_line(
+            &mut std::io::BufReader::new(daemon.stdout.take().unwrap()),
+            &mut address,
+        )
+        .unwrap();
+        let name = "org.mpris.MediaPlayer2.frozen";
+        let read = glib::MainContext::new().block_on(async {
+            // A connection with a name and no object server answers no call.
+            let _frozen = zbus::connection::Builder::address(address.trim())
+                .name(name)
+                .build()
+                .await?;
+            let connection = zbus::connection::Builder::address(address.trim())
+                .build()
+                .await?;
+            let dbus = zbus::fdo::DBusProxy::new(&connection).await?;
+            let players = Players::new();
+            let added = glib::future_with_timeout(
+                std::time::Duration::from_secs(10),
+                add_player(&Rc::downgrade(&players), &connection, &dbus, name),
+            )
+            .await;
+            zbus::Result::Ok((added, players.players.borrow().len()))
+        });
+        daemon.kill().unwrap();
+        daemon.wait().unwrap();
+        assert_eq!(read.unwrap(), (Ok(()), 0));
     }
 
     #[test]
