@@ -1185,7 +1185,7 @@ def speak_page(gui, work):
                 (True, 'speakers'): 'Quem está na chamada não ouve a própria voz de volta',
                 (False, 'off'): 'Parado', (False, 'headphones'): 'Desligado com fones',
                 (False, 'no-microphone'): 'Parado: nenhum microfone em uso',
-                (False, 'fault'): 'Falhou: tente de novo em Ouvir',
+                (False, 'fault'): 'Parou de funcionar: use Tentar de novo acima',
                 (False, 'failed'): 'Não conseguiu iniciar'}
 
     def saved(*path):
