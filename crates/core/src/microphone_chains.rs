@@ -96,7 +96,8 @@ impl MicrophoneChains {
     /// # Errors
     ///
     /// [`Error::Refused`] for a key no microphone has;
-    /// [`Error::LimitsExceeded`] for a new one past [`LIMIT`].
+    /// [`Error::LimitsExceeded`] for a new one past [`LIMIT`], or for one the
+    /// file could not hold within [`FILE_LIMIT`], which its reader refuses.
     pub fn set(&mut self, key: &str, chain: Chain) -> Result<(), Error> {
         if !valid_key(key) {
             return Err(Error::Refused(
@@ -108,7 +109,16 @@ impl MicrophoneChains {
                 "at most {LIMIT} microphones keep their own settings"
             )));
         }
-        self.0.insert(key.to_owned(), chain);
+        let before = self.0.insert(key.to_owned(), chain);
+        if self.to_json().len() > FILE_LIMIT {
+            match before {
+                Some(before) => self.0.insert(key.to_owned(), before),
+                None => self.0.remove(key),
+            };
+            return Err(Error::LimitsExceeded(format!(
+                "the microphones' own settings would pass {FILE_LIMIT} bytes"
+            )));
+        }
         Ok(())
     }
 
@@ -528,5 +538,21 @@ mod tests {
         ] {
             assert!(view.get(word).is_some(), "{word}");
         }
+    }
+
+    /// A chain that would make the file larger than its reader takes is
+    /// refused, and the earlier chain stays.
+    #[test]
+    fn oversized_chain_refused() {
+        let mut chains = MicrophoneChains::default();
+        let small: Chain = serde_json::from_str(r#"{"denoiser": true}"#).unwrap();
+        chains.set("mic", small.clone()).unwrap();
+        let mut large = Chain::new();
+        large.insert("x".into(), "y".repeat(FILE_LIMIT).into());
+        assert!(matches!(
+            chains.set("mic", large),
+            Err(Error::LimitsExceeded(_))
+        ));
+        assert_eq!(chains.get("mic"), Some(&small));
     }
 }
