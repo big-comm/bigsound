@@ -11,7 +11,6 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::config::NoiseModel;
 use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 
 const ISOLATE: &str = "/usr/bin/voxlock-isolate";
@@ -52,11 +51,7 @@ pub fn measured() -> Result<f64, String> {
     let cache = big_os_kit::settings::cache_home_checked()
         .ok_or("no cache directory")?
         .join("biglinux-microphone/voxlock-speed.json");
-    measured_with(
-        &cache,
-        Path::new(NoiseModel::Voxlock.plugin_and_label().0),
-        measure,
-    )
+    measured_with(&cache, Path::new(super::PLUGIN), measure)
 }
 
 /// [`measured`] for the plugin file `plugin`, kept in `cache`, running

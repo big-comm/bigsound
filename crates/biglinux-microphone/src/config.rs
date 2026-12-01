@@ -157,10 +157,8 @@ impl AppSettings {
         let mut settings: Self = serde_json::from_value(value)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
         settings.ui.output_filter_notice |= retired_global_filter;
-        // The Voice filter runs the denoisers only.
-        if settings.output_filter.noise_reduction.model == NoiseModel::Voxlock {
-            settings.output_filter.noise_reduction.model = NoiseModel::default();
-        }
+        // Only my voice is a microphone's alone.
+        settings.output_filter.noise_reduction.only_my_voice = false;
         settings.equalizer.normalize();
         settings.output_filter.equalizer.normalize();
         Ok(settings)
@@ -205,10 +203,6 @@ impl AppSettings {
 
 #[cfg(test)]
 mod tests {
-    #![expect(
-        clippy::disallowed_methods,
-        reason = "tests read only files they made, the repository holds or /proc shows"
-    )]
     use super::*;
     use tempfile::tempdir;
 
@@ -263,35 +257,29 @@ mod tests {
         assert!((settings.noise_reduction.strength - 0.5).abs() < f32::EPSILON);
     }
 
-    /// VoxLock is saved as 14 for the microphone and one microphone's own
-    /// chain, and a Voice filter that names it loads as the default denoiser.
+    /// Only my voice is kept for the microphone and one microphone's own
+    /// chain, and a Voice filter that names it loads without it.
     #[test]
-    fn voxlock_saved_for_microphones_only() {
+    fn only_my_voice_saved_for_microphones_only() {
         let dir = tempdir().unwrap();
         let path = dir.path().join("settings.json");
         atomic_write_private(
             &path,
-            br#"{"noise_reduction":{"model":14},
-                "output_filter":{"noise_reduction":{"model":14}}}"#,
+            br#"{"noise_reduction":{"only_my_voice":true},
+                "output_filter":{"noise_reduction":{"only_my_voice":true}}}"#,
         )
         .unwrap();
         let settings = AppSettings::load_from_strict(&path).unwrap();
-        assert_eq!(settings.noise_reduction.model, NoiseModel::Voxlock);
-        assert_eq!(
-            settings.output_filter.noise_reduction.model,
-            NoiseModel::Dfn3
-        );
+        assert!(settings.noise_reduction.only_my_voice);
+        assert!(!settings.output_filter.noise_reduction.only_my_voice);
         settings.save_to(&path).unwrap();
-        let saved: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(saved["noise_reduction"]["model"], 14);
         assert_eq!(AppSettings::load_from_strict(&path).unwrap(), settings);
 
         let chain = MicrophoneChain::of(&settings);
         let kept = chain.to_chain();
-        assert_eq!(kept["noise_reduction"]["model"], 14);
+        assert_eq!(kept["noise_reduction"]["only_my_voice"], true);
         assert_eq!(MicrophoneChain::parse(&kept).unwrap(), chain);
-        assert_eq!(chain.view(true).model, "voxlock");
+        assert!(chain.view(true).only_my_voice);
     }
 
     #[test]

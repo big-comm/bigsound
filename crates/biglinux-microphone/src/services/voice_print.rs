@@ -1,22 +1,31 @@
 //! VoxLock's voice: the recording of one person's voice that the plugin
 //! `voxlock_native_raw` reads as each instance starts, and keeps apart from
-//! every other voice and the noise. The plugin is optional
+//! every other voice, which is Only my voice. The plugin is optional
 //! (`voxlock-native`), reads `voxlock-native/voice.f32` under the data home,
 //! raw f32 little-endian 16 kHz mono of 3 to 30 s, and, finding none, learns
 //! whoever speaks first: so a microphone plays VoxLock only while both are
-//! there (see `missing`), and choosing it also asks a CPU that separates
+//! there (see `missing`), and turning it on also asks a CPU that separates
 //! faster than the audio arrives (see `realtime`).
 
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::config::AppSettings;
 use crate::config::storage::SettingsLock;
-use crate::config::{AppSettings, NoiseModel};
 use crate::pipeline::capture::Missing;
 
 pub mod realtime;
 pub mod recording;
+
+/// VoxLock's shared object, which the optional package installs.
+pub const PLUGIN: &str = "/usr/lib/ladspa/libvoxlock.so";
+
+/// Whether VoxLock's plugin is installed (one `stat`).
+#[must_use]
+pub fn installed() -> bool {
+    Path::new(PLUGIN).is_file()
+}
 
 /// The voice file's sample rate.
 pub const RATE: usize = 16_000;
@@ -48,7 +57,7 @@ pub fn recorded(path: &Path) -> bool {
 /// voice are there.
 #[must_use]
 pub fn missing() -> Option<Missing> {
-    if !NoiseModel::Voxlock.plugin_available() {
+    if !installed() {
         Some(Missing::Plugin)
     } else if voice_file().is_some_and(|path| recorded(&path)) {
         None
@@ -57,14 +66,10 @@ pub fn missing() -> Option<Missing> {
     }
 }
 
-/// `settings` without VoxLock as the model every microphone follows; true
-/// when that changed them.
+/// `settings` with Only my voice off for every microphone that follows
+/// them; true when that changed them.
 fn forget_voxlock(settings: &mut AppSettings) -> bool {
-    let chose = settings.noise_reduction.model == NoiseModel::Voxlock;
-    if chose {
-        settings.noise_reduction.model = NoiseModel::Dfn3;
-    }
-    chose
+    std::mem::take(&mut settings.noise_reduction.only_my_voice)
 }
 
 /// Remove the voice file `path`; one that is not there is removed already.
@@ -75,8 +80,8 @@ fn remove_voice(path: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Forget the voice. First every chain that chose VoxLock chooses DFN3, the
-/// one every microphone follows and each microphone's own, and that is
+/// Forget the voice. First every chain turns Only my voice off, the one
+/// every microphone follows and each microphone's own, and that is
 /// published; the file goes last, as a graph still on VoxLock without it
 /// would keep whoever speaks next.
 ///
@@ -99,7 +104,8 @@ pub fn delete() -> Result<(), String> {
     remove_voice(&path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Whether VoxLock can be chosen here, as `voice-print show` prints it.
+/// Whether Only my voice can be turned on here, as `voice-print show`
+/// prints it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Standing {
     /// The plugin's file is installed.
@@ -120,7 +126,7 @@ pub struct Standing {
 /// updated runs the measurement, which takes a few seconds.
 #[must_use]
 pub fn standing() -> Standing {
-    let installed = NoiseModel::Voxlock.plugin_available();
+    let installed = installed();
     let measured = installed.then(realtime::measured);
     let cost = measured
         .as_ref()
@@ -135,7 +141,7 @@ pub fn standing() -> Standing {
     }
 }
 
-/// Why VoxLock cannot be chosen here.
+/// Why Only my voice cannot be turned on here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unready {
     NotInstalled,
@@ -166,7 +172,7 @@ impl Unready {
 }
 
 impl Standing {
-    /// What keeps VoxLock from being chosen, the first of: no plugin, a CPU
+    /// What keeps Only my voice from turning on, the first of: no plugin, a CPU
     /// that is not known to run it in real time, no voice. Without a voice
     /// the plugin would keep whoever speaks first.
     #[must_use]
@@ -228,19 +234,23 @@ mod tests {
         }
     }
 
-    /// Deleting the voice moves the shared model off VoxLock and leaves
-    /// any other choice alone; the file goes, and going twice is no error.
+    /// Deleting the voice turns the shared Only my voice off and leaves the
+    /// noise filter alone; the file goes, and going twice is no error.
     #[test]
     fn deleted_voice_leaves_no_voxlock() {
         let mut settings = AppSettings::default();
-        settings.noise_reduction.model = NoiseModel::Voxlock;
+        settings.noise_reduction.only_my_voice = true;
         settings.noise_reduction.strength = 0.4;
+        let noise = settings.noise_reduction.clone();
         assert!(forget_voxlock(&mut settings));
-        assert_eq!(settings.noise_reduction.model, NoiseModel::Dfn3);
-        assert!((settings.noise_reduction.strength - 0.4).abs() < f32::EPSILON);
-        settings.noise_reduction.model = NoiseModel::Dpdfnet;
+        assert_eq!(
+            settings.noise_reduction,
+            crate::config::NoiseReductionConfig {
+                only_my_voice: false,
+                ..noise
+            }
+        );
         assert!(!forget_voxlock(&mut settings));
-        assert_eq!(settings.noise_reduction.model, NoiseModel::Dpdfnet);
 
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("voice.f32");

@@ -237,7 +237,7 @@ fn hosts(dump: &[serde_json::Value]) -> Vec<(&'static str, u64)> {
 
 /// VoxLock's plugin, which an optional package ships: without its file the
 /// drop-in's graph of it is never asked for, and that is no problem.
-const OPTIONAL_PLUGIN: &str = "/usr/lib/ladspa/libvoxlock.so";
+const OPTIONAL_PLUGIN: &str = biglinux_microphone::services::voice_print::PLUGIN;
 
 /// `plugins` without the optional one while its file is not there, as
 /// `exists` tells.

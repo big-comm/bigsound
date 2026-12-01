@@ -116,8 +116,9 @@
 --                            "canceller": true, "fallback": <word> }, ... }
 --
 -- where "canceller" says the echo canceler's converter holds the graph,
--- and "fallback" is the entry's: why its model is not the one the person
--- chose (VoxLock without its plugin or a recorded voice plays DFN3).
+-- and "fallback" is the entry's: why its graph is not the one the person
+-- chose (Only my voice without VoxLock's plugin or a recorded voice plays
+-- the noise filter alone).
 --
 -- The script hosts the echo canceler, libpipewire-module-echo-cancel
 -- loaded inside WirePlumber with the "bigsound.echo-cancel" section's

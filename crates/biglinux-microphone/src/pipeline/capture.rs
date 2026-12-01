@@ -18,8 +18,10 @@
 //!
 //! - the noise model and its strength, voice gate, quiet pauses and
 //!   silence floor onto `voice:`, as the old chain's denoiser took them,
-//!   except its startup mute, which the graph's text holds at 0; VoxLock
-//!   takes the voice gate alone, on its `Raw` input, and no strength;
+//!   except its startup mute, which the graph's text holds at 0;
+//! - Only my voice onto VoxLock in `voxlock:`, after the noise filter or in
+//!   its place while it is off, which runs the voice gate on its `Raw` input
+//!   (see `voxlock_controls`);
 //! - the high-pass onto `hpf_pre:` and `hpf:` (5 Hz while off) and the
 //!   volume gate onto PipeWire's builtin `noisegate` in `gate:` (see
 //!   `gate_controls`), which only the Voice filter sets: the microphone
@@ -29,7 +31,6 @@
 //! - the compressor and gain safety onto BigLoud in `bigloud:` (see
 //!   `loudness_controls`).
 
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use bigsound_core::metadata::{
@@ -40,13 +41,25 @@ use serde_json::{Value, json};
 
 use crate::config::{
     AppSettings, CompressorConfig, DeEsserConfig, EQ_BANDS_HZ, EchoMode, GainSafety, GateConfig,
-    MicrophoneChain, NoiseModel,
+    MicrophoneChain, NoiseModel, NoiseReductionConfig, VOICE_SENSITIVITY_MAX,
 };
 
 /// The graph of BigSound's filters, in an entry's `graph`.
 pub const VOICE_GRAPH: &str = "voice";
 
-/// What a microphone that chose VoxLock lacks to play it (see
+/// The voice graph of Only my voice while the noise filter is off, in an
+/// entry's `model`.
+pub const VOXLOCK_GRAPH: &str = "voxlock";
+
+/// The voice graph of `model` with Only my voice after it.
+fn chained_graph(model: NoiseModel) -> &'static str {
+    match model {
+        NoiseModel::Dfn3 => "dfn3-voxlock",
+        NoiseModel::Dpdfnet => "dpdfnet-voxlock",
+    }
+}
+
+/// What a microphone with Only my voice on lacks to play it (see
 /// [`crate::services::voice_print::missing`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Missing {
@@ -78,6 +91,7 @@ const HPF_OFF_HZ: f64 = 5.0;
 pub fn filter_wanted(settings: &AppSettings) -> bool {
     !settings.mic_bypass
         && (settings.noise_reduction.enabled
+            || settings.noise_reduction.only_my_voice
             || settings.equalizer.shapes_anything()
             || settings.compressor.enabled
             || settings.deesser.enabled)
@@ -94,6 +108,7 @@ pub fn mic_chain_wanted(settings: &AppSettings) -> bool {
 /// Tear down every microphone setting in one go, for the master switch.
 pub fn cascade_mic_off(settings: &mut AppSettings) {
     settings.noise_reduction.enabled = false;
+    settings.noise_reduction.only_my_voice = false;
     settings.echo_cancel.mode = EchoMode::Never;
     settings.stereo.enabled = false;
     settings.equalizer.enabled = false;
@@ -121,13 +136,13 @@ const MIN_SNR_GATE: &str = "voice:Min SNR gate (dB)";
 /// VOICE-01).
 const MIN_SNR_GATE_AFTER_CANCELER_DB: f64 = -20.0;
 
+/// The denoiser's control of its voice gate's depth.
+const DENOISER_GATE_DEPTH: &str = "voice:Voice gate depth (dB)";
+
 /// The selected denoiser's controls; off, it attenuates by 0 dB with its
 /// voice gate open, which passes the input through.
 fn denoiser_controls(settings: &AppSettings) -> Vec<(&'static str, f64)> {
     let nr = &settings.noise_reduction;
-    if nr.model == NoiseModel::Voxlock {
-        return nr.voice_gate_controls();
-    }
     let on = ai_node_in_mic_chain(settings);
     let atten_db = if on {
         nr.model.attenuation_db(nr.strength)
@@ -144,36 +159,54 @@ fn denoiser_controls(settings: &AppSettings) -> Vec<(&'static str, f64)> {
         .collect()
 }
 
-/// `settings` as a graph plays them, with DFN3 where they chose VoxLock and
-/// it cannot play: while the noise filter is off, as VoxLock has no control
-/// that passes its input through, or while it lacks `missing`, returned then
-/// for the entry to tell.
-fn playable(
-    settings: &AppSettings,
-    missing: Option<Missing>,
-) -> (Cow<'_, AppSettings>, Option<Missing>) {
-    let on = ai_node_in_mic_chain(settings);
-    if settings.noise_reduction.model != NoiseModel::Voxlock || (on && missing.is_none()) {
-        return (Cow::Borrowed(settings), None);
-    }
-    let mut played = settings.clone();
-    played.noise_reduction.model = NoiseModel::Dfn3;
-    (Cow::Owned(played), missing.filter(|_| on))
+/// VoxLock's controls: its voice gate listens on `Raw`, the microphone as
+/// it arrives, which leads its input by `lead` samples, the delay of a
+/// denoiser before it. In a chain it runs the gate in the denoiser's place,
+/// whose look-ahead would add to the delay.
+fn voxlock_controls(nr: &NoiseReductionConfig, gate: bool, lead: u32) -> [(&'static str, f64); 3] {
+    [
+        ("Raw lead (samples)", f64::from(lead)),
+        ("Voice gate depth (dB)", nr.gate_depth(gate)),
+        (
+            "Voice sensitivity (1 sensitive, 3 normal, 5 strict)",
+            f64::from(nr.voice_sensitivity.clamp(1, VOICE_SENSITIVITY_MAX)),
+        ),
+    ]
 }
 
 /// The entry every microphone without one of its own plays: `original`
 /// while the settings ask for nothing, else the voice graph of the chosen
-/// model with every control of [`params`], and in `canceler` the controls
-/// that take other values while the graph runs after the echo canceler.
-/// VoxLock chosen while it lacks `missing` plays DFN3, and the entry's
-/// [`FALLBACK`] tells which (see [`Missing::word`]).
+/// model, with VoxLock after it for Only my voice or alone while the noise
+/// filter is off, with every control of [`params`] the graph has and
+/// VoxLock's, and in `canceler` the controls that take other values while
+/// the graph runs after the echo canceler. Only my voice while VoxLock lacks
+/// `missing` plays without it, and the entry's [`FALLBACK`] tells which (see
+/// [`Missing::word`]).
 #[must_use]
 pub fn every_microphone(settings: &AppSettings, missing: Option<Missing>) -> Value {
     if !filter_wanted(settings) {
         return json!({ "graph": ORIGINAL_GRAPH });
     }
-    let (settings, fallback) = playable(settings, missing);
-    let params = params(&settings);
+    let nr = &settings.noise_reduction;
+    let voice = !settings.mic_bypass && nr.only_my_voice;
+    let fallback = missing.filter(|_| voice);
+    let mut params = params(settings);
+    let mut voxlock = |gate, lead| {
+        for (control, value) in voxlock_controls(nr, gate, lead) {
+            params.insert(format!("voxlock:{control}"), value);
+        }
+    };
+    let model = if !voice || fallback.is_some() {
+        nr.model.word()
+    } else if ai_node_in_mic_chain(settings) {
+        voxlock(nr.voice_gate_for(nr.model), nr.model.delay_samples());
+        params.insert(DENOISER_GATE_DEPTH.to_owned(), 0.0);
+        chained_graph(nr.model)
+    } else {
+        voxlock(nr.voice_gate_for(nr.model), 0);
+        params.retain(|key, _| !key.starts_with("voice:"));
+        VOXLOCK_GRAPH
+    };
     let canceler: BTreeMap<&str, f64> = params
         .get(MIN_SNR_GATE)
         .map(|gate| (MIN_SNR_GATE, gate.min(MIN_SNR_GATE_AFTER_CANCELER_DB)))
@@ -181,7 +214,7 @@ pub fn every_microphone(settings: &AppSettings, missing: Option<Missing>) -> Val
         .collect();
     let mut entry = json!({
         "graph": VOICE_GRAPH,
-        "model": settings.noise_reduction.model.word(),
+        "model": model,
         "params": params,
         "canceller": canceler,
     });
@@ -215,7 +248,7 @@ pub fn echo_request(settings: &AppSettings) -> Value {
 /// by its key, each `(key, value)`, a `None` value removing the key: the
 /// switch on, [`every_microphone`], [`echo_request`], the Voice filter's
 /// [`super::voice_filter::request`], and the entry of each microphone of
-/// `chains` and of no other; `missing` is what VoxLock lacks here.
+/// `chains` and of no other; `missing` is what Only my voice lacks here.
 #[must_use]
 pub fn capture_writes(
     written: &BTreeMap<String, String>,

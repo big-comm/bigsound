@@ -86,7 +86,7 @@ fn check_microphones(report: &mut Report, state: &State) {
             (None, Some(model)) => {
                 let text = match &microphone.fallback {
                     Some(word) => format!(
-                        "microphone {key}: filtered, noise model {model} in place of voxlock: {}",
+                        "microphone {key}: filtered, noise model {model} without only my voice: {}",
                         bigsound_core::metadata::describe_fallback(word)
                     ),
                     None => format!("microphone {key}: filtered, noise model {model}"),
@@ -484,7 +484,7 @@ mod tests {
     /// A plugin mark that keeps the graph out of the device in use, even
     /// one that has not played, is `device.fault`; each microphone is a
     /// `microphone.capturing`, a problem while a mark keeps its filters out
-    /// and fine, with the reason, while it plays DFN3 in place of VoxLock.
+    /// and fine, with the reason, while it plays without Only my voice.
     #[test]
     fn fault_marks_reported() {
         let mut state = healthy();
@@ -547,7 +547,7 @@ mod tests {
             "voxlock-voice-missing"
         );
         assert!(
-            report.lines[4].contains("in place of voxlock")
+            report.lines[4].contains("without only my voice")
                 && report.lines[4].contains("voice-print record"),
             "{:?}",
             report.lines

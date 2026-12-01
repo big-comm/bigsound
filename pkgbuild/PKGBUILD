@@ -28,7 +28,7 @@ depends=(
     'gtcrn-aec-native'
 )
 optdepends=(
-    'voxlock-native: microphone model that keeps only the recorded voice of its owner'
+    'voxlock-native: Only my voice, which keeps the recorded voice of its owner and removes other voices from the microphone'
     'pipewire-jack: replace JACK with PipeWire-JACK for compatibility'
     'inotify-tools: the Plasma applet follows at once a change made in BigSound or on the command line'
     'plasma-workspace: Plasma 6 system tray applet'

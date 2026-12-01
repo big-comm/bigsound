@@ -351,6 +351,9 @@ msgstr "Uma das melhorias parou de funcionar em um aparelho: o som dele toca sem
 msgid "The noise filter stopped working on a microphone: it records without noise reduction."
 msgstr "O filtro de ruído parou de funcionar em um microfone: ele grava sem redução de ruído."
 
+msgid "Only my voice stopped working on a microphone: it records other voices too."
+msgstr "Só a minha voz parou de funcionar em um microfone: ele grava outras vozes também."
+
 msgid "The microphone's clipping protection stopped working: the microphone records without protection."
 msgstr "A proteção contra estouro do microfone parou de funcionar: o microfone grava sem proteção."
 
@@ -2570,9 +2573,6 @@ msgstr[1] "{count} gravando"
 msgid "Only my voice"
 msgstr "Só a minha voz"
 
-msgid "Experimental: keeps only your voice"
-msgstr "Experimental: mantém só sua voz"
-
 msgid "experimental"
 msgstr "experimental"
 
@@ -2663,8 +2663,8 @@ msgstr "Algo deu errado ao gravar sua voz."
 msgid "Delete your voice?"
 msgstr "Excluir sua voz?"
 
-msgid "BigSound goes back to Light. To use Only my voice again, record your voice once more."
-msgstr "O BigSound volta a usar Leve. Para usar Só a minha voz de novo, grave sua voz outra vez."
+msgid "Only my voice turns off. To use it again, record your voice once more."
+msgstr "Só a minha voz é desligado. Para usar de novo, grave sua voz outra vez."
 
 msgid "The deletion stopped unexpectedly"
 msgstr "A exclusão parou sem aviso"
@@ -2676,14 +2676,14 @@ msgctxt "voice print"
 msgid "Delete"
 msgstr "Excluir"
 
-msgid "The microphone is using Light: no voice is recorded for Only my voice."
-msgstr "O microfone está usando Leve: não há voz gravada para Só a minha voz."
+msgid "Other voices get through: no voice is recorded for Only my voice."
+msgstr "Outras vozes passam: não há voz gravada para Só a minha voz."
 
-msgid "The microphone is using Light: Only my voice is not installed (the voxlock-native package)."
-msgstr "O microfone está usando Leve: Só a minha voz não está instalado (o pacote voxlock-native)."
+msgid "Other voices get through: Only my voice is not installed (the voxlock-native package)."
+msgstr "Outras vozes passam: Só a minha voz não está instalado (o pacote voxlock-native)."
 
-msgid "The microphone is using Light: {reason}"
-msgstr "O microfone está usando Leve: {reason}"
+msgid "Other voices get through: {reason}"
+msgstr "Outras vozes passam: {reason}"
 
 msgctxt "thousands separator"
 msgid ","
@@ -3069,5 +3069,3 @@ msgstr "O que é Leve e Alta qualidade"
 msgid "Light uses DeepFilterNet3 (about 40 ms of delay). High quality uses DPDFNet-2 at 48 kHz (about 60 ms; some 5 times the processing)."
 msgstr "Leve usa o DeepFilterNet3 (cerca de 40 ms de atraso). Alta qualidade usa o DPDFNet-2 de 48 kHz (cerca de 60 ms; uns 5 vezes mais processador)."
 
-msgid "Only my voice removes it too"
-msgstr "Só a minha voz também tira o ruído"

@@ -49,24 +49,23 @@ const DEFAULT_QUANTUM: u32 = 1024;
 /// The tool whose numbers people compare this report against.
 const PW_TOP: &str = "/usr/bin/pw-top";
 
-/// The plugins' own delay at 48 kHz, measured by correlation through them with
-/// attenuation disabled (DPDFNet also declares its figure on a latency port).
+/// The plugins' own delay at 48 kHz (see [`NoiseModel::delay_samples`]).
 fn model_delay(model: NoiseModel) -> (f64, &'static str) {
-    match model {
-        NoiseModel::Dfn3 => (
-            1919.0,
-            "native DFN3 W8A16 plugin, 1919 samples measured at 48 kHz; live build not verified",
-        ),
-        NoiseModel::Dpdfnet => (
-            2880.0,
-            "native DPDFNet-2 48 kHz HR plugin, 2880 samples declared and measured at 48 kHz; live build not verified",
-        ),
-        NoiseModel::Voxlock => (
-            1725.0,
-            "native VoxLock plugin, 1725 samples declared on its latency port at 48 kHz; live build not verified",
-        ),
-    }
+    let source = match model {
+        NoiseModel::Dfn3 => {
+            "native DFN3 W8A16 plugin, 1919 samples measured at 48 kHz; live build not verified"
+        }
+        NoiseModel::Dpdfnet => {
+            "native DPDFNet-2 48 kHz HR plugin, 2880 samples declared and measured at 48 kHz; live build not verified"
+        }
+    };
+    (f64::from(model.delay_samples()), source)
 }
+
+/// VoxLock's delay at 48 kHz, declared on its latency port. Its voice gate
+/// listens to the microphone ahead of that delay, and of a denoiser's
+/// before it, so it adds none.
+const VOXLOCK_SAMPLES: f64 = 1725.0;
 
 /// With the voice gate on, every denoiser plugin holds its output until the
 /// detector has decided on it: 3168 samples in total, whatever the model.
@@ -176,6 +175,9 @@ fn quantum(graph: &[serde_json::Value], microphone: &str) -> (u32, bool) {
 /// the echo canceler's while BigSound's script tells it is loaded.
 #[must_use]
 pub fn report(settings: &AppSettings, model: Option<NoiseModel>) -> Report {
+    // Only my voice plays while VoxLock lacks nothing.
+    let mut settings = settings.clone();
+    settings.noise_reduction.only_my_voice &= crate::services::voice_print::missing().is_none();
     let graph = graph_snapshot().unwrap_or_default();
     let microphone = crate::services::microphone::selected_source_name(&graph).unwrap_or_default();
     let canceler_loaded = bigsound_core::sound::read_runtime(crate::services::mirror::IDENTITY)
@@ -186,7 +188,7 @@ pub fn report(settings: &AppSettings, model: Option<NoiseModel>) -> Report {
         })
         .is_some_and(|told| told.loaded);
     build_report(
-        settings,
+        &settings,
         model,
         quantum(&graph, &microphone),
         realized_quantum(&microphone),
@@ -268,13 +270,23 @@ fn build_report(
         });
     }
 
+    // VoxLock after the denoiser runs the denoiser's voice gate in its place.
+    let only_my_voice = !effective.mic_bypass && effective.noise_reduction.only_my_voice;
     if include_ai {
         push_model_stages(
             &mut stages,
             model,
-            // VoxLock's gate listens to the microphone ahead of its own delay.
-            model != NoiseModel::Voxlock && effective.noise_reduction.voice_gate_for(model),
+            !only_my_voice && effective.noise_reduction.voice_gate_for(model),
         );
+    }
+    if only_my_voice {
+        stages.push(Stage {
+            stage: "only-my-voice",
+            ms: VOXLOCK_SAMPLES / 48.0,
+            measured: false,
+            source: "native VoxLock plugin, 1725 samples declared on its latency port at 48 kHz; live build not verified",
+            frames: None,
+        });
     }
     Report {
         total_ms: (stages.iter().map(|stage| stage.ms).sum::<f64>() * 10.0).round() / 10.0,
@@ -478,6 +490,33 @@ mod provenance_tests {
             let charged = report.stages.iter().any(|s| s.stage == "echo-cancel");
             assert_eq!(charged, loaded);
         }
+    }
+    /// Only my voice adds VoxLock's delay after the denoiser's, whose voice
+    /// gate it runs without a hold of its own, and alone only its own.
+    #[test]
+    fn only_my_voice_adds_voxlock() {
+        let mut settings = AppSettings::default();
+        settings.noise_reduction.only_my_voice = true;
+        let stages = |settings: &AppSettings| -> Vec<(&str, f64)> {
+            build_report(settings, None, (960, true), None, false)
+                .stages
+                .iter()
+                .map(|stage| (stage.stage, stage.ms))
+                .collect()
+        };
+        assert_eq!(
+            stages(&settings),
+            [
+                ("capture-buffer", 20.0),
+                ("denoiser", 1919.0 / 48.0),
+                ("only-my-voice", 1725.0 / 48.0)
+            ]
+        );
+        settings.noise_reduction.enabled = false;
+        assert_eq!(
+            stages(&settings),
+            [("capture-buffer", 20.0), ("only-my-voice", 1725.0 / 48.0)]
+        );
     }
     #[test]
     fn requested_model_estimated_for_comparison() {

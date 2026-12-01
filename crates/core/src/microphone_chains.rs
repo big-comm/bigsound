@@ -121,8 +121,11 @@ impl MicrophoneChains {
 /// The words of the microphone app's `set` for the chain, each a field of
 /// [`ChainView`]: the noise filter, on or off.
 pub const DENOISER: &str = "denoiser";
-/// The noise model, `dfn3`, `dpdfnet` or, for a microphone only, `voxlock`.
+/// The noise model, `dfn3` or `dpdfnet`.
 pub const MODEL: &str = "model";
+/// Only my voice, on or off: VoxLock keeps the person's recorded voice and
+/// removes other voices, after the noise filter or alone while it is off.
+pub const ONLY_MY_VOICE: &str = "only-my-voice";
 /// The noise filter's intensity, 0 to 100.
 pub const INTENSITY: &str = "mic-intensity";
 /// The compressor, on or off.
@@ -188,6 +191,8 @@ pub struct ChainView {
     pub model: String,
     /// [`INTENSITY`].
     pub mic_intensity: u8,
+    /// [`ONLY_MY_VOICE`].
+    pub only_my_voice: bool,
     /// [`COMPRESSOR`].
     pub compressor: bool,
     /// [`COMPRESSOR_INTENSITY`].
@@ -380,14 +385,12 @@ pub fn reset(key: &str) -> Result<(), Error> {
     run(&[COMMAND, "reset", key], CHANGE_TIMEOUT).map(drop)
 }
 
-/// The noise model that keeps only the recorded voice of the person.
-pub const VOXLOCK: &str = "voxlock";
-
 /// How long `voice-print show` may take: its first call after the plugin
 /// is installed or updated measures the CPU for a few seconds.
 const VOICE_PRINT_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Whether [`VOXLOCK`] can be chosen here, as `voice-print show` tells it.
+/// Whether [`ONLY_MY_VOICE`] can be turned on here, as `voice-print show`
+/// tells it.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct VoicePrint {
     /// The plugin's package is installed.
@@ -404,8 +407,8 @@ pub struct VoicePrint {
     pub error: Option<String>,
 }
 
-/// Whether VoxLock can be chosen here. It blocks for seconds the first
-/// time after the plugin changes.
+/// Whether [`ONLY_MY_VOICE`] can be turned on here. It blocks for seconds
+/// the first time after the plugin changes.
 ///
 /// # Errors
 ///
@@ -416,7 +419,7 @@ pub fn voice_print() -> Result<VoicePrint, Error> {
         .map_err(|e| Error::Failed(format!("{} voice-print show: {e}", tool::MICROPHONE_CLI)))
 }
 
-/// Forget the recorded voice; every chain on [`VOXLOCK`] chooses `dfn3`
+/// Forget the recorded voice; every chain turns [`ONLY_MY_VOICE`] off
 /// first.
 ///
 /// # Errors
@@ -514,6 +517,7 @@ mod tests {
             DENOISER,
             MODEL,
             INTENSITY,
+            ONLY_MY_VOICE,
             COMPRESSOR,
             COMPRESSOR_INTENSITY,
             DEESSER,

@@ -17,7 +17,7 @@ use bigsound_core::microphone_chains::{Chain, MicrophoneChains};
 use bigsound_core::sound::Sound;
 use bigsound_core::state_files::Files;
 
-use crate::config::{APP_ID, AppSettings, MicrophoneChain, NoiseModel};
+use crate::config::{APP_ID, AppSettings, MicrophoneChain};
 use crate::pipeline::capture::{self, Missing};
 
 /// The microphone app on PipeWire.
@@ -125,9 +125,7 @@ pub fn publish_for_calibration(calibrated: &str) -> Result<(), Error> {
         let noise = &mut chain.noise_reduction;
         noise.enabled = true;
         // VoxLock keeps one voice, which a first calibration may not have.
-        if noise.model == NoiseModel::Voxlock {
-            noise.model = NoiseModel::Dfn3;
-        }
+        noise.only_my_voice = false;
         noise.strength = 1.0;
         noise.voice_gate = true;
         noise.dpdfnet_voice_gate = true;
@@ -141,14 +139,13 @@ pub fn publish_for_calibration(calibrated: &str) -> Result<(), Error> {
     })
 }
 
-/// Each chain of `chains` that chose VoxLock chooses DFN3, the rest of it
-/// as it was.
+/// Each chain of `chains` with Only my voice on turns it off, the rest of
+/// it as it was.
 fn without_voxlock(chains: &mut MicrophoneChains) -> Result<(), Error> {
     let mut changed = Vec::new();
     for (key, chain) in chains.iter() {
         let mut chain = chain_of(key, chain)?;
-        if chain.noise_reduction.model == NoiseModel::Voxlock {
-            chain.noise_reduction.model = NoiseModel::Dfn3;
+        if std::mem::take(&mut chain.noise_reduction.only_my_voice) {
             changed.push((key.clone(), chain.to_chain()));
         }
     }
@@ -158,7 +155,7 @@ fn without_voxlock(chains: &mut MicrophoneChains) -> Result<(), Error> {
     Ok(())
 }
 
-/// Every microphone's own chain that chose VoxLock chooses DFN3, and the
+/// Every microphone's own chain turns Only my voice off, and the
 /// microphones' keys are published, under the lock of BigSound's files.
 ///
 /// # Errors
@@ -285,17 +282,19 @@ pub fn voice_graph_on(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::NoiseModel;
 
-    /// Deleting the voice moves each own chain on VoxLock to DFN3 and keeps
-    /// its other choices; chains on another model stay as they were.
+    /// Deleting the voice turns Only my voice off in each own chain and
+    /// keeps its other choices; chains without it stay as they were.
     #[test]
     fn deleted_voice_leaves_no_voxlock_chain() {
         let mut settings = AppSettings::default();
-        settings.noise_reduction.model = NoiseModel::Voxlock;
+        settings.noise_reduction.model = NoiseModel::Dpdfnet;
+        settings.noise_reduction.only_my_voice = true;
         settings.noise_reduction.strength = 0.4;
         settings.compressor.enabled = true;
         let voxlock = MicrophoneChain::of(&settings);
-        settings.noise_reduction.model = NoiseModel::Dpdfnet;
+        settings.noise_reduction.only_my_voice = false;
         let dpdfnet = MicrophoneChain::of(&settings);
         let mut chains = MicrophoneChains::default();
         chains.set("alsa_input.a::mic", voxlock.to_chain()).unwrap();
@@ -303,18 +302,17 @@ mod tests {
 
         without_voxlock(&mut chains).unwrap();
         let kept = chains_of(&chains).unwrap();
-        let mut dfn3 = voxlock;
-        dfn3.noise_reduction.model = NoiseModel::Dfn3;
-        assert_eq!(kept["alsa_input.a::mic"], dfn3);
+        assert_eq!(kept["alsa_input.a::mic"], dpdfnet);
         assert_eq!(kept["alsa_input.b"], dpdfnet);
     }
 
     /// While a voice is recorded its microphone plays no filter, whatever
-    /// the settings ask, and a microphone on VoxLock plays DFN3.
+    /// the settings ask, and a microphone with Only my voice on plays its
+    /// noise filter alone.
     #[test]
     fn recording_takes_filters_out() {
         let mut settings = AppSettings::default();
-        settings.noise_reduction.model = NoiseModel::Voxlock;
+        settings.noise_reduction.only_my_voice = true;
         settings.compressor.enabled = true;
         let recorded =
             capture::every_microphone(&unfiltered().over(&settings), Some(Missing::Voice));

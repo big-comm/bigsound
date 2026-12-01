@@ -22,7 +22,6 @@ use crate::voice::VoiceLink;
 use crate::volume_line::{Change, VolumeLine};
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, NodeKind, NodeState, Volume};
 use bigsound_core::metadata::{DEVICES, VoiceFilter};
-use bigsound_core::microphone_chains::VOXLOCK;
 use bigsound_core::state::State;
 use bigsound_core::voice::{self, Readiness, readiness};
 use card::{Card, show_level};
@@ -68,12 +67,8 @@ type VoiceShown = (Readiness, Option<VoiceFilter>, Vec<String>);
 pub(crate) const LIGHT: &str = "dfn3";
 
 /// The noise models, as the microphone app names them, and what they are
-/// called here: Light, High quality, Only my voice.
-const MODELS: [&str; 3] = [LIGHT, "dpdfnet", VOXLOCK];
-
-/// How many of [`MODELS`] the Voice filter offers: VoxLock is a
-/// microphone's alone.
-const VOICE_FILTER_MODELS: usize = 2;
+/// called here: Light and High quality.
+const MODELS: [&str; 2] = [LIGHT, "dpdfnet"];
 
 fn send_audio(audio: &Weak<Audio>, command: AudioCommand) {
     if let Some(audio) = audio.upgrade() {
@@ -235,15 +230,10 @@ fn system_card(audio: &Rc<Audio>) -> Rc<Card> {
 }
 
 /// Each noise model, the quality it reads as and what that quality does.
-fn qualities() -> [(&'static str, String, String); 3] {
+fn qualities() -> [(&'static str, String, String); 2] {
     [
         (MODELS[0], tr("Light"), tr("Uses less processing")),
         (MODELS[1], tr("High quality"), tr("Cleans the voice better")),
-        (
-            MODELS[2],
-            tr("Only my voice"),
-            tr("Experimental: keeps only your voice"),
-        ),
     ]
 }
 
@@ -256,15 +246,15 @@ pub(crate) fn quality_name(model: &str) -> Option<String> {
         .map(|(_, name, _)| name)
 }
 
-/// The first `count` of [`MODELS`], each toggle named by its model, the
-/// group by `name` for a screen reader; VoxLock's says it is experimental
-/// in its tooltip.
-fn quality_toggles(name: &str, count: usize) -> adw::ToggleGroup {
+/// Light or High quality, as the Voice filter and the microphones offer
+/// them, each toggle named by its model, the group named `name` for a
+/// screen reader.
+pub(crate) fn quality_group(name: &str) -> adw::ToggleGroup {
     let quality = adw::ToggleGroup::builder()
         .css_classes(["small"])
         .valign(gtk::Align::Center)
         .build();
-    for (model, label, tip) in qualities().into_iter().take(count) {
+    for (model, label, tip) in qualities() {
         quality.add(
             adw::Toggle::builder()
                 .name(model)
@@ -291,20 +281,6 @@ pub(crate) fn experimental(label: &gtk::Label) -> gtk::Box {
             .build(),
     );
     line
-}
-
-/// Light or High quality, as the Voice filter offers them, the group named
-/// `name`.
-pub(crate) fn quality_group(name: &str) -> adw::ToggleGroup {
-    quality_toggles(name, VOICE_FILTER_MODELS)
-}
-
-/// Light, High quality or Only my voice, as a microphone's ⌄ offers
-/// them, the group named `name`.
-pub(crate) fn microphone_quality_group(name: &str) -> adw::ToggleGroup {
-    let quality = quality_toggles(name, MODELS.len());
-    quality.add_css_class("noise-choice");
-    quality
 }
 
 pub struct Programs {

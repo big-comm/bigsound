@@ -72,6 +72,7 @@ impl MicrophoneChain {
             denoiser: self.noise_reduction.enabled,
             model: self.noise_reduction.model.word().to_owned(),
             mic_intensity: percent(self.noise_reduction.strength),
+            only_my_voice: self.noise_reduction.only_my_voice,
             compressor: self.compressor.enabled,
             compressor_intensity: percent(self.compressor.intensity),
             deesser: self.deesser.enabled,

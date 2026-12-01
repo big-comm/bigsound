@@ -126,8 +126,8 @@ choice: automatic
 - With the microphone switch on, one `microphone` line per ALSA microphone
   says what it records: `filtered, noise model dfn3`,
   `no filters (original)`, or `no filters:` with the marked plugin that
-  takes the filters away. A microphone that chose VoxLock and plays DFN3 in
-  its place ends in `in place of voxlock:` with the reason: the
+  takes the filters away. A microphone with Only my voice on that plays
+  without it ends in `without only my voice:` with the reason: the
   `voxlock-native` package is not installed, or no voice is recorded.
 
 ## A module failed

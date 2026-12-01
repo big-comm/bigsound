@@ -58,6 +58,10 @@ pub struct NoiseReductionConfig {
     /// muting (AND-ed with the model gate), and is pushed live like the other
     /// controls (no reload).
     pub silence_curve_db: Option<[f32; SILENCE_ANCHORS]>,
+    /// Only my voice: VoxLock after the noise filter, or alone while it is
+    /// off, keeps the voice recorded in the voice file and removes other
+    /// voices. A microphone's only, from an optional package.
+    pub only_my_voice: bool,
 }
 
 /// Speech peak (dBFS) a calibration pass levels the microphone to. Not LUFS and
@@ -451,11 +455,11 @@ impl NoiseReductionConfig {
             || self.startup_mute_ms != recommended.startup_mute_ms
     }
 
-    /// Whether `model` runs the voice gate. VoxLock follows DFN3's choice.
+    /// Whether `model` runs the voice gate.
     #[must_use]
     pub fn voice_gate_for(&self, model: NoiseModel) -> bool {
         match model {
-            NoiseModel::Dfn3 | NoiseModel::Voxlock => self.voice_gate,
+            NoiseModel::Dfn3 => self.voice_gate,
             NoiseModel::Dpdfnet => self.dpdfnet_voice_gate,
         }
     }
@@ -463,7 +467,13 @@ impl NoiseReductionConfig {
     /// The `Voice gate depth (dB)` control value: 0 when the gate is off.
     #[must_use]
     pub fn voice_gate_depth(&self) -> f64 {
-        if self.voice_gate_for(self.model) {
+        self.gate_depth(self.voice_gate_for(self.model))
+    }
+
+    /// The `Voice gate depth (dB)` of a gate that runs when `on`.
+    #[must_use]
+    pub fn gate_depth(&self, on: bool) -> f64 {
+        if on {
             f64::from(self.voice_gate_depth_db.clamp(1, VOICE_GATE_DEPTH_MAX))
         } else {
             0.0
@@ -486,6 +496,7 @@ impl Default for NoiseReductionConfig {
             post_filter_beta: 0.0,
             startup_mute_ms: 1000,
             silence_curve_db: None,
+            only_my_voice: false,
         }
     }
 }

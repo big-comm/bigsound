@@ -260,14 +260,15 @@ COMMANDS:
     microphone set <key> <setting> <value> [<setting> <value>]...
                     Change the microphone's own chain, starting from these
                     settings when it has none, and apply. Settings: denoiser,
-                    model, mic-intensity, compressor, compressor-intensity,
-                    deesser, deesser-intensity, mic-equalizer, mic-eq-preset,
-                    mic-eq-bands, as set takes them
+                    model, mic-intensity, only-my-voice, compressor,
+                    compressor-intensity, deesser, deesser-intensity,
+                    mic-equalizer, mic-eq-preset, mic-eq-bands, as set
+                    takes them
     microphone reset <key>
                     The microphone follows these settings again
     voice-print show
-                    Print, as one JSON object, whether model voxlock can be
-                    chosen here: installed (the voxlock-native package),
+                    Print, as one JSON object, whether only-my-voice can be
+                    turned on here: installed (the voxlock-native package),
                     realtime with cpu_seconds_per_minute, the CPU seconds one
                     thread takes per minute of audio, against realtime_limit,
                     and voice (one is recorded). The first call after the
@@ -285,18 +286,20 @@ COMMANDS:
                     SIGTERM or standard input closing cancels (14). Either
                     way the voice is as it was
     voice-print delete
-                    Remove the recorded voice; the chains that chose
-                    voxlock, the shared one and each microphone's own,
-                    choose dfn3 first
+                    Remove the recorded voice; the chains with only-my-voice
+                    on, the shared one and each microphone's own, turn it
+                    off first
     set <key> <value> [<key> <value>]...
                     Set named settings and apply, all or none. On/off keys: mic,
-                    denoiser, output-voices, equalizer. echo
+                    denoiser, only-my-voice, output-voices, equalizer. echo
                     takes auto, on or off. Percentage keys, 0 to 100: mic-intensity,
-                    silence-gate, compressor-intensity, deesser-intensity. model takes dfn3, dpdfnet or voxlock (VoxLock, which keeps the one
-                    voice recorded for it and ignores mic-intensity; refused with exit
-                    code 10 without the voxlock-native package, 11 on a computer
-                    that does not run it in real time, 12 before a voice is
-                    recorded, see voice-print). voice-gate is on/off for the chosen model and
+                    silence-gate, compressor-intensity, deesser-intensity. model takes dfn3 or dpdfnet.
+                    only-my-voice on runs VoxLock, which keeps the one voice
+                    recorded for it and removes other voices, after the noise
+                    filter or alone while it is off; refused with exit code 10
+                    without the voxlock-native package, 11 on a computer that
+                    does not run it in real time, 12 before a voice is
+                    recorded, see voice-print. voice-gate is on/off for the chosen model and
                     voice-gate-depth takes 1 to 60 dB, voice-sensitivity
                     1 (keeps quiet voices) to 5 (mutes more noise).
                     On/off keys: compressor, deesser, mic-equalizer.
@@ -314,7 +317,7 @@ COMMANDS:
 EXIT STATUS:
     0               Done
     1               Refused or failed; the line on standard error says why
-    10 to 14        As set model voxlock and voice-print record name them
+    10 to 14        As set only-my-voice on and voice-print record name them
     15              Another program is changing the settings: nothing
                     changed, try again
     16              The settings are saved, but the microphones do not

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-//! The native denoisers the microphone and output chains can run, and
-//! VoxLock, which keeps one recorded voice and only a microphone runs.
+//! The native denoisers the microphone and output chains can run.
 
 use std::path::Path;
 
@@ -29,16 +28,12 @@ pub enum NoiseModel {
     Dfn3 = 11,
     /// DPDFNet-2 48 kHz HR (W8A16): the heaviest; keeps its own quiet floor.
     Dpdfnet = 13,
-    /// VoxLock: keeps the voice recorded in the voice file and removes other
-    /// voices with the noise. A microphone's model only, from an optional package.
-    Voxlock = 14,
 }
 
 impl From<u8> for NoiseModel {
     fn from(value: u8) -> Self {
         match value {
             13 => Self::Dpdfnet,
-            14 => Self::Voxlock,
             _ => Self::Dfn3,
         }
     }
@@ -67,17 +62,24 @@ impl NoiseModel {
         match self {
             Self::Dfn3 => "dfn3",
             Self::Dpdfnet => "dpdfnet",
-            Self::Voxlock => "voxlock",
         }
     }
 
-    /// The model `word` names, VoxLock included.
+    /// The model `word` names.
     #[must_use]
     pub fn parse(word: &str) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .chain([Self::Voxlock])
-            .find(|model| model.word() == word)
+        Self::ALL.into_iter().find(|model| model.word() == word)
+    }
+
+    /// The plugin's delay at 48 kHz with its voice gate off, in samples:
+    /// measured by correlation through it with attenuation disabled (DPDFNet
+    /// also declares it on its latency port).
+    #[must_use]
+    pub fn delay_samples(self) -> u32 {
+        match self {
+            Self::Dfn3 => 1919,
+            Self::Dpdfnet => 2880,
+        }
     }
 
     /// The attenuation cap for `strength` 0..=1, in 0.1 dB steps. Equal steps
@@ -86,7 +88,6 @@ impl NoiseModel {
     /// leave a fifth on DPDFNet. Full strength is the model's cap: 30 dB for
     /// DFN3, 48 dB for DPDFNet. Past it the model only erases the soft
     /// parts of words it takes for noise; the voice gate mutes pauses.
-    /// VoxLock has no such cap: 0 at any strength.
     #[must_use]
     pub fn attenuation_db(self, strength: f32) -> f64 {
         let strength = if strength.is_nan() {
@@ -97,7 +98,6 @@ impl NoiseModel {
         let full_db = match self {
             Self::Dfn3 => 30.0,
             Self::Dpdfnet => 48.0,
-            Self::Voxlock => 0.0,
         };
         let full_loudness = 2.0_f64.powf(-full_db / 10.0);
         let loudness = 1.0 - f64::from(strength) * (1.0 - full_loudness);
@@ -116,7 +116,6 @@ impl NoiseModel {
                 "/usr/lib/ladspa/libdpdfnet_native.so",
                 "dpdfnet_native_48hr",
             ),
-            Self::Voxlock => ("/usr/lib/ladspa/libvoxlock.so", "voxlock_native_raw"),
         }
     }
 
@@ -139,25 +138,11 @@ mod tests {
             assert_eq!(NoiseModel::parse(model.word()), Some(model));
         }
         assert_eq!(serde_json::to_string(&NoiseModel::Dpdfnet).unwrap(), "13");
-        for removed in ["0", "4", "10", "12", "99"] {
+        for removed in ["0", "4", "10", "12", "14", "99"] {
             assert_eq!(
                 serde_json::from_str::<NoiseModel>(removed).unwrap(),
                 NoiseModel::Dfn3
             );
         }
-    }
-
-    /// VoxLock is 14 in the settings and `voxlock` on the command line, and
-    /// no denoiser of [`NoiseModel::ALL`], which the Voice filter chooses from.
-    #[test]
-    fn voxlock_round_trips_outside_all() {
-        let json = serde_json::to_string(&NoiseModel::Voxlock).unwrap();
-        assert_eq!(json, "14");
-        assert_eq!(
-            serde_json::from_str::<NoiseModel>(&json).unwrap(),
-            NoiseModel::Voxlock
-        );
-        assert_eq!(NoiseModel::parse("voxlock"), Some(NoiseModel::Voxlock));
-        assert!(!NoiseModel::ALL.contains(&NoiseModel::Voxlock));
     }
 }

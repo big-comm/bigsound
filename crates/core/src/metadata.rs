@@ -358,7 +358,8 @@ pub struct Capturing {
     /// `voice` for BigSound's filters, `original` for none.
     #[serde(default)]
     pub graph: String,
-    /// The noise model of a `voice` graph.
+    /// The models of a `voice` graph: the noise model, `voxlock` for Only my
+    /// voice alone, or the noise model then VoxLock (`dfn3-voxlock`).
     #[serde(default)]
     pub model: Option<String>,
     /// The label of a failed plugin that keeps the `voice` graph out.
@@ -368,7 +369,7 @@ pub struct Capturing {
     /// echo is taken out.
     #[serde(default, rename = "canceller")]
     pub canceler: bool,
-    /// Why `model` is not the one the person chose (see [`FALLBACK`]); a
+    /// Why `model` lacks Only my voice, which the person chose (see [`FALLBACK`]); a
     /// value that is no word reads as none.
     #[serde(default, deserialize_with = "word")]
     pub fallback: Option<String>,
@@ -405,14 +406,14 @@ impl Capturing {
 }
 
 /// The field of a microphone's entry, which `processing.lua` passes on in
-/// [`CAPTURING`], that says why its model is not the one the person chose:
-/// VoxLock without its plugin or a recorded voice plays DFN3.
+/// [`CAPTURING`], that says why it plays without Only my voice, which the
+/// person turned on: VoxLock's plugin or a recorded voice is missing.
 pub const FALLBACK: &str = "fallback";
 
-/// The [`FALLBACK`] of a microphone on VoxLock whose plugin is not installed.
+/// The [`FALLBACK`] of a microphone whose VoxLock plugin is not installed.
 pub const FALLBACK_PLUGIN_MISSING: &str = "voxlock-plugin-missing";
 
-/// The [`FALLBACK`] of a microphone on VoxLock with no voice recorded.
+/// The [`FALLBACK`] of a microphone with no voice recorded for VoxLock.
 pub const FALLBACK_VOICE_MISSING: &str = "voxlock-voice-missing";
 
 /// A [`FALLBACK`] word as the command line and the doctor say it.

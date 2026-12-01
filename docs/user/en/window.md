@@ -225,11 +225,11 @@ The second card cleans the voice, with a switch for each filter:
   only with the filter on.
 - **Only my voice** (experimental) "Keeps only your voice: other voices
   near you and the TV are removed." It uses VoxLock (it learns from 3 s of
-  your voice; about 24 ms of delay, one whole processor core) in place of
-  Light or High quality, so the two switches are never on together: turning
-  one on turns the other off, and Remove background noise says "Only my
-  voice removes it too". Turning Only my voice off turns off the noise
-  filter, which keeps Light or High quality for when you turn it on again.
+  your voice; about 36 ms of delay, one whole processor core), which removes
+  the other voices but not the noise. The two switches are independent:
+  with Remove background noise on, the noise filter cleans the sound first
+  and VoxLock lets only your voice through; with it off, VoxLock runs
+  alone.
 - **Remove echo** turns echo cancellation on in Automatic mode, or turns it
   off. Below it, a line says what it does now: when on, "People on the call
   do not hear their own voice back"; or "Off with headphones".
@@ -261,15 +261,16 @@ only, in `~/.local/share/voxlock-native/voice.f32`. With a recorded voice,
 the switch applies at once.
 
 With Only my voice in use, **Record again** and **Delete my voice** appear
-below it. Delete asks first ("Delete your voice?"): BigSound goes back to
-Light on every microphone that used Only my voice, and the voice is
-deleted.
+below it. Delete asks first ("Delete your voice?"): Only my voice turns off
+on every microphone, and the voice is deleted. The noise filter stays as it
+was.
 
-If the package is removed or the voice disappears after you chose it, the
-microphone plays Light in its place, and the card says why: "The microphone
-is using Light: no voice is recorded for Only my voice.", with **Record
-your voice**, or "The microphone is using Light: Only my voice is not
-installed (the voxlock-native package).".
+If the package is removed or the voice disappears after you turned it on,
+the microphone plays without Only my voice, with the noise filter chosen
+alone, and the card says why: "Other voices get through: no voice is
+recorded for Only my voice.", with **Record your voice**, or "Other voices
+get through: Only my voice is not installed (the voxlock-native
+package).".
 
 When a plugin fails and takes the filters off the microphone in use, a
 banner at the top of Speak says which one, as in Listen, with **Try
@@ -640,9 +641,9 @@ After the connector, the ⌄ of a microphone has:
   speakers, the sound goes back into the microphone. It stops when you turn
   it off, when the microphone goes away or when the window closes; if it
   stops by itself, the line says why ("Stopped: …").
-- **Filters of this microphone**: **Noise filter**, **Quality** (Light,
-  High quality or Only my voice, which asks for and records the voice as in
-  [Speak](#only-my-voice)), **Intensity** and **More filters**, with **Even
+- **Filters of this microphone**: **Noise filter**, **Quality** (Light or
+  High quality), **Intensity**, **Only my voice**, which asks for and
+  records the voice as in [Speak](#only-my-voice), and **More filters**, with **Even
   out loud and quiet speech**, **Soften harsh S sounds** and the
   **Equalizer** with **Adjust equalizer**. The microphone follows the
   filters of every microphone until you change a filter here: the change

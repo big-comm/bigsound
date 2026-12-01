@@ -218,12 +218,11 @@ O segundo cartão limpa a voz, com um interruptor para cada filtro:
   ligado.
 - **Só a minha voz** (experimental) "Mantém só a sua voz: outras vozes perto
   de você e a TV são removidas." Ele usa o VoxLock (aprende com 3 s da sua
-  voz; cerca de 24 ms de atraso, um núcleo inteiro do processador) no lugar
-  de Leve ou Alta qualidade, por isso os dois interruptores nunca ficam
-  ligados juntos: ligar um desliga o outro, e Tirar ruído de fundo diz "Só
-  a minha voz também tira o ruído". Desligar Só a minha voz desliga o
-  filtro de ruído, que guarda Leve ou Alta qualidade para quando você o
-  ligar de novo.
+  voz; cerca de 36 ms de atraso, um núcleo inteiro do processador), que
+  tira as outras vozes mas não o ruído. Os dois interruptores são
+  independentes: com Tirar ruído de fundo ligado, o filtro de ruído limpa
+  o som primeiro e o VoxLock deixa passar só a sua voz; desligado, o
+  VoxLock roda sozinho.
 - **Remover eco** liga o cancelamento de eco no modo Automático, ou o
   desliga. Embaixo, uma linha diz o que ele faz agora: ligado, "Quem está
   na chamada não ouve a própria voz de volta"; ou "Desligado com fones".
@@ -256,14 +255,14 @@ interruptor vale na hora.
 
 Com Só a minha voz em uso, embaixo dele aparecem **Gravar de novo** e
 **Excluir minha voz**. Excluir pergunta antes ("Excluir a sua
-voz?"): o BigSound volta a usar Leve em todos os microfones que usavam
-Só a minha voz, e a voz é apagada.
+voz?"): Só a minha voz é desligado em todos os microfones, e a voz é
+apagada. O filtro de ruído fica como estava.
 
-Se o pacote sai ou a voz some depois da escolha, o microfone toca Leve no
-lugar, e o cartão diz por quê: "O microfone está usando Leve: não há voz
-gravada para Só a minha voz.", com **Gravar sua voz**, ou "O microfone
-está usando Leve: Só a minha voz não está instalado (o pacote
-voxlock-native).".
+Se o pacote sai ou a voz some depois de ligar, o microfone toca sem Só a
+minha voz, só com o filtro de ruído escolhido, e o cartão diz por quê:
+"Outras vozes passam: não há voz gravada para Só a minha voz.", com
+**Gravar sua voz**, ou "Outras vozes passam: Só a minha voz não está
+instalado (o pacote voxlock-native).".
 
 Quando um plugin falha e tira os filtros do microfone em uso, uma faixa no
 alto de Falar diz qual, como em Ouvir, com **Tentar de novo**.
@@ -623,9 +622,9 @@ Depois do conector, o ⌄ de um microfone tem:
   volta para o microfone. Ele para quando você o desliga, quando o
   microfone sai ou quando a janela fecha; se parar sozinho, a linha diz
   por quê ("Parou: …").
-- **Filtros deste microfone**: **Filtro de ruído**, **Qualidade** (Leve,
-  Alta qualidade ou Só a minha voz, que pergunta e grava a voz como em
-  [Falar](#só-a-minha-voz)), **Intensidade** e **Mais filtros**, com o
+- **Filtros deste microfone**: **Filtro de ruído**, **Qualidade** (Leve ou
+  Alta qualidade), **Intensidade**, **Só a minha voz**, que pergunta e grava
+  a voz como em [Falar](#só-a-minha-voz), e **Mais filtros**, com o
   **Igualar voz alta e baixa**, o **Suavizar o chiado do S** e o **Equalizador** com
   **Ajustar o equalizador**. O microfone segue os filtros de todos os
   microfones até você mudar um filtro aqui: a mudança dá a ele filtros

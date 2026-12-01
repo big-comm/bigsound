@@ -448,14 +448,17 @@ bigsound.device-caps = {
 # their voice gate depth when they start: a voice gate switched on or off
 # takes effect at the next recording.
 #
-# voxlock is VoxLock (the optional voxlock-native package), which keeps the
-# one voice recorded in the person's voice file and reads that file as each
-# instance starts. Its "Raw" input takes the microphone as it arrives, the
-# mixdown of a stereo one, for its voice gate, which lowers the pauses and
-# rests the network through them. It has no attenuation limit and no
-# pass-through, so the microphone app names this model only while the noise
-# filter is on, the plugin is installed and a voice is recorded, and the
-# Voz filter never.
+# Only my voice is VoxLock (the optional voxlock-native package), which
+# keeps the one voice recorded in the person's voice file, reads that file
+# as each instance starts, and removes other voices but not the noise. It
+# runs after the noise filter, in dfn3-voxlock and dpdfnet-voxlock, or in
+# its place while the filter is off, in voxlock. Its "Raw" input takes the
+# microphone as it arrives, the mixdown of a stereo one, for the voice gate,
+# which lowers the pauses and rests the network through them; "Raw lead"
+# is the denoiser's delay before it. After a denoiser it runs the gate in
+# the denoiser's place, whose look-ahead would add to the delay. The
+# microphone app names these graphs only while the plugin is installed and
+# a voice is recorded, and the Voz filter never.
 bigsound.capture-graphs = {
     default = dfn3
     models = {
@@ -727,10 +730,11 @@ bigsound.capture-graphs = {
                     { type = builtin name = hpf label = bq_highpass control = { "Freq" = 5.0 "Q" = 0.707 } }
                     {
                         type    = ladspa
-                        name    = voice
+                        name    = voxlock
                         plugin  = "/usr/lib/ladspa/libvoxlock.so"
                         label   = voxlock_native_raw
                         control = {
+                            "Raw lead (samples)" = 0.0
                             "Voice gate depth (dB)" = 40.0
                             "Voice sensitivity (1 sensitive, 3 normal, 5 strict)" = 3.0
                         }
@@ -756,22 +760,326 @@ bigsound.capture-graphs = {
                     { type = ladspa name = bigloud plugin = "__BIG_LOUD_SO_PATH__" label = big_loud control = { "amount" = 0.0 "ceiling_db" = -1.0 "mix" = 1.0 "release_ms" = 100.0 "limiter" = 1.0 } }
                 ]
                 links = [
-                    { output = "raw:Out"      input = "hpf_pre:In" }
-                    { output = "raw:Out"      input = "voice:Raw" }
-                    { output = "hpf_pre:Out"  input = "hpf:In" }
-                    { output = "hpf:Out"      input = "voice:Input" }
-                    { output = "voice:Output" input = "gate:In" }
-                    { output = "gate:Out"     input = "eq1:In" }
-                    { output = "eq1:Out"      input = "eq2:In" }
-                    { output = "eq2:Out"      input = "eq3:In" }
-                    { output = "eq3:Out"      input = "eq4:In" }
-                    { output = "eq4:Out"      input = "eq5:In" }
-                    { output = "eq5:Out"      input = "eq6:In" }
-                    { output = "eq6:Out"      input = "eq7:In" }
-                    { output = "eq7:Out"      input = "eq8:In" }
-                    { output = "eq8:Out"      input = "eq9:In" }
-                    { output = "eq9:Out"      input = "eq10:In" }
-                    { output = "eq10:Out"     input = "deesser:Input" }
+                    { output = "raw:Out"        input = "hpf_pre:In" }
+                    { output = "raw:Out"        input = "voxlock:Raw" }
+                    { output = "hpf_pre:Out"    input = "hpf:In" }
+                    { output = "hpf:Out"        input = "voxlock:Input" }
+                    { output = "voxlock:Output" input = "gate:In" }
+                    { output = "gate:Out"       input = "eq1:In" }
+                    { output = "eq1:Out"        input = "eq2:In" }
+                    { output = "eq2:Out"        input = "eq3:In" }
+                    { output = "eq3:Out"        input = "eq4:In" }
+                    { output = "eq4:Out"        input = "eq5:In" }
+                    { output = "eq5:Out"        input = "eq6:In" }
+                    { output = "eq6:Out"        input = "eq7:In" }
+                    { output = "eq7:Out"        input = "eq8:In" }
+                    { output = "eq8:Out"        input = "eq9:In" }
+                    { output = "eq9:Out"        input = "eq10:In" }
+                    { output = "eq10:Out"       input = "deesser:Input" }
+                    { output = "deesser:Output" input = "bigloud:Input_L" }
+                    { output = "deesser:Output" input = "bigloud:Input_R" }
+                ]
+                inputs  = [ "raw:In" ]
+                outputs = [ "bigloud:Output_L" ]
+            }
+            stereo = {
+                nodes = [
+                    { type = builtin name = mixdown label = mixer control = { "Gain 1" = 0.5 "Gain 2" = 0.5 } }
+                    { type = builtin name = hpf_pre label = bq_highpass control = { "Freq" = 5.0 "Q" = 0.707 } }
+                    { type = builtin name = hpf label = bq_highpass control = { "Freq" = 5.0 "Q" = 0.707 } }
+                    {
+                        type    = ladspa
+                        name    = voxlock
+                        plugin  = "/usr/lib/ladspa/libvoxlock.so"
+                        label   = voxlock_native_raw
+                        control = {
+                            "Raw lead (samples)" = 0.0
+                            "Voice gate depth (dB)" = 40.0
+                            "Voice sensitivity (1 sensitive, 3 normal, 5 strict)" = 3.0
+                        }
+                    }
+                    { type = builtin name = gate label = noisegate control = { "Open Threshold" = 0.0 "Close Threshold" = 0.0 "Attack (s)" = 0.002 "Hold (s)" = 0.11127016653792583 "Release (s)" = 0.17254033307585168 } }
+                    { type = builtin name = eq1 label = bq_peaking control = { "Freq" = 31.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq2 label = bq_peaking control = { "Freq" = 63.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq3 label = bq_peaking control = { "Freq" = 125.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq4 label = bq_peaking control = { "Freq" = 250.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq5 label = bq_peaking control = { "Freq" = 500.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq6 label = bq_peaking control = { "Freq" = 1000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq7 label = bq_peaking control = { "Freq" = 2000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq8 label = bq_peaking control = { "Freq" = 4000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq9 label = bq_peaking control = { "Freq" = 8000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq10 label = bq_peaking control = { "Freq" = 16000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    {
+                        type    = ladspa
+                        name    = deesser
+                        plugin  = "__BIG_DEESSER_SO_PATH__"
+                        label   = big_deesser
+                        control = { "threshold_db" = -30.0 "ratio" = 1.0 }
+                    }
+                    { type = ladspa name = bigloud plugin = "__BIG_LOUD_SO_PATH__" label = big_loud control = { "amount" = 0.0 "ceiling_db" = -1.0 "mix" = 1.0 "release_ms" = 100.0 "limiter" = 1.0 } }
+                ]
+                links = [
+                    { output = "mixdown:Out"    input = "hpf_pre:In" }
+                    { output = "mixdown:Out"    input = "voxlock:Raw" }
+                    { output = "hpf_pre:Out"    input = "hpf:In" }
+                    { output = "hpf:Out"        input = "voxlock:Input" }
+                    { output = "voxlock:Output" input = "gate:In" }
+                    { output = "gate:Out"       input = "eq1:In" }
+                    { output = "eq1:Out"        input = "eq2:In" }
+                    { output = "eq2:Out"        input = "eq3:In" }
+                    { output = "eq3:Out"        input = "eq4:In" }
+                    { output = "eq4:Out"        input = "eq5:In" }
+                    { output = "eq5:Out"        input = "eq6:In" }
+                    { output = "eq6:Out"        input = "eq7:In" }
+                    { output = "eq7:Out"        input = "eq8:In" }
+                    { output = "eq8:Out"        input = "eq9:In" }
+                    { output = "eq9:Out"        input = "eq10:In" }
+                    { output = "eq10:Out"       input = "deesser:Input" }
+                    { output = "deesser:Output" input = "bigloud:Input_L" }
+                    { output = "deesser:Output" input = "bigloud:Input_R" }
+                ]
+                inputs  = [ "mixdown:In 1" "mixdown:In 2" ]
+                outputs = [ "bigloud:Output_L" "bigloud:Output_R" ]
+            }
+        }
+        dfn3-voxlock = {
+            mono = {
+                nodes = [
+                    { type = builtin name = raw label = copy }
+                    { type = builtin name = hpf_pre label = bq_highpass control = { "Freq" = 5.0 "Q" = 0.707 } }
+                    { type = builtin name = hpf label = bq_highpass control = { "Freq" = 5.0 "Q" = 0.707 } }
+                    {
+                        type    = ladspa
+                        name    = voice
+                        plugin  = "/usr/lib/ladspa/libdfn3_ladspa.so"
+                        label   = deep_filter_net3_rs_mono
+                        control = {
+                            "Startup mute (ms)" = 0.0
+                            "Attenuation Limit (dB)" = 30.0
+                            "Min SNR gate (dB)" = -10.0
+                            "Silence expander depth (dB)" = 0.0
+                            "Post filter beta" = 0.0
+                            "Silence floor 60 Hz (dB)" = -200.0
+                            "Silence floor 125 Hz (dB)" = -200.0
+                            "Silence floor 250 Hz (dB)" = -200.0
+                            "Silence floor 500 Hz (dB)" = -200.0
+                            "Silence floor 1 kHz (dB)" = -200.0
+                            "Silence floor 2 kHz (dB)" = -200.0
+                            "Silence floor 4 kHz (dB)" = -200.0
+                            "Silence floor 8 kHz (dB)" = -200.0
+                            "Silence floor 12 kHz (dB)" = -200.0
+                            "Silence floor 16 kHz (dB)" = -200.0
+                            "Voice gate depth (dB)" = 0.0
+                            "Voice sensitivity (1 sensitive, 3 normal, 5 strict)" = 3.0
+                        }
+                    }
+                    {
+                        type    = ladspa
+                        name    = voxlock
+                        plugin  = "/usr/lib/ladspa/libvoxlock.so"
+                        label   = voxlock_native_raw
+                        control = {
+                            "Raw lead (samples)" = 1919.0
+                            "Voice gate depth (dB)" = 40.0
+                            "Voice sensitivity (1 sensitive, 3 normal, 5 strict)" = 3.0
+                        }
+                    }
+                    { type = builtin name = gate label = noisegate control = { "Open Threshold" = 0.0 "Close Threshold" = 0.0 "Attack (s)" = 0.002 "Hold (s)" = 0.11127016653792583 "Release (s)" = 0.17254033307585168 } }
+                    { type = builtin name = eq1 label = bq_peaking control = { "Freq" = 31.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq2 label = bq_peaking control = { "Freq" = 63.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq3 label = bq_peaking control = { "Freq" = 125.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq4 label = bq_peaking control = { "Freq" = 250.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq5 label = bq_peaking control = { "Freq" = 500.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq6 label = bq_peaking control = { "Freq" = 1000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq7 label = bq_peaking control = { "Freq" = 2000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq8 label = bq_peaking control = { "Freq" = 4000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq9 label = bq_peaking control = { "Freq" = 8000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq10 label = bq_peaking control = { "Freq" = 16000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    {
+                        type    = ladspa
+                        name    = deesser
+                        plugin  = "__BIG_DEESSER_SO_PATH__"
+                        label   = big_deesser
+                        control = { "threshold_db" = -30.0 "ratio" = 1.0 }
+                    }
+                    { type = ladspa name = bigloud plugin = "__BIG_LOUD_SO_PATH__" label = big_loud control = { "amount" = 0.0 "ceiling_db" = -1.0 "mix" = 1.0 "release_ms" = 100.0 "limiter" = 1.0 } }
+                ]
+                links = [
+                    { output = "raw:Out"         input = "hpf_pre:In" }
+                    { output = "raw:Out"         input = "voxlock:Raw" }
+                    { output = "hpf_pre:Out"     input = "hpf:In" }
+                    { output = "hpf:Out"         input = "voice:Audio In" }
+                    { output = "voice:Audio Out" input = "voxlock:Input" }
+                    { output = "voxlock:Output"  input = "gate:In" }
+                    { output = "gate:Out"        input = "eq1:In" }
+                    { output = "eq1:Out"         input = "eq2:In" }
+                    { output = "eq2:Out"         input = "eq3:In" }
+                    { output = "eq3:Out"         input = "eq4:In" }
+                    { output = "eq4:Out"         input = "eq5:In" }
+                    { output = "eq5:Out"         input = "eq6:In" }
+                    { output = "eq6:Out"         input = "eq7:In" }
+                    { output = "eq7:Out"         input = "eq8:In" }
+                    { output = "eq8:Out"         input = "eq9:In" }
+                    { output = "eq9:Out"         input = "eq10:In" }
+                    { output = "eq10:Out"        input = "deesser:Input" }
+                    { output = "deesser:Output"  input = "bigloud:Input_L" }
+                    { output = "deesser:Output"  input = "bigloud:Input_R" }
+                ]
+                inputs  = [ "raw:In" ]
+                outputs = [ "bigloud:Output_L" ]
+            }
+            stereo = {
+                nodes = [
+                    { type = builtin name = mixdown label = mixer control = { "Gain 1" = 0.5 "Gain 2" = 0.5 } }
+                    { type = builtin name = hpf_pre label = bq_highpass control = { "Freq" = 5.0 "Q" = 0.707 } }
+                    { type = builtin name = hpf label = bq_highpass control = { "Freq" = 5.0 "Q" = 0.707 } }
+                    {
+                        type    = ladspa
+                        name    = voice
+                        plugin  = "/usr/lib/ladspa/libdfn3_ladspa.so"
+                        label   = deep_filter_net3_rs_mono
+                        control = {
+                            "Startup mute (ms)" = 0.0
+                            "Attenuation Limit (dB)" = 30.0
+                            "Min SNR gate (dB)" = -10.0
+                            "Silence expander depth (dB)" = 0.0
+                            "Post filter beta" = 0.0
+                            "Silence floor 60 Hz (dB)" = -200.0
+                            "Silence floor 125 Hz (dB)" = -200.0
+                            "Silence floor 250 Hz (dB)" = -200.0
+                            "Silence floor 500 Hz (dB)" = -200.0
+                            "Silence floor 1 kHz (dB)" = -200.0
+                            "Silence floor 2 kHz (dB)" = -200.0
+                            "Silence floor 4 kHz (dB)" = -200.0
+                            "Silence floor 8 kHz (dB)" = -200.0
+                            "Silence floor 12 kHz (dB)" = -200.0
+                            "Silence floor 16 kHz (dB)" = -200.0
+                            "Voice gate depth (dB)" = 0.0
+                            "Voice sensitivity (1 sensitive, 3 normal, 5 strict)" = 3.0
+                        }
+                    }
+                    {
+                        type    = ladspa
+                        name    = voxlock
+                        plugin  = "/usr/lib/ladspa/libvoxlock.so"
+                        label   = voxlock_native_raw
+                        control = {
+                            "Raw lead (samples)" = 1919.0
+                            "Voice gate depth (dB)" = 40.0
+                            "Voice sensitivity (1 sensitive, 3 normal, 5 strict)" = 3.0
+                        }
+                    }
+                    { type = builtin name = gate label = noisegate control = { "Open Threshold" = 0.0 "Close Threshold" = 0.0 "Attack (s)" = 0.002 "Hold (s)" = 0.11127016653792583 "Release (s)" = 0.17254033307585168 } }
+                    { type = builtin name = eq1 label = bq_peaking control = { "Freq" = 31.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq2 label = bq_peaking control = { "Freq" = 63.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq3 label = bq_peaking control = { "Freq" = 125.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq4 label = bq_peaking control = { "Freq" = 250.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq5 label = bq_peaking control = { "Freq" = 500.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq6 label = bq_peaking control = { "Freq" = 1000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq7 label = bq_peaking control = { "Freq" = 2000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq8 label = bq_peaking control = { "Freq" = 4000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq9 label = bq_peaking control = { "Freq" = 8000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq10 label = bq_peaking control = { "Freq" = 16000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    {
+                        type    = ladspa
+                        name    = deesser
+                        plugin  = "__BIG_DEESSER_SO_PATH__"
+                        label   = big_deesser
+                        control = { "threshold_db" = -30.0 "ratio" = 1.0 }
+                    }
+                    { type = ladspa name = bigloud plugin = "__BIG_LOUD_SO_PATH__" label = big_loud control = { "amount" = 0.0 "ceiling_db" = -1.0 "mix" = 1.0 "release_ms" = 100.0 "limiter" = 1.0 } }
+                ]
+                links = [
+                    { output = "mixdown:Out"     input = "hpf_pre:In" }
+                    { output = "mixdown:Out"     input = "voxlock:Raw" }
+                    { output = "hpf_pre:Out"     input = "hpf:In" }
+                    { output = "hpf:Out"         input = "voice:Audio In" }
+                    { output = "voice:Audio Out" input = "voxlock:Input" }
+                    { output = "voxlock:Output"  input = "gate:In" }
+                    { output = "gate:Out"        input = "eq1:In" }
+                    { output = "eq1:Out"         input = "eq2:In" }
+                    { output = "eq2:Out"         input = "eq3:In" }
+                    { output = "eq3:Out"         input = "eq4:In" }
+                    { output = "eq4:Out"         input = "eq5:In" }
+                    { output = "eq5:Out"         input = "eq6:In" }
+                    { output = "eq6:Out"         input = "eq7:In" }
+                    { output = "eq7:Out"         input = "eq8:In" }
+                    { output = "eq8:Out"         input = "eq9:In" }
+                    { output = "eq9:Out"         input = "eq10:In" }
+                    { output = "eq10:Out"        input = "deesser:Input" }
+                    { output = "deesser:Output"  input = "bigloud:Input_L" }
+                    { output = "deesser:Output"  input = "bigloud:Input_R" }
+                ]
+                inputs  = [ "mixdown:In 1" "mixdown:In 2" ]
+                outputs = [ "bigloud:Output_L" "bigloud:Output_R" ]
+            }
+        }
+        dpdfnet-voxlock = {
+            mono = {
+                nodes = [
+                    { type = builtin name = raw label = copy }
+                    { type = builtin name = hpf_pre label = bq_highpass control = { "Freq" = 5.0 "Q" = 0.707 } }
+                    { type = builtin name = hpf label = bq_highpass control = { "Freq" = 5.0 "Q" = 0.707 } }
+                    {
+                        type    = ladspa
+                        name    = voice
+                        plugin  = "/usr/lib/ladspa/libdpdfnet_native.so"
+                        label   = dpdfnet_native_48hr
+                        control = {
+                            "Attenuation Limit (dB)" = 48.0
+                            "Voice gate depth (dB)" = 0.0
+                            "Voice sensitivity (1 sensitive, 3 normal, 5 strict)" = 3.0
+                        }
+                    }
+                    {
+                        type    = ladspa
+                        name    = voxlock
+                        plugin  = "/usr/lib/ladspa/libvoxlock.so"
+                        label   = voxlock_native_raw
+                        control = {
+                            "Raw lead (samples)" = 2880.0
+                            "Voice gate depth (dB)" = 0.0
+                            "Voice sensitivity (1 sensitive, 3 normal, 5 strict)" = 3.0
+                        }
+                    }
+                    { type = builtin name = gate label = noisegate control = { "Open Threshold" = 0.0 "Close Threshold" = 0.0 "Attack (s)" = 0.002 "Hold (s)" = 0.11127016653792583 "Release (s)" = 0.17254033307585168 } }
+                    { type = builtin name = eq1 label = bq_peaking control = { "Freq" = 31.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq2 label = bq_peaking control = { "Freq" = 63.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq3 label = bq_peaking control = { "Freq" = 125.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq4 label = bq_peaking control = { "Freq" = 250.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq5 label = bq_peaking control = { "Freq" = 500.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq6 label = bq_peaking control = { "Freq" = 1000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq7 label = bq_peaking control = { "Freq" = 2000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq8 label = bq_peaking control = { "Freq" = 4000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq9 label = bq_peaking control = { "Freq" = 8000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    { type = builtin name = eq10 label = bq_peaking control = { "Freq" = 16000.0 "Q" = 1.41 "Gain" = 0.0 } }
+                    {
+                        type    = ladspa
+                        name    = deesser
+                        plugin  = "__BIG_DEESSER_SO_PATH__"
+                        label   = big_deesser
+                        control = { "threshold_db" = -30.0 "ratio" = 1.0 }
+                    }
+                    { type = ladspa name = bigloud plugin = "__BIG_LOUD_SO_PATH__" label = big_loud control = { "amount" = 0.0 "ceiling_db" = -1.0 "mix" = 1.0 "release_ms" = 100.0 "limiter" = 1.0 } }
+                ]
+                links = [
+                    { output = "raw:Out"        input = "hpf_pre:In" }
+                    { output = "raw:Out"        input = "voxlock:Raw" }
+                    { output = "hpf_pre:Out"    input = "hpf:In" }
+                    { output = "hpf:Out"        input = "voice:Input" }
+                    { output = "voice:Output"   input = "voxlock:Input" }
+                    { output = "voxlock:Output" input = "gate:In" }
+                    { output = "gate:Out"       input = "eq1:In" }
+                    { output = "eq1:Out"        input = "eq2:In" }
+                    { output = "eq2:Out"        input = "eq3:In" }
+                    { output = "eq3:Out"        input = "eq4:In" }
+                    { output = "eq4:Out"        input = "eq5:In" }
+                    { output = "eq5:Out"        input = "eq6:In" }
+                    { output = "eq6:Out"        input = "eq7:In" }
+                    { output = "eq7:Out"        input = "eq8:In" }
+                    { output = "eq8:Out"        input = "eq9:In" }
+                    { output = "eq9:Out"        input = "eq10:In" }
+                    { output = "eq10:Out"       input = "deesser:Input" }
                     { output = "deesser:Output" input = "bigloud:Input_L" }
                     { output = "deesser:Output" input = "bigloud:Input_R" }
                 ]
@@ -786,10 +1094,22 @@ bigsound.capture-graphs = {
                     {
                         type    = ladspa
                         name    = voice
+                        plugin  = "/usr/lib/ladspa/libdpdfnet_native.so"
+                        label   = dpdfnet_native_48hr
+                        control = {
+                            "Attenuation Limit (dB)" = 48.0
+                            "Voice gate depth (dB)" = 0.0
+                            "Voice sensitivity (1 sensitive, 3 normal, 5 strict)" = 3.0
+                        }
+                    }
+                    {
+                        type    = ladspa
+                        name    = voxlock
                         plugin  = "/usr/lib/ladspa/libvoxlock.so"
                         label   = voxlock_native_raw
                         control = {
-                            "Voice gate depth (dB)" = 40.0
+                            "Raw lead (samples)" = 2880.0
+                            "Voice gate depth (dB)" = 0.0
                             "Voice sensitivity (1 sensitive, 3 normal, 5 strict)" = 3.0
                         }
                     }
@@ -814,22 +1134,23 @@ bigsound.capture-graphs = {
                     { type = ladspa name = bigloud plugin = "__BIG_LOUD_SO_PATH__" label = big_loud control = { "amount" = 0.0 "ceiling_db" = -1.0 "mix" = 1.0 "release_ms" = 100.0 "limiter" = 1.0 } }
                 ]
                 links = [
-                    { output = "mixdown:Out"  input = "hpf_pre:In" }
-                    { output = "mixdown:Out"  input = "voice:Raw" }
-                    { output = "hpf_pre:Out"  input = "hpf:In" }
-                    { output = "hpf:Out"      input = "voice:Input" }
-                    { output = "voice:Output" input = "gate:In" }
-                    { output = "gate:Out"     input = "eq1:In" }
-                    { output = "eq1:Out"      input = "eq2:In" }
-                    { output = "eq2:Out"      input = "eq3:In" }
-                    { output = "eq3:Out"      input = "eq4:In" }
-                    { output = "eq4:Out"      input = "eq5:In" }
-                    { output = "eq5:Out"      input = "eq6:In" }
-                    { output = "eq6:Out"      input = "eq7:In" }
-                    { output = "eq7:Out"      input = "eq8:In" }
-                    { output = "eq8:Out"      input = "eq9:In" }
-                    { output = "eq9:Out"      input = "eq10:In" }
-                    { output = "eq10:Out"     input = "deesser:Input" }
+                    { output = "mixdown:Out"    input = "hpf_pre:In" }
+                    { output = "mixdown:Out"    input = "voxlock:Raw" }
+                    { output = "hpf_pre:Out"    input = "hpf:In" }
+                    { output = "hpf:Out"        input = "voice:Input" }
+                    { output = "voice:Output"   input = "voxlock:Input" }
+                    { output = "voxlock:Output" input = "gate:In" }
+                    { output = "gate:Out"       input = "eq1:In" }
+                    { output = "eq1:Out"        input = "eq2:In" }
+                    { output = "eq2:Out"        input = "eq3:In" }
+                    { output = "eq3:Out"        input = "eq4:In" }
+                    { output = "eq4:Out"        input = "eq5:In" }
+                    { output = "eq5:Out"        input = "eq6:In" }
+                    { output = "eq6:Out"        input = "eq7:In" }
+                    { output = "eq7:Out"        input = "eq8:In" }
+                    { output = "eq8:Out"        input = "eq9:In" }
+                    { output = "eq9:Out"        input = "eq10:In" }
+                    { output = "eq10:Out"       input = "deesser:Input" }
                     { output = "deesser:Output" input = "bigloud:Input_L" }
                     { output = "deesser:Output" input = "bigloud:Input_R" }
                 ]

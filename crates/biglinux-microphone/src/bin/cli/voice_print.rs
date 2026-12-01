@@ -1,5 +1,5 @@
-//! `voice-print`: the voice VoxLock keeps, and whether VoxLock can be
-//! chosen on this computer.
+//! `voice-print`: the voice VoxLock keeps, and whether Only my voice can be
+//! turned on on this computer.
 
 use std::io::Write;
 use std::process::ExitCode;

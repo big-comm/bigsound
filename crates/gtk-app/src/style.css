@@ -157,8 +157,7 @@ list.home-trouble > row { border-radius: 14px; padding: 4px 6px; }
 .listen-hero { padding: 20px 22px 22px; }
 .listen-hero .home-device { font-size: 1.5em; }
 .device-prefix { opacity: 0.55; }
-.listen-block toggle-group > toggle,
-toggle-group.noise-choice > toggle { padding-left: 6px; padding-right: 6px; }
+.listen-block toggle-group > toggle { padding-left: 6px; padding-right: 6px; }
 button.listen-details { font-size: 0.91em; font-weight: normal; padding: 2px 8px; min-height: 24px; opacity: 0.8; }
 .advice {
   padding: 8px 12px;

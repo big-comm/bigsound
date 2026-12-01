@@ -1,7 +1,7 @@
-//! Only my voice, the noise model VoxLock that keeps only the voice the
-//! person recorded: whether this computer can use it, and choosing it on
-//! Speak or in a microphone's ⌄ on Microphones, which records the voice
-//! first when none is.
+//! Only my voice, VoxLock, which keeps only the voice the person recorded
+//! and removes other voices: whether this computer can use it, and turning
+//! it on on Speak or in a microphone's ⌄ on Microphones, which records the
+//! voice first when none is.
 mod recording;
 
 use crate::tr;
@@ -14,7 +14,8 @@ use libadwaita::prelude::*;
 pub(crate) use recording::level;
 use std::rc::Rc;
 
-/// Whether VoxLock can be chosen here, or why that could not be asked.
+/// Whether Only my voice can be turned on here, or why that could not be
+/// asked.
 pub(crate) type Standing = Result<VoicePrint, String>;
 
 /// What choosing Only my voice needs of the page that offers it.
@@ -22,13 +23,13 @@ pub(crate) type Standing = Result<VoicePrint, String>;
 pub(crate) struct Choice {
     /// The microphone a voice is recorded from: its node and `node.name`.
     pub(crate) microphone: (GlobalId, String),
-    /// Writes VoxLock as the model.
+    /// Turns Only my voice on.
     pub(crate) use_it: Rc<dyn Fn()>,
-    /// Gets each answer to whether VoxLock can be chosen here.
+    /// Gets each answer to whether Only my voice can be turned on here.
     pub(crate) told: Rc<dyn Fn(&Standing)>,
 }
 
-/// Whether VoxLock can be chosen here, asked off the main loop: the first
+/// Whether Only my voice can be turned on here, asked off the main loop: the first
 /// time after the plugin changes takes seconds.
 pub(crate) async fn standing() -> Standing {
     match gio::spawn_blocking(microphone_chains::voice_print).await {
@@ -66,7 +67,7 @@ pub(crate) fn named(button: &gtk::Button, name: &str) {
     big_gtk_kit::tooltip::name_control(button, name);
 }
 
-/// Choose VoxLock over `widget`, asking first whether it can be used: it
+/// Turn Only my voice on over `widget`, asking first whether it can be used: it
 /// is written when a voice is recorded, "Record your voice" opens when none
 /// is, otherwise the person hears why not.
 pub(crate) fn choose(widget: &impl IsA<gtk::Widget>, choice: Choice) {
@@ -100,7 +101,7 @@ pub(crate) fn choose(widget: &impl IsA<gtk::Widget>, choice: Choice) {
 }
 
 /// Open "Record your voice" over `widget` for `choice`; once a voice is
-/// saved, whether VoxLock can be chosen is asked again.
+/// saved, whether Only my voice can be turned on is asked again.
 pub(crate) fn record(widget: &impl IsA<gtk::Widget>, choice: Choice) {
     let told = choice.told.clone();
     let saved = Rc::new(move || {
@@ -111,14 +112,14 @@ pub(crate) fn record(widget: &impl IsA<gtk::Widget>, choice: Choice) {
 }
 
 /// Ask over `opener` before forgetting the voice, then forget it: every
-/// chain on VoxLock goes back to Light. A failure says why; `done` runs
+/// chain turns Only my voice off. A failure says why; `done` runs
 /// after either. Cancel gives the focus back to `opener`.
 pub(crate) fn delete(opener: &impl IsA<gtk::Widget>, done: impl Fn() + 'static) {
     let alert = Alert::new(
         Some(opener),
         Some(&tr("Delete your voice?")),
         Some(&tr(
-            "BigSound goes back to Light. To use Only my voice again, record your voice once more.",
+            "Only my voice turns off. To use it again, record your voice once more.",
         )),
     );
     alert.add_response("cancel", &tr("Cancel"));

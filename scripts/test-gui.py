@@ -1341,14 +1341,15 @@ def only_my_voice(gui, work):
     while too quiet, Listening to your voice… after, and Cancel ends the
     command (oracle: its own record of the end, and /proc) and closes the
     dialog. Again, it records the voice; saving it asks the command line for
-    the noise filter on VoxLock, as the saved page says (oracle: the
-    stand-in's record of it), Use closes, and Speak shows Only my voice on,
-    Remove background noise off and Intensity waiting. A voice too short
-    fails with Try again. A `fallback` in the microphone's capture entry,
-    which processing.lua passes on, says the microphone uses Light and
-    offers Record your voice. Delete my voice asks first: Cancel keeps the
-    voice, Delete forgets it and Light plays again (oracle: the microphone
-    app's `show`). Returns the captures."""
+    Only my voice, as the saved page says (oracle: the stand-in's record of
+    it), Use closes, and Speak shows Only my voice on beside Remove
+    background noise, still on with its Intensity. A voice too short fails
+    with Try again. A `fallback` in the microphone's capture entry, which
+    processing.lua passes on, says other voices get through and offers
+    Record your voice. Each switch turns its own filter on or off. Delete
+    my voice asks first: Cancel keeps the voice, Delete forgets it and the
+    noise filter plays on Light alone (oracle: the microphone app's
+    `show`). Returns the captures."""
     session, run, shot = gui.session, gui.run, gui.shot
     standing_file, chosen = work / 'voice-print.json', work / 'voxlock-chosen'
     microphone_app = str(session.target / 'biglinux-microphone-cli')
@@ -1387,8 +1388,8 @@ def only_my_voice(gui, work):
     if not pressed('Mais configurações de Microfone interno', 'toggle button'):
         press('Mais configurações de Microfone interno', 'toggle button')
     scroll_to(wait_for(lambda: accessible('Qualidade', 'label', showing=False), 'the quality of the ⌄'))
-    assert {node.get_name() for node in accessibles(None, 'radio button')} >= {'Leve', 'Alta qualidade',
-                                                                                'Só a minha voz'}
+    assert {node.get_name() for node in accessibles(None, 'radio button')} >= {'Leve', 'Alta qualidade'}
+    assert accessible('Só a minha voz', 'switch'), 'Only my voice, a switch of its own'
     captures = [shot('microphone-quality')]
     press('Mais configurações de Microfone interno', 'toggle button')
     speak_view(gui)
@@ -1434,8 +1435,8 @@ def only_my_voice(gui, work):
     press('Usar Só a minha voz', 'button')
     again = 'Gravar sua voz de novo'
     wait_for(lambda: on('Só a minha voz') and accessible(again, 'button'), 'Only my voice on')
-    wait_for(lambda: not on('Tirar ruído de fundo'), 'Remove background noise off in its place')
-    assert not sensitive('Intensidade do filtro de ruído', 'slider'), 'no intensity for VoxLock'
+    assert on('Tirar ruído de fundo'), 'Remove background noise stays on before it'
+    assert sensitive('Intensidade do filtro de ruído', 'slider'), 'the noise filter keeps its intensity'
     captures.append(shot('speak-voice-on'))
 
     # Too short, then again.
@@ -1453,7 +1454,7 @@ def only_my_voice(gui, work):
     wait_for(lambda: accessible('Sua voz foi gravada', 'label') is None, 'the dialog closed')
     assert on('Só a minha voz') and chosen.exists(), 'Escape leaves Only my voice on'
 
-    # Light in place of VoxLock, as the engine says it.
+    # Without VoxLock, as the engine says it.
     def entry():
         value = session.metadata('bigsound-devices').get('capture')
         return json.loads(value) if isinstance(value, str) else value
@@ -1465,7 +1466,7 @@ def only_my_voice(gui, work):
     session.run('pw-metadata', '-n', 'bigsound-devices', '0', 'capture',
                 json.dumps({**rendered, 'fallback': 'voxlock-voice-missing'}))
     wait_for(lambda: told() == 'voxlock-voice-missing', 'processing.lua passing the fallback on')
-    said = 'O microfone está usando Leve: não há voz gravada para Só a minha voz.'
+    said = 'Outras vozes passam: não há voz gravada para Só a minha voz.'
     wait_for(lambda: accessible(said, 'label'), 'the fallback said')
     assert accessible('Gravar sua voz', 'button'), 'the action that fixes it'
     assert accessible(again, 'button') is None, 'no claim that VoxLock runs'
@@ -1473,20 +1474,24 @@ def only_my_voice(gui, work):
     session.run('pw-metadata', '-n', 'bigsound-devices', '0', 'capture', json.dumps(rendered))
     wait_for(lambda: told() is None and accessible(again, 'button'), 'the fallback gone')
 
-    # Off, the noise filter stops on Light; Remove background noise plays
-    # Light, and Only my voice, with its voice recorded, takes its place at once.
+    # Each switch turns its own filter on or off: Only my voice off leaves
+    # Light on, and on again, with its voice recorded, it plays at once,
+    # alone while the noise filter is off.
     def shown():
         chain = json.loads(run([microphone_app, 'show']))['chain']
         return chain['denoiser'], chain['model']
 
     press('Só a minha voz', 'switch')
-    wait_for(lambda: not chosen.exists() and shown() == (False, 'dfn3'), 'the noise filter off on Light')
-    wait_for(lambda: not on('Só a minha voz') and not on('Tirar ruído de fundo'), 'both switches off')
+    wait_for(lambda: not chosen.exists() and not on('Só a minha voz'), 'Only my voice off')
+    assert shown() == (True, 'dfn3') and on('Tirar ruído de fundo'), 'Light stays on'
     press('Tirar ruído de fundo', 'switch')
-    wait_for(lambda: shown() == (True, 'dfn3') and on('Tirar ruído de fundo'), 'Light on')
+    wait_for(lambda: shown() == (False, 'dfn3') and not on('Tirar ruído de fundo'), 'Light off')
     press('Só a minha voz', 'switch')
-    wait_for(lambda: chosen.exists() and on('Só a minha voz') and not on('Tirar ruído de fundo'),
-             'Only my voice in place of Light')
+    wait_for(lambda: chosen.exists() and on('Só a minha voz'), 'Only my voice alone')
+    assert shown() == (False, 'dfn3') and not on('Tirar ruído de fundo'), 'the noise filter stays off'
+    press('Tirar ruído de fundo', 'switch')
+    wait_for(lambda: shown() == (True, 'dfn3') and on('Tirar ruído de fundo') and on('Só a minha voz'),
+             'both on')
 
     # Delete my voice, cancelled, then confirmed.
     press('Excluir a gravação da sua voz', 'button')
@@ -1498,7 +1503,7 @@ def only_my_voice(gui, work):
     press('Excluir a gravação da sua voz', 'button')
     answer_alert('Excluir sua voz?', 'Excluir')
     wait_for(lambda: not chosen.exists() and not json.loads(standing_file.read_text())['voice'], 'the voice forgotten')
-    wait_for(lambda: on('Tirar ruído de fundo') and not on('Só a minha voz'), 'Light plays again')
+    wait_for(lambda: on('Tirar ruído de fundo') and not on('Só a minha voz'), 'Light plays alone')
     assert accessible('Leve', 'radio button').get_state_set().contains(Atspi.StateType.CHECKED)
     assert json.loads(run([microphone_app, 'show']))['chain']['model'] == 'dfn3'
     wait_for(lambda: sensitive('Intensidade do filtro de ruído', 'slider'), 'the intensity back')
@@ -1936,18 +1941,20 @@ if os.path.exists(standing_file):
         keep(standing)
         if os.path.exists(chosen):
             os.remove(chosen)
-    # `set` takes word and value pairs; Only my voice sets the model with the
-    # noise filter on.
+    # `set` takes word and value pairs; Only my voice is a switch of its own,
+    # which the real one refuses without the plugin and a voice.
     sets = dict(zip(args[1::2], args[2::2])) if args[:1] == ['set'] and len(args) % 2 else {}
-    if 'model' in sets:
-        if sets['model'] == 'voxlock':
+    if 'only-my-voice' in sets:
+        if sets.pop('only-my-voice') == 'on':
             open(chosen, 'w').write('every')
-            sys.exit(0)
-        if os.path.exists(chosen):
+        elif os.path.exists(chosen):
             os.remove(chosen)
+        if not sets:
+            sys.exit(0)
+        sys.argv[1:] = ['set', *(word for pair in sets.items() for word in pair)]
     if args == ['show'] and os.path.exists(chosen):
         shown = json.loads(subprocess.run([REAL, 'show'], capture_output=True, text=True, check=True).stdout)
-        shown['chain']['model'] = 'voxlock'
+        shown['chain']['only-my-voice'] = True
         print(json.dumps(shown))
         sys.exit(0)
 '''

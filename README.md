@@ -60,8 +60,8 @@ To build and install from source, see
 4. In **Listen**, adjust the result, the equalizer and your headphones'
    correction, and keep it all with **Save as profile…** in the main menu.
 5. In **Speak**, pick the microphone and the noise filter, **Light** or
-   **High quality**, or turn on **Only my voice**, which records your voice
-   once and lets only it through.
+   **High quality**, and turn on **Only my voice**, which records your voice
+   once and keeps other voices out.
 6. In **Programs**, change each program's volume and device, and turn on
    **Clearer voice** to clean up the voice of a program or tab.
 7. In **Devices**, see the sound cards and the Bluetooth headphones, with

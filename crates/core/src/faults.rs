@@ -104,8 +104,10 @@ pub fn modules(labels: &[String]) -> Vec<String> {
 /// one of the modules of an output's chain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
-    /// DFN3, DPDFNet or VoxLock.
+    /// DFN3 or DPDFNet.
     NoiseFilter,
+    /// VoxLock, which keeps the person's recorded voice.
+    OnlyMyVoice,
     /// The look-ahead limiter of the microphone's chain.
     MicrophoneLimiter,
     /// GTCRN, which module-echo-cancel loads.
@@ -119,9 +121,8 @@ impl Part {
     /// [`modules`] makes of it; `None` for any other plugin.
     pub fn of(name: &str) -> Option<Self> {
         match module(name).as_str() {
-            "deepfilternet3rsmono" | "dpdfnetnative48hr" | "voxlocknativeraw" => {
-                Some(Self::NoiseFilter)
-            }
+            "deepfilternet3rsmono" | "dpdfnetnative48hr" => Some(Self::NoiseFilter),
+            "voxlocknativeraw" => Some(Self::OnlyMyVoice),
             "biglinuxlookaheadlimitermono" => Some(Self::MicrophoneLimiter),
             "spaaecgtcrn" => Some(Self::EchoCanceler),
             "bigdeesser" => Some(Self::DeEsser),
@@ -133,6 +134,7 @@ impl Part {
     pub fn name(self) -> &'static str {
         match self {
             Self::NoiseFilter => "the noise filter",
+            Self::OnlyMyVoice => "only my voice",
             Self::MicrophoneLimiter => "the microphone limiter",
             Self::EchoCanceler => "the echo canceler",
             Self::DeEsser => "the de-esser",
@@ -234,7 +236,7 @@ mod tests {
              unprocessed; no graph loads it until `bigsound reset-faults`"
         );
         assert_eq!(Part::of("dpdfnetnative48hr"), Some(Part::NoiseFilter));
-        assert_eq!(Part::of("voxlock_native_raw"), Some(Part::NoiseFilter));
+        assert_eq!(Part::of("voxlock_native_raw"), Some(Part::OnlyMyVoice));
         assert_eq!(
             Part::of("biglinux_lookahead_limiter_mono"),
             Some(Part::MicrophoneLimiter)

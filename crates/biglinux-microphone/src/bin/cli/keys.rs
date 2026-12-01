@@ -22,6 +22,7 @@ pub(super) enum Key {
     DfnSnrGate,
     DfnStartupMute,
     MicIntensity,
+    OnlyMyVoice,
     VoiceGate,
     VoiceGateDepth,
     VoiceSensitivity,
@@ -58,6 +59,7 @@ impl Key {
             chain::DFN3_SNR_GATE => Self::DfnSnrGate,
             chain::DFN3_STARTUP_MUTE => Self::DfnStartupMute,
             chain::INTENSITY => Self::MicIntensity,
+            chain::ONLY_MY_VOICE => Self::OnlyMyVoice,
             chain::VOICE_GATE => Self::VoiceGate,
             "voice-gate-depth" => Self::VoiceGateDepth,
             chain::VOICE_SENSITIVITY => Self::VoiceSensitivity,
@@ -94,6 +96,7 @@ impl Key {
             Self::Denoiser
                 | Self::Model
                 | Self::MicIntensity
+                | Self::OnlyMyVoice
                 | Self::Compressor
                 | Self::CompressorIntensity
                 | Self::DeEsser
@@ -104,7 +107,7 @@ impl Key {
         )
     }
 
-    pub(super) const NAMES: &'static str = "mic, denoiser, silence-gate, silence-curve, dfn-post-filter, dfn-snr-gate, dfn-startup-mute, mic-intensity, voice-gate, voice-gate-depth, voice-sensitivity, echo, echo-async-delay, echo-track-delay, echo-hb-guard, echo-reference-bypass, output-model, output-intensity, output-channels, output-filter-notice, output-voices, \
+    pub(super) const NAMES: &'static str = "mic, denoiser, silence-gate, silence-curve, dfn-post-filter, dfn-snr-gate, dfn-startup-mute, mic-intensity, only-my-voice, voice-gate, voice-gate-depth, voice-sensitivity, echo, echo-async-delay, echo-track-delay, echo-hb-guard, echo-reference-bypass, output-model, output-intensity, output-channels, output-filter-notice, output-voices, \
                                  equalizer, model, compressor, compressor-intensity, deesser, deesser-intensity, mic-equalizer, \
                                  mic-eq-preset, mic-eq-bands, eq-preset";
 }
@@ -203,18 +206,24 @@ fn set_denoiser(key: Key, name: &str, value: &str, settings: &mut AppSettings) -
             Some(part) => settings.noise_reduction.strength = part,
             None => return Set::Rejected(not_a_percentage(name, value)),
         },
-        // The microphone's model; the output filter keeps its own.
-        Key::Model => match NoiseModel::parse(value) {
-            Some(NoiseModel::Voxlock) => {
-                if let Err(code) = voxlock_ready(name) {
+        // As the denoiser, it lifts a master bypass when it turns on.
+        Key::OnlyMyVoice => match on_or_off(value) {
+            Some(true) => {
+                if let Err(code) = voxlock_ready(name, value) {
                     return Set::Rejected(code);
                 }
-                settings.noise_reduction.model = NoiseModel::Voxlock;
+                settings.noise_reduction.only_my_voice = true;
+                settings.mic_bypass = false;
             }
+            Some(false) => settings.noise_reduction.only_my_voice = false,
+            None => return Set::Rejected(not_a_switch(name, value)),
+        },
+        // The microphone's model; the output filter keeps its own.
+        Key::Model => match NoiseModel::parse(value) {
             Some(model) => settings.noise_reduction.model = model,
             None => {
                 return Set::Rejected(exit_with_error(&format!(
-                    "set {name}: `{value}` is not one of dfn3, dpdfnet, voxlock"
+                    "set {name}: `{value}` is not one of dfn3, dpdfnet"
                 )));
             }
         },
@@ -223,10 +232,10 @@ fn set_denoiser(key: Key, name: &str, value: &str, settings: &mut AppSettings) -
     Set::Applied
 }
 
-/// Whether VoxLock can be chosen here; else its refusal, told on stderr by
-/// its cause, as the exit code that cause has (see
+/// Whether Only my voice can be turned on here; else its refusal, told on
+/// stderr by its cause, as the exit code that cause has (see
 /// [`voice_print::Unready`]).
-fn voxlock_ready(name: &str) -> Result<(), ExitCode> {
+fn voxlock_ready(name: &str, value: &str) -> Result<(), ExitCode> {
     let standing = voice_print::standing();
     let Some(unready) = standing.unready() else {
         return Ok(());
@@ -253,15 +262,14 @@ fn voxlock_ready(name: &str) -> Result<(), ExitCode> {
     };
     Err(super::exit_with(
         unready.exit_code(),
-        &format!("set {name} voxlock: {}: {why}", unready.cause()),
+        &format!("set {name} {value}: {}: {why}", unready.cause()),
     ))
 }
 
 fn set_voice_gate(key: Key, name: &str, value: &str, settings: &mut AppSettings) -> Set {
     match key {
         Key::VoiceGate => match on_or_off(value) {
-            // DPDFNet keeps its own choice, off until asked for; VoxLock
-            // follows DFN3's.
+            // DPDFNet keeps its own choice, off until asked for.
             Some(on) if settings.noise_reduction.model == NoiseModel::Dpdfnet => {
                 settings.noise_reduction.dpdfnet_voice_gate = on;
             }

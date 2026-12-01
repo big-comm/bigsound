@@ -1,10 +1,10 @@
 //! The filters of one microphone's chain, in its ⌄ on Microphones: the
-//! noise filter with its quality and intensity, and the compressor,
-//! de-esser and equalizer in a group of their own, under a heading that
-//! says whether it follows the microphone app's settings or has its own,
-//! and what its graph does now; any change gives it its own, starting from
-//! the app's. Speak shows the chain of the microphone in use (see
-//! [`crate::speak`]). The microphone app renders and keeps them (see
+//! noise filter with its quality and intensity, Only my voice, and the
+//! compressor, de-esser and equalizer in a group of their own, under a
+//! heading that says whether it follows the microphone app's settings or
+//! has its own, and what its graph does now; any change gives it its own,
+//! starting from the app's. Speak shows the chain of the microphone in use
+//! (see [`crate::speak`]). The microphone app renders and keeps them (see
 //! [`bigsound_core::microphone_chains`]).
 use crate::client::{Client, Command, drag_chain, send};
 use crate::controls::{Slider, Spec, Unit, slider_row, switch_row, titled_row};
@@ -14,9 +14,11 @@ use bigsound_audio::GlobalId;
 use bigsound_core::metadata::{Capturing, ORIGINAL_GRAPH};
 use bigsound_core::microphone_chains::{
     COMPRESSOR, COMPRESSOR_INTENSITY, ChainView, DEESSER, DEESSER_INTENSITY, DENOISER, EQUALIZER,
-    EQUALIZER_BANDS, EQUALIZER_BANDS_HZ, EQUALIZER_LIMIT_DB, INTENSITY, MODEL, Owner, VOXLOCK,
+    EQUALIZER_BANDS, EQUALIZER_BANDS_HZ, EQUALIZER_LIMIT_DB, INTENSITY, MODEL, ONLY_MY_VOICE,
+    Owner,
 };
 use bigsound_core::state::State;
+use gtk::glib;
 use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
@@ -87,12 +89,10 @@ fn note_row() -> (gtk::ListBoxRow, gtk::Label) {
     (row, label)
 }
 
-/// Light, High quality or Only my voice under their title, without the
-/// experimental tag: the ⌄'s indent leaves no room for more in a narrow
-/// window.
+/// Light or High quality under their title.
 fn quality_row() -> (adw::PreferencesRow, adw::ToggleGroup) {
     let title = tr("Quality");
-    let quality = crate::programs::microphone_quality_group(&title);
+    let quality = crate::programs::quality_group(&title);
     quality.set_halign(gtk::Align::Start);
     let body = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -246,7 +246,7 @@ impl Chain {
     pub(super) fn of_microphone(client: &Weak<Client>) -> Rc<Self> {
         let heading = Heading::new();
         Rc::new_cyclic(|chain: &Weak<Chain>| {
-            let toggles: Vec<Toggle> = [DENOISER, COMPRESSOR, DEESSER, EQUALIZER]
+            let toggles: Vec<Toggle> = [DENOISER, COMPRESSOR, DEESSER, EQUALIZER, ONLY_MY_VOICE]
                 .into_iter()
                 .map(|word| Toggle {
                     word,
@@ -260,10 +260,18 @@ impl Chain {
                 &tr("Noise filter"),
                 &tr("Takes the noise around your voice out"),
             );
+            // Without the experimental tag: the ⌄'s indent leaves no room
+            // for it in a narrow window.
+            let voice = switch_row(
+                &toggles[4].switch,
+                &tr("Only my voice"),
+                &tr("Keeps only your voice: other voices near you and the TV are removed."),
+            );
             let controls: Vec<gtk::Widget> = vec![
                 filter.upcast(),
                 quality_row.upcast(),
                 amount_row(&amounts[0]).upcast(),
+                voice.upcast(),
                 more_filters(&toggles, &amounts, &bands).upcast(),
             ];
             let mut rows: Vec<gtk::Widget> = vec![
@@ -293,7 +301,12 @@ impl Chain {
         for toggle in &self.toggles {
             let (chain, word) = (Rc::downgrade(self), toggle.word);
             toggle.switch.connect_active_notify(move |switch| {
-                if let Some(chain) = chain.upgrade() {
+                let Some(chain) = chain.upgrade() else {
+                    return;
+                };
+                if word == ONLY_MY_VOICE && switch.is_active() && !chain.updating.get() {
+                    chain.choose_voxlock(switch);
+                } else {
                     let value = if switch.is_active() { "on" } else { "off" };
                     chain.write(switch, word, value.to_owned());
                 }
@@ -301,12 +314,7 @@ impl Chain {
         }
         let chain = Rc::downgrade(self);
         self.quality.connect_active_name_notify(move |quality| {
-            let (Some(chain), Some(model)) = (chain.upgrade(), quality.active_name()) else {
-                return;
-            };
-            if model == VOXLOCK && !chain.updating.get() {
-                chain.choose_voxlock(quality);
-            } else {
+            if let (Some(chain), Some(model)) = (chain.upgrade(), quality.active_name()) {
                 chain.write(quality, MODEL, model.to_string());
             }
         });
@@ -323,24 +331,30 @@ impl Chain {
         });
     }
 
-    /// The person chose Only my voice in `quality`: the choice stays on
-    /// the model the chain plays until this computer and a recorded voice
-    /// let it be written.
-    fn choose_voxlock(self: &Rc<Self>, quality: &adw::ToggleGroup) {
-        let model = self.shown.borrow().as_ref().map(|view| view.model.clone());
-        self.updating.set(true);
-        quality.set_active_name(model.as_deref());
-        self.updating.set(false);
+    /// The person turned Only my voice on with `switch`: it stays off until
+    /// this computer and a recorded voice let it be written.
+    fn choose_voxlock(self: &Rc<Self>, switch: &gtk::Switch) {
+        // Turned back off once this change of the switch has run its course:
+        // GtkSwitch reports the state it was turning to after its handlers.
+        let weak = Rc::downgrade(self);
+        let turned = switch.downgrade();
+        glib::idle_add_local_once(move || {
+            if let (Some(chain), Some(switch)) = (weak.upgrade(), turned.upgrade()) {
+                chain.updating.set(true);
+                big_gtk_kit::switch::set_active(&switch, false);
+                chain.updating.set(false);
+            }
+        });
         let (Some(microphone), Some(owner)) = (
             self.microphone.borrow().clone(),
             self.owner.borrow().clone(),
         ) else {
             return;
         };
-        let (client, widget) = (self.client.clone(), quality.downgrade());
+        let (client, widget) = (self.client.clone(), switch.downgrade());
         let use_it = Rc::new(move || {
             if let Some(widget) = widget.upgrade() {
-                let sets = vec![(MODEL, VOXLOCK.to_owned())];
+                let sets = vec![(ONLY_MY_VOICE, "on".to_owned())];
                 send(&client, &widget, Command::Chain(owner.clone(), sets));
             }
         });
@@ -349,7 +363,7 @@ impl Chain {
             use_it,
             told: Rc::new(|_: &_| {}),
         };
-        voice_print::choose(quality, choice);
+        voice_print::choose(switch, choice);
     }
 
     /// A slider of the chain moved to `value`.
@@ -441,6 +455,7 @@ impl Chain {
             view.compressor,
             view.deesser,
             view.mic_equalizer,
+            view.only_my_voice,
         ];
         // A switch or the quality the person moved, in a write the files
         // refused, differs from the view though the view is the one shown.

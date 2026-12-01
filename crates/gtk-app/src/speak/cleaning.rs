@@ -4,9 +4,8 @@
 //! Record again and Delete my voice while it plays; "Remove echo" with
 //! what echo removal does now.
 //!
-//! Only my voice is the noise filter playing VoxLock, so the two filter
-//! switches are never on together: turning one on plays its model in the
-//! other's place.
+//! Only my voice runs VoxLock after the noise filter, or alone while the
+//! filter is off: each switch turns its own on or off.
 use super::voice_print::{self, Choice, Standing};
 use super::{MicrophoneChain, Writer, canceler_note, echo_off, switch_word};
 use crate::controls::{Slider, Spec, Unit, titled_slider};
@@ -15,7 +14,7 @@ use crate::programs::experimental;
 use crate::tr;
 use bigsound_audio::GlobalId;
 use bigsound_core::metadata::{FALLBACK_PLUGIN_MISSING, FALLBACK_VOICE_MISSING};
-use bigsound_core::microphone_chains::{ECHO, INTENSITY, MODEL, SWITCH, VOXLOCK, VoicePrint};
+use bigsound_core::microphone_chains::{ECHO, INTENSITY, MODEL, SWITCH, VoicePrint};
 use bigsound_core::state::State;
 use gtk::glib;
 use gtk::prelude::*;
@@ -30,9 +29,7 @@ const ECHO_AUTOMATIC: &str = "auto";
 pub(super) struct Cleaning {
     pub(super) root: gtk::Box,
     noise: gtk::Switch,
-    noise_note: gtk::Label,
-    /// Light or High quality; while Only my voice plays it keeps the one
-    /// the noise filter goes back to.
+    /// Light or High quality.
     quality: adw::ToggleGroup,
     voice: gtk::Switch,
     /// Why Only my voice cannot be chosen, while it cannot.
@@ -40,7 +37,7 @@ pub(super) struct Cleaning {
     voice_off_text: gtk::Label,
     /// Record again and Delete my voice, while Only my voice plays.
     voice_on: gtk::Box,
-    /// While the microphone plays Light in place of Only my voice: why,
+    /// While the microphone plays without Only my voice, which is on: why,
     /// with Record your voice when a voice is what it lacks.
     fallback: gtk::Box,
     fallback_text: gtk::Label,
@@ -139,7 +136,7 @@ fn voice_off() -> (gtk::Box, gtk::Label) {
     (line, said)
 }
 
-/// Why the microphone plays Light in place of Only my voice, with "Record your
+/// Why the microphone plays without Only my voice, with "Record your
 /// voice", hidden.
 fn fallback() -> (gtk::Box, gtk::Label, gtk::Button) {
     let (line, said) = advice();
@@ -154,17 +151,17 @@ fn fallback() -> (gtk::Box, gtk::Label, gtk::Button) {
     (line, said, record)
 }
 
-/// Why a microphone on Only my voice plays Light, as the engine's
-/// `fallback` word names it.
+/// Why a microphone with Only my voice on plays without it, as the
+/// engine's `fallback` word names it.
 fn fallback_note(word: &str) -> String {
     match word {
         FALLBACK_VOICE_MISSING => {
-            tr("The microphone is using Light: no voice is recorded for Only my voice.")
+            tr("Other voices get through: no voice is recorded for Only my voice.")
         }
         FALLBACK_PLUGIN_MISSING => tr(
-            "The microphone is using Light: Only my voice is not installed (the voxlock-native package).",
+            "Other voices get through: Only my voice is not installed (the voxlock-native package).",
         ),
-        other => tr("The microphone is using Light: {reason}").replace("{reason}", other),
+        other => tr("Other voices get through: {reason}").replace("{reason}", other),
     }
 }
 
@@ -255,7 +252,7 @@ fn voice_on() -> (gtk::Box, gtk::Button, gtk::Button) {
 
 impl Cleaning {
     pub(super) fn new(writer: &Rc<Writer>) -> Rc<Self> {
-        let (noise_line, noise, noise_note) = tiled_line(
+        let (noise_line, noise, _) = tiled_line(
             "microphone-sensitivity-high-symbolic",
             &tr("Remove background noise"),
             &tr("Removes fan, keyboard and other noises."),
@@ -302,7 +299,6 @@ impl Cleaning {
         let cleaning = Rc::new(Cleaning {
             root,
             noise,
-            noise_note,
             quality,
             voice,
             voice_off,
@@ -361,9 +357,7 @@ impl Cleaning {
             let chain = writer.chain.borrow().clone();
             if let (Some(chain), false) = (chain, writer.updating.get()) {
                 let on = switch.is_active();
-                // On in Only my voice's place: back to Light or High quality.
-                let model = (on && chain.view.model == VOXLOCK).then(|| cleaning.quality_model());
-                chain.write_noise(&writer.client, switch, on, model.as_deref());
+                chain.write_noise(&writer.client, switch, on);
                 cleaning.offer_noise_controls(on);
             }
         });
@@ -409,22 +403,16 @@ impl Cleaning {
     /// The person turned Only my voice on or off with `switch`. On, it
     /// plays only with a voice recorded; otherwise the switch goes back
     /// off while the voice is recorded or the reason it cannot is said.
-    /// Off, the noise filter stops and keeps Light or High quality.
     fn voice_switched(self: &Rc<Self>, switch: &gtk::Switch) {
         let Some(chain) = self.writer.chain.borrow().clone() else {
             return;
         };
-        if !switch.is_active() {
-            let model = self.quality_model();
-            chain.write_noise(&self.writer.client, switch, false, Some(&model));
-            return;
-        }
         let recorded = matches!(
             self.standing.borrow().as_ref(),
             Some(Ok(VoicePrint { voice: true, .. }))
         );
-        if recorded {
-            chain.write_noise(&self.writer.client, switch, true, Some(VOXLOCK));
+        if !switch.is_active() || recorded {
+            chain.write_voice(&self.writer.client, switch, switch.is_active());
             return;
         }
         // Turned back off once this change of the switch has run its course:
@@ -442,13 +430,6 @@ impl Cleaning {
         }
     }
 
-    /// Light or High quality, as the choice shows it.
-    fn quality_model(&self) -> String {
-        self.quality
-            .active_name()
-            .map_or_else(|| crate::programs::LIGHT.to_owned(), String::from)
-    }
-
     /// Only my voice for the microphone in use and the chain it plays now;
     /// `None` while either is unknown.
     fn choice(self: &Rc<Self>) -> Option<Choice> {
@@ -457,7 +438,7 @@ impl Cleaning {
         let (client, voice) = (self.writer.client.clone(), self.voice.downgrade());
         let use_it = Rc::new(move || {
             if let Some(voice) = voice.upgrade() {
-                chain.write_noise(&client, &voice, true, Some(VOXLOCK));
+                chain.write_voice(&client, &voice, true);
             }
         });
         let weak = Rc::downgrade(self);
@@ -515,10 +496,10 @@ impl Cleaning {
         self.intensity.value.set_sensitive(on);
     }
 
-    /// Show the noise filter of `chain`, the one the microphone in use,
-    /// called `device`, plays, why it plays Light in its place when the
-    /// engine's `fallback` says, and echo removal as `state` tells; the
-    /// intensity moves when the settings are `fresh`.
+    /// Show the noise filter and Only my voice of `chain`, the one the
+    /// microphone in use, called `device`, plays, why it plays without Only
+    /// my voice when the engine's `fallback` says, and echo removal as
+    /// `state` tells; the intensity moves when the settings are `fresh`.
     pub(super) fn show(
         &self,
         state: &State,
@@ -527,17 +508,9 @@ impl Cleaning {
     ) {
         self.noise.set_sensitive(chain.is_some());
         let voxlock = chain.is_some_and(MicrophoneChain::only_my_voice);
-        let noise_on = chain.is_some_and(MicrophoneChain::noise_on) && !voxlock;
+        let noise_on = chain.is_some_and(MicrophoneChain::noise_on);
         self.offer_noise_controls(noise_on);
         big_gtk_kit::switch::set_active(&self.noise, noise_on);
-        let note = if voxlock {
-            tr("Only my voice removes it too")
-        } else {
-            tr("Removes fan, keyboard and other noises.")
-        };
-        self.noise_note.set_text(&note);
-        self.noise
-            .update_property(&[gtk::accessible::Property::Description(&note)]);
         big_gtk_kit::switch::set_active(&self.voice, voxlock);
         self.show_standing();
         let fallback = fallback.filter(|_| voxlock);
@@ -547,10 +520,8 @@ impl Cleaning {
             .set_text(&fallback.map(fallback_note).unwrap_or_default());
         self.record
             .set_visible(fallback == Some(FALLBACK_VOICE_MISSING));
-        if let Some(chain) = chain.filter(|chain| chain.view.model != VOXLOCK) {
-            self.quality.set_active_name(Some(&chain.view.model));
-        }
         if let Some(chain) = chain {
+            self.quality.set_active_name(Some(&chain.view.model));
             let scale = &self.intensity.scale;
             if fresh && !crate::mixer::held(scale) {
                 scale.set_value(f64::from(chain.view.mic_intensity));

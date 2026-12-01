@@ -24,7 +24,7 @@ use crate::tr;
 use bigsound_audio::{GlobalId, Graph, SPECTRUM_BANDS};
 use bigsound_core::metadata::{Capturing, Hosted};
 use bigsound_core::microphone_chains::{
-    ChainView, DENOISER, MODEL, Owner, SWITCH, SharedView, VOXLOCK,
+    ChainView, DENOISER, ONLY_MY_VOICE, Owner, SWITCH, SharedView,
 };
 use bigsound_core::state::State;
 use card::MicrophoneCard;
@@ -69,28 +69,46 @@ impl MicrophoneChain {
     }
 
     /// Turn its noise filter on or off, the app's filters on with it when
-    /// they are off, and play `model` when one is given.
+    /// they are off.
     pub(crate) fn write_noise(
         &self,
         client: &Weak<Client>,
         widget: &impl IsA<gtk::Widget>,
         on: bool,
-        model: Option<&str>,
+    ) {
+        self.write_switch(client, widget, DENOISER, on);
+    }
+
+    /// Turn Only my voice on or off, as [`Self::write_noise`].
+    pub(crate) fn write_voice(
+        &self,
+        client: &Weak<Client>,
+        widget: &impl IsA<gtk::Widget>,
+        on: bool,
+    ) {
+        self.write_switch(client, widget, ONLY_MY_VOICE, on);
+    }
+
+    /// Turn the chain's switch `word` on or off, the app's filters on with
+    /// it when they are off.
+    fn write_switch(
+        &self,
+        client: &Weak<Client>,
+        widget: &impl IsA<gtk::Widget>,
+        word: &'static str,
+        on: bool,
     ) {
         if on && !self.filters_on {
             let every = Command::Chain(Owner::Every, vec![(SWITCH, switch_word(true))]);
             send(client, widget, every);
         }
-        let mut sets = vec![(DENOISER, switch_word(on))];
-        if let Some(model) = model {
-            sets.push((MODEL, model.to_owned()));
-        }
+        let sets = vec![(word, switch_word(on))];
         send(client, widget, Command::Chain(self.owner.clone(), sets));
     }
 
-    /// Whether Only my voice plays: the noise filter on with VoxLock.
+    /// Whether Only my voice plays.
     pub(crate) fn only_my_voice(&self) -> bool {
-        self.noise_on() && self.view.model == VOXLOCK
+        self.filters_on && self.view.only_my_voice
     }
 }
 

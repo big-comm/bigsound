@@ -494,7 +494,7 @@ fn print_status(state: &State) {
         };
         let held = match &microphone.fallback {
             Some(word) => format!(
-                "{held}, in place of voxlock: {}",
+                "{held}, without only my voice: {}",
                 bigsound_core::metadata::describe_fallback(word)
             ),
             None => held,

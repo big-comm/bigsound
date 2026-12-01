@@ -368,7 +368,7 @@ impl Home {
         };
         let chain = speak::MicrophoneChain::of(&self.state.borrow(), &name);
         if let Some(chain) = chain {
-            chain.write_noise(&self.client, switch, switch.is_active(), None);
+            chain.write_noise(&self.client, switch, switch.is_active());
         }
     }
 

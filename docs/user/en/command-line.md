@@ -170,25 +170,26 @@ window, and the choice lasts while the window is open.
 
 ## Only my voice
 
-The `voxlock` model of the microphone noise filter keeps only the voice
-recorded for it. It comes from the optional `voxlock-native` package, and
-the microphone filter's command, `biglinux-microphone-cli`, chooses it and
-records the voice. The program filter, above, does not accept it.
+Only my voice (`only-my-voice`) keeps only the voice recorded for it and
+removes other voices; the noise filter, when on, runs before it. It comes
+from the optional `voxlock-native` package, and the microphone filter's
+command, `biglinux-microphone-cli`, turns it on and records the voice. The
+program filter, above, does not have it.
 
 | Command | What it does |
 |---|---|
-| `biglinux-microphone-cli voice-print show` | Says, in JSON, whether the model can be chosen: `installed` (the package), `realtime` with `cpu_seconds_per_minute` (CPU seconds per minute of sound, measured once per package version; the first call takes a few seconds) and `realtime_limit`, `voice` (a voice is recorded) and `error` (why the measurement did not run). |
+| `biglinux-microphone-cli voice-print show` | Says, in JSON, whether it can be turned on: `installed` (the package), `realtime` with `cpu_seconds_per_minute` (CPU seconds per minute of sound, measured once per package version; the first call takes a few seconds) and `realtime_limit`, `voice` (a voice is recorded) and `error` (why the measurement did not run). |
 | `biglinux-microphone-cli voice-print record <microphone>` | Records the voice from the microphone with that `node.name`, without its filters, until it has 6 s of voice or 20 s pass. Prints one JSON line per step: `preparing`, `listening` (`voice_seconds`, `wanted_seconds`, `elapsed_seconds`, `limit_seconds`, `too_quiet`), and at the end `saved` or `failed` with `cause`. A SIGTERM or a closed standard input cancels. |
-| `biglinux-microphone-cli voice-print delete` | Deletes the recorded voice; first, the microphones that used `voxlock` go back to `dfn3`. |
-| `biglinux-microphone-cli set model voxlock` | Chooses the model for every microphone without settings of its own; `microphone set <key> model voxlock` for one only. The intensity does not apply to it. |
+| `biglinux-microphone-cli voice-print delete` | Deletes the recorded voice; first, Only my voice turns off on every microphone. |
+| `biglinux-microphone-cli set only-my-voice on` | Turns it on for every microphone without settings of its own; `microphone set <key> only-my-voice on` for one only. |
 
 The exit statuses of these commands:
 
 | Status | When |
 |---|---|
-| 10 | `set model voxlock` without the `voxlock-native` package (`voxlock-not-installed`). |
-| 11 | `set model voxlock` on a computer that cannot run the model in real time (`voxlock-not-realtime`). |
-| 12 | `set model voxlock` with no recorded voice (`voxlock-no-voice`). |
+| 10 | `set only-my-voice on` without the `voxlock-native` package (`voxlock-not-installed`). |
+| 11 | `set only-my-voice on` on a computer that cannot run it in real time (`voxlock-not-realtime`). |
+| 12 | `set only-my-voice on` with no recorded voice (`voxlock-no-voice`). |
 | 13 | `voice-print record` heard less than 3 s of voice before the limit (`voice-too-short`); the previous voice stays. |
 | 14 | `voice-print record` was canceled (`cancelled`); the previous voice stays. |
 
@@ -233,7 +234,7 @@ between versions:
 | `wireplumber.configuration` | WirePlumber loaded BigSound's configuration | nothing |
 | `processing.state` | Processing is off, or on with no sound card or Bluetooth device in use | `enabled`, `device` (`null`) |
 | `device.fault` | A plugin marked as failed keeps the graph out of the device in use until `bigsound reset-faults` (only appears as a problem, in place of `device.graph`) | `device`, `plugin` |
-| `microphone.capturing` | What each ALSA microphone records while the microphone switch is on: a problem when a marked plugin takes the filters away; with DFN3 in place of VoxLock, the text says why | `microphone` (the `<node.name>::<Route>` key), `graph` (`voice` or `original`), `model` (or `null`), `fault` (the plugin, or `null`), `fallback` (`voxlock-plugin-missing`, `voxlock-voice-missing` or `null`) |
+| `microphone.capturing` | What each ALSA microphone records while the microphone switch is on: a problem when a marked plugin takes the filters away; without Only my voice, which the person turned on, the text says why | `microphone` (the `<node.name>::<Route>` key), `graph` (`voice` or `original`), `model` (or `null`), `fault` (the plugin, or `null`), `fallback` (`voxlock-plugin-missing`, `voxlock-voice-missing` or `null`) |
 | `microphone.in-use` | The microphone the microphone filter uses, the chosen noise model, what runs and the estimated processing latency (never a problem) | `microphone` (the `node.name`, or `null`), `description` (or `null`), `chosen_model` (`dfn3` or `dpdfnet`), `model` (what runs, or `null` with the filter stopped), `latency_ms` (or `null`) |
 | `voice.filter` | The voice filter WirePlumber loads: a problem when a marked plugin refuses it or the module did not load | `loaded`, `reason` (`chosen`, `none`, `off`, `fault` or `failed`), `fault` (the plugin, or `null`) |
 | `device.graph` | The graph of the device in use, and that of another processed device when it differs from its entry | `device`, `description`, `profile`, `adjusted` and `graph`, see below; with `mismatched` and `unjudged`, also `controls`; with `unjudged`, also `automatic` and `picked` |

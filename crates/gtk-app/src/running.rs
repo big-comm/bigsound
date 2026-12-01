@@ -134,6 +134,11 @@ pub fn modules_failure(modules: &[String]) -> String {
                 "The noise filter stopped working on a microphone: it records without noise reduction.",
             );
         }
+        Some(Part::OnlyMyVoice) => {
+            return tr(
+                "Only my voice stopped working on a microphone: it records other voices too.",
+            );
+        }
         Some(Part::MicrophoneLimiter) => {
             return tr(
                 "The microphone's clipping protection stopped working: the microphone records without protection.",
@@ -188,6 +193,7 @@ pub fn microphone_fault(label: &str) -> String {
 fn module_name(label: &str) -> String {
     match Part::of(label) {
         Some(Part::NoiseFilter) => return tr("Noise filter"),
+        Some(Part::OnlyMyVoice) => return tr("Only my voice"),
         Some(Part::MicrophoneLimiter) => return tr("Microphone's clipping protection"),
         Some(Part::EchoCanceler) => return tr("Echo removal"),
         Some(Part::DeEsser) => return tr("Soften harsh S sounds"),

@@ -431,10 +431,11 @@ takes effect from the next PipeWire start (log out and back in, or
 The noise filter runs inside the converter of each microphone, like the
 chain on the outputs. `processing.lua` acts while the `microphone` key of
 `bigsound-devices` is `1`. Each ALSA microphone receives the `voice` graph
-of the `bigsound.capture-graphs` section for the chosen noise model (on a
+of the `bigsound.capture-graphs` section for the chosen noise model, with
+VoxLock after it for Only my voice (on a
 mono microphone; on a stereo one, both channels are summed, filtered once
 and copied back). It carries the whole chain of the microphone app: noise
-model, equalizer, BigDeEsser (which compresses only the 5 to 9 kHz band of
+model, Only my voice, equalizer, BigDeEsser (which compresses only the 5 to 9 kHz band of
 the S hiss), and BigLoud as compressor and limiter. The two high-pass
 filters and PipeWire's own `noisegate`, which the graph shares with the
 Clearer voice filter, stay open on the microphone. Then come the controls
@@ -523,32 +524,37 @@ the `bigsound` metadata, what each microphone has.
 
 ## Only my voice (VoxLock)
 
-`voxlock` is a third noise model, for microphones only: the
+**Only my voice** (`only-my-voice`, `noise_reduction.only_my_voice`) is a
+switch of a microphone's chain, apart from the noise filter: the
 `voxlock_native_raw` plugin of the optional `voxlock-native` package, which
-keeps one person's voice and removes the other voices along with the noise.
-The `voxlock` graph of `bigsound.capture-graphs` puts it where DFN3 and
-DPDFNet sit, with the `Raw` input linked to the microphone as it arrives.
-The plugin's voice gate listens on that input, lowers the pauses and lets
-the network rest. The plugin has no attenuation limit, so the intensity
-(`mic-intensity`) does not reach it. It also has no way to let the sound
-pass: with the noise filter off and another filter on, the DFN3 graph plays
-at 0 dB. The programs' **Clearer voice** filter refuses the model.
+keeps one person's voice and removes the other voices. It does not remove
+the noise. With the noise filter on, it runs after it: the
+`dfn3-voxlock` and `dpdfnet-voxlock` graphs of `bigsound.capture-graphs`
+put VoxLock between the denoiser and the gate. With the filter off, the
+`voxlock` graph puts it in the denoiser's place. Its `Raw` input takes the
+microphone as it arrives, the mixdown of a stereo one; the plugin's voice
+gate listens there, lowers the pauses and lets the network rest. After a
+denoiser, `Raw lead` is the denoiser's delay without its gate (DFN3 1919
+samples, DPDFNet 2880) and VoxLock runs the gate the person chose for the
+model in the denoiser's place, whose own gate stays off: its look-ahead
+would add to the delay, where VoxLock's 36 ms already cover it. The plugin
+has no attenuation limit, so the intensity (`mic-intensity`) reaches the
+denoiser alone. The programs' **Clearer voice** filter has no such switch.
 
 The voice lives in `~/.local/share/voxlock-native/voice.f32` (raw f32,
 16 kHz, mono, 3 to 30 s), which the plugin reads when an instance starts.
 Without the file, it would learn whoever spoke first. So
-`biglinux-microphone-cli set model voxlock` (and `microphone set <key>
-model voxlock`) refuses, with the cause on the error line and an exit code
-of its own: without the package (`voxlock-not-installed`, 10), on a
+`biglinux-microphone-cli set only-my-voice on` (and `microphone set <key>
+only-my-voice on`) refuses, with the cause on the error line and an exit
+code of its own: without the package (`voxlock-not-installed`, 10), on a
 computer that cannot separate in real time (`voxlock-not-realtime`, 11) and
 with no recorded voice (`voxlock-no-voice`, 12). A setting that already
-says `voxlock` without the plugin or without the voice plays DFN3. The
-microphone's entry states the reason in `fallback` (`voxlock-plugin-missing`
-or `voxlock-voice-missing`), which the script repeats in `capturing` and the
-app's `status` shows in `model_fallback`. A version without the model reads
-the number 14 in `settings.json` as DFN3.
+has it on without the plugin or without the voice plays the noise filter
+alone, as chosen. The microphone's entry states the reason in `fallback`
+(`voxlock-plugin-missing` or `voxlock-voice-missing`), which the script
+repeats in `capturing` and the app's `status` shows in `model_fallback`.
 
-`voice-print show` states, in JSON, whether the model can be chosen:
+`voice-print show` states, in JSON, whether it can be turned on:
 `installed`, `realtime` with `cpu_seconds_per_minute` and `realtime_limit`,
 `voice` and `error`. Real time is measured once, outside the audio. The
 package's `voxlock-isolate` separates 6 s of noise on one thread, and its
@@ -572,8 +578,8 @@ and replaces the file at once, for the owner only (0600, folder 0700),
 without following a link. Less than 3 s of voice fails as
 `voice-too-short` (13). A SIGTERM or a closed standard input cancels
 (`cancelled`, 14). In both cases the previous voice stays. `voice-print
-delete` moves the chains that chose `voxlock`, the shared one and those of
-each microphone, to `dfn3`, publishes, and only then deletes the file.
+delete` turns Only my voice off in every chain, the shared one and those of
+each microphone, publishes, and only then deletes the file.
 
 A plugin fault follows the path of the others: the
 `fault.voxlock_native_raw` mark, the microphone without a filter, and
@@ -681,5 +687,5 @@ mark the plugin on the third.
 | `/usr/share/bigsound/profiles/` | profiles bundled in the package |
 | `/usr/share/bigsound/hrir/` | impulse responses of the KU100 and the KEMAR |
 | `~/.config/biglinux-microphone/settings.json` | settings of the microphone filter |
-| `~/.local/share/voxlock-native/voice.f32` | the voice recorded for the `voxlock` model, for the owner only; the `voxlock-native` plugin reads it |
+| `~/.local/share/voxlock-native/voice.f32` | the voice recorded for Only my voice, for the owner only; the `voxlock-native` plugin reads it |
 | `~/.cache/biglinux-microphone/voxlock-speed.json` | the VoxLock real-time measurement on this computer, measured again when the plugin changes |

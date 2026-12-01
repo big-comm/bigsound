@@ -360,9 +360,9 @@ fn own_chain_renders_as_global() {
 }
 
 /// The controls of each graph's text are what [`every_microphone`] renders
-/// for the defaults of its model: a microphone plays the same before the
-/// app published anything. The text adds the startup mute and the
-/// mixdown, which no setting moves.
+/// for the defaults of its model and of Only my voice: a microphone plays
+/// the same before the app published anything. The text adds the startup
+/// mute and the mixdown, which no setting moves.
 #[test]
 fn graph_texts_start_at_rendered_defaults() {
     let path =
@@ -373,17 +373,33 @@ fn graph_texts_start_at_rendered_defaults() {
         .and_then(|(_, rest)| rest.split_once("\n}\n"))
         .expect("the capture graphs")
         .0;
-    for (model, number) in [("dfn3", 11), ("dpdfnet", 13), ("voxlock", 14)] {
+    for (model, noise) in [
+        ("dfn3", json!({ "model": 11 })),
+        ("dpdfnet", json!({ "model": 13 })),
+        (
+            "voxlock",
+            json!({ "enabled": false, "only_my_voice": true }),
+        ),
+        (
+            "dfn3-voxlock",
+            json!({ "model": 11, "only_my_voice": true }),
+        ),
+        (
+            "dpdfnet-voxlock",
+            json!({ "model": 13, "only_my_voice": true }),
+        ),
+    ] {
         let settings: AppSettings =
-            serde_json::from_value(json!({ "noise_reduction": { "model": number } })).unwrap();
+            serde_json::from_value(json!({ "noise_reduction": noise })).unwrap();
         let rendered = every_microphone(&settings, None);
+        assert_eq!(rendered["model"], model);
         let mut wanted: BTreeMap<String, f64> = rendered["params"]
             .as_object()
             .unwrap()
             .iter()
             .map(|(key, value)| (key.clone(), value.as_f64().unwrap()))
             .collect();
-        if model == "dfn3" {
+        if model.starts_with("dfn3") {
             wanted.insert("voice:Startup mute (ms)".into(), 0.0);
         }
         let body = section
@@ -519,48 +535,74 @@ fn master_switch_and_each_effect() {
     assert!(!filter_wanted(&flat), "a flat equalizer shapes nothing");
 }
 
-/// Oracle: the ports of `voxlock_native_raw` (speech-enhancement-native,
-/// docs/voxlock.md): a voice gate depth and sensitivity, no attenuation
-/// limit, so the strength moves nothing.
-#[test]
-fn voxlock_takes_gate_without_strength() {
-    let mut settings = AppSettings::default();
-    settings.noise_reduction.model = NoiseModel::Voxlock;
-    let entry = every_microphone(&settings, None);
-    assert_eq!(entry["model"], "voxlock");
-    assert_eq!(entry.get(FALLBACK), None);
-    let voice: Vec<(&str, f64)> = entry["params"]
+/// VoxLock's `name: value` controls in `entry`.
+fn voxlock_params(entry: &Value) -> Vec<(&str, f64)> {
+    entry["params"]
         .as_object()
         .unwrap()
         .iter()
-        .filter(|(key, _)| key.starts_with("voice:"))
-        .map(|(key, value)| (key.as_str(), value.as_f64().unwrap()))
-        .collect();
-    assert_eq!(
-        voice,
-        [
-            ("voice:Voice gate depth (dB)", 40.0),
-            (
-                "voice:Voice sensitivity (1 sensitive, 3 normal, 5 strict)",
-                3.0
-            ),
-        ]
-    );
-    assert_eq!(entry["canceller"], json!({}));
-    settings.noise_reduction.strength = 0.3;
-    assert_eq!(every_microphone(&settings, None), entry);
-    settings.noise_reduction.voice_gate = false;
-    let open = every_microphone(&settings, None);
-    assert_eq!(param(&open, "voice:Voice gate depth (dB)"), 0.0);
+        .filter_map(|(key, value)| Some((key.strip_prefix("voxlock:")?, value.as_f64()?)))
+        .collect()
 }
 
-/// VoxLock without its plugin or a voice plays DFN3 and says which is
-/// missing; with the noise filter off DFN3 passes through in its place,
-/// which is no fallback; no other model tells one.
+/// Oracle: speech-enhancement-native's docs/voxlock.md. After a denoiser,
+/// VoxLock runs the voice gate on `Raw` with the denoiser's delay as its
+/// lead (DeepFilterNet3 1919 samples, DPDFNet 2880) and the denoiser's own
+/// gate off; alone it leads by nothing and takes the gate the person chose.
+/// It has no attenuation limit, so the strength reaches the denoiser alone.
 #[test]
-fn voxlock_falls_back_to_dfn3() {
+fn only_my_voice_follows_the_noise_filter() {
     let mut settings = AppSettings::default();
-    settings.noise_reduction.model = NoiseModel::Voxlock;
+    settings.noise_reduction.only_my_voice = true;
+    let entry = every_microphone(&settings, None);
+    assert_eq!(entry["model"], "dfn3-voxlock");
+    assert_eq!(entry.get(FALLBACK), None);
+    assert_eq!(param(&entry, "voice:Voice gate depth (dB)"), 0.0);
+    assert_eq!(param(&entry, "voice:Attenuation Limit (dB)"), 30.0);
+    assert_eq!(
+        voxlock_params(&entry),
+        [
+            ("Raw lead (samples)", 1919.0),
+            ("Voice gate depth (dB)", 40.0),
+            ("Voice sensitivity (1 sensitive, 3 normal, 5 strict)", 3.0),
+        ]
+    );
+    settings.noise_reduction.strength = 0.3;
+    let weaker = every_microphone(&settings, None);
+    assert_eq!(voxlock_params(&weaker), voxlock_params(&entry));
+    assert!(param(&weaker, "voice:Attenuation Limit (dB)") < 30.0);
+
+    settings.noise_reduction.model = NoiseModel::Dpdfnet;
+    settings.noise_reduction.dpdfnet_voice_gate = true;
+    let dpdfnet = every_microphone(&settings, None);
+    assert_eq!(dpdfnet["model"], "dpdfnet-voxlock");
+    assert_eq!(param(&dpdfnet, "voice:Voice gate depth (dB)"), 0.0);
+    assert_eq!(param(&dpdfnet, "voxlock:Raw lead (samples)"), 2880.0);
+    assert_eq!(param(&dpdfnet, "voxlock:Voice gate depth (dB)"), 40.0);
+
+    settings.noise_reduction.model = NoiseModel::Dfn3;
+    settings.noise_reduction.enabled = false;
+    settings.noise_reduction.voice_gate = false;
+    let alone = every_microphone(&settings, None);
+    assert_eq!(alone["model"], "voxlock");
+    assert_eq!(param(&alone, "voxlock:Raw lead (samples)"), 0.0);
+    assert_eq!(param(&alone, "voxlock:Voice gate depth (dB)"), 0.0);
+    let denoiser = alone["params"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .find(|key| key.starts_with("voice:"));
+    assert_eq!(denoiser, None);
+    assert_eq!(alone["canceller"], json!({}));
+}
+
+/// Only my voice without VoxLock's plugin or a voice plays the noise filter
+/// as chosen, passing through while it is off, and says which is missing;
+/// nothing else tells one.
+#[test]
+fn only_my_voice_falls_back_to_the_noise_filter() {
+    let mut settings = AppSettings::default();
+    settings.noise_reduction.only_my_voice = true;
     for (missing, word) in [
         (Missing::Plugin, "voxlock-plugin-missing"),
         (Missing::Voice, "voxlock-voice-missing"),
@@ -568,23 +610,23 @@ fn voxlock_falls_back_to_dfn3() {
         let entry = every_microphone(&settings, Some(missing));
         assert_eq!(entry["model"], "dfn3", "{word}");
         assert_eq!(entry[FALLBACK], word);
-        assert_eq!(param(&entry, "voice:Attenuation Limit (dB)"), 30.0);
+        assert_eq!(voxlock_params(&entry), []);
+        let mut alone = settings.clone();
+        alone.noise_reduction.only_my_voice = false;
+        assert_eq!(entry["params"], every_microphone(&alone, None)["params"]);
     }
-    let mut dfn3 = settings.clone();
-    dfn3.noise_reduction.model = NoiseModel::Dfn3;
+    let mut plain = settings.clone();
+    plain.noise_reduction.only_my_voice = false;
     assert_eq!(
-        every_microphone(&dfn3, Some(Missing::Voice)),
-        every_microphone(&dfn3, None)
+        every_microphone(&plain, Some(Missing::Voice)),
+        every_microphone(&plain, None)
     );
 
     settings.noise_reduction.enabled = false;
-    settings.compressor.enabled = true;
-    for missing in [None, Some(Missing::Voice)] {
-        let idle = every_microphone(&settings, missing);
-        assert_eq!(idle["model"], "dfn3");
-        assert_eq!(idle.get(FALLBACK), None);
-        assert_eq!(param(&idle, "voice:Attenuation Limit (dB)"), 0.0);
-    }
+    let idle = every_microphone(&settings, Some(Missing::Voice));
+    assert_eq!(idle["model"], "dfn3");
+    assert_eq!(idle[FALLBACK], "voxlock-voice-missing");
+    assert_eq!(param(&idle, "voice:Attenuation Limit (dB)"), 0.0);
 
     settings.noise_reduction.enabled = true;
     let chains = BTreeMap::from([("alsa_input.own".to_owned(), MicrophoneChain::of(&settings))]);

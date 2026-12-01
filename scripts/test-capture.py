@@ -81,7 +81,7 @@ VOXLOCK_PLUGIN = Path('/usr/lib/ladspa/libvoxlock.so')
 VOXLOCK_LABEL = 'voxlock_native_raw'
 VOXLOCK_MARK = f'fault.{VOXLOCK_LABEL}'
 # A control only VoxLock's graph has.
-RAW_LEAD = 'voice:Raw lead (samples)'
+RAW_LEAD = 'voxlock:Raw lead (samples)'
 VOICE_MISSING = 'voxlock-voice-missing'
 
 
@@ -958,9 +958,9 @@ def voxlock_voice_recorded(s, voice):
 
 
 def voxlock_refused_then_back(s, voice):
-    """With the pipe microphone on VoxLock: a mark of its plugin leaves the
-    microphones unfiltered until reset-faults, and with the voice file out
-    of its place DFN3 plays and capturing says why."""
+    """With the pipe microphone on Only my voice: a mark of VoxLock's plugin
+    leaves the microphones unfiltered until reset-faults, and with the voice
+    file out of its place DFN3 plays alone and capturing says why."""
     s.set_entry(VOXLOCK_MARK, 1)
     refused = {'graph': 'original', 'fault': VOXLOCK_LABEL}
     wait_for(lambda: (s.capturing() or {}).get(PIPE_MIC) == refused, 'capturing tells the VoxLock fault')
@@ -974,21 +974,22 @@ def voxlock_refused_then_back(s, voice):
     assert (every_entry(s)['model'], every_entry(s)['fallback']) == ('dfn3', VOICE_MISSING), every_entry(s)
     missing = {'graph': 'voice', 'model': 'dfn3', 'fallback': VOICE_MISSING}
     wait_for(lambda: (s.capturing() or {}).get(PIPE_MIC) == missing, 'capturing tells the missing voice')
-    wait_for(lambda: s.controls(PIPE_MIC).get(ATTENUATION) is not None, 'DFN3 in place of VoxLock')
+    wait_for(lambda: s.controls(PIPE_MIC).get(ATTENUATION) is not None and RAW_LEAD not in s.controls(PIPE_MIC),
+             'DFN3 without VoxLock')
     aside.rename(voice)
     assert microphone_cli(s, 'apply').returncode == 0
 
 
 def voxlock_voice_deleted(s, voice):
-    """With every microphone on VoxLock and the mono one on its own chain
-    of it: `voice-print delete` moves both to dfn3, the own chain's other
-    choices kept, and removes the file."""
-    chain_cli(s, 'set', MONO_MIC, 'model', 'voxlock', 'compressor', 'on')
+    """With every microphone on Only my voice and the mono one on its own
+    chain with it: `voice-print delete` turns it off in both, the own
+    chain's other choices kept, and removes the file."""
+    chain_cli(s, 'set', MONO_MIC, 'only-my-voice', 'on', 'compressor', 'on')
     deleted = microphone_cli(s, 'voice-print', 'delete')
     assert deleted.returncode == 0 and not voice.exists(), deleted.stderr
     shown = json.loads(chain_cli(s, 'show', MONO_MIC))[MONO_MIC]
-    assert (shown_every(s)['chain']['model'], shown['model'], shown['own'], shown['compressor']) == \
-        ('dfn3', 'dfn3', True, True), (shown_every(s), shown)
+    assert (shown_every(s)['chain']['only-my-voice'], shown['only-my-voice'], shown['model'], shown['own'],
+            shown['compressor']) == (False, False, 'dfn3', True, True), (shown_every(s), shown)
     for name in (PIPE_MIC, MONO_MIC):
         wait_for(lambda name=name: (s.capturing() or {}).get(name) == {'graph': 'voice', 'model': 'dfn3'},
                  f'{name} back on DFN3')
@@ -996,15 +997,16 @@ def voxlock_voice_deleted(s, voice):
 
 
 def check_voxlock(s):
-    """VoxLock, model `voxlock`, from the voice to a fault. Without a voice
-    the choice is refused; `voice-print record` hears the pipe microphone's
-    buzz with its filters out and saves it for the owner alone (oracle: the
-    file's mode and size, 16 kHz f32), and a cancelled one leaves it. The
-    model then loads VoxLock's graph in mono and stereo microphones
-    (oracle: a control only that plugin has, in each converter's Props). A
-    mark of its plugin keeps the graph out until reset-faults; without the
-    voice file DFN3 plays and capturing says why; `voice-print delete`
-    moves every chain back to dfn3 and removes the file."""
+    """Only my voice, VoxLock, from the voice to a fault. Without a voice
+    turning it on is refused; `voice-print record` hears the pipe
+    microphone's buzz with its filters out and saves it for the owner alone
+    (oracle: the file's mode and size, 16 kHz f32), and a cancelled one
+    leaves it. On, it loads VoxLock after DFN3 in mono and stereo
+    microphones, and alone with the noise filter off (oracle: a control
+    only each plugin has, in each converter's Props). A mark of its plugin
+    keeps the graph out until reset-faults; without the voice file DFN3
+    plays alone and capturing says why; `voice-print delete` turns it off
+    in every chain and removes the file."""
     if not VOXLOCK_PLUGIN.exists():
         print(f'VoxLock: skipped, {VOXLOCK_PLUGIN} is not installed (the optional package voxlock-native)')
         return
@@ -1018,9 +1020,9 @@ def check_voxlock(s):
         microphone_cli(s, 'set', 'echo', echo)
         print(f'VoxLock: skipped, this computer does not run it in real time: {standing}')
         return
-    refused = microphone_cli(s, 'set', 'model', 'voxlock')
+    refused = microphone_cli(s, 'set', 'only-my-voice', 'on')
     assert refused.returncode == 12 and 'voxlock-no-voice' in refused.stderr, (refused.returncode, refused.stderr)
-    assert shown_every(s)['chain']['model'] == 'dfn3'
+    assert shown_every(s)['chain']['only-my-voice'] is False
 
     voice = s.tmp / 'data/voxlock-native/voice.f32'
     seconds = voxlock_voice_recorded(s, voice)
@@ -1029,17 +1031,24 @@ def check_voxlock(s):
     # A converter reports its graph's controls only once it ran, and the
     # recorders of earlier checks may be gone.
     recorders = [s.start(['pw-record', '--target', name, os.devnull], f'recorder-voxlock-{name}')
-                 for name in (MONO_MIC, STEREO_MIC)]
-    for name in (MONO_MIC, STEREO_MIC):
-        wait_for(lambda name=name: s.node_state(name) == 'running', f'{name} running')
-    chosen = microphone_cli(s, 'set', 'model', 'voxlock', 'mic-intensity', '50')
-    assert chosen.returncode == 0, chosen.stderr
-    voxlock = {'graph': 'voice', 'model': 'voxlock'}
+                 for name in (PIPE_MIC, MONO_MIC, STEREO_MIC)]
     for name in (PIPE_MIC, MONO_MIC, STEREO_MIC):
-        wait_for(lambda name=name: (s.capturing() or {}).get(name) == voxlock, f'{name} on VoxLock')
-        wait_for(lambda name=name: RAW_LEAD in s.controls(name), f"VoxLock's graph in {name}")
-        assert ATTENUATION not in s.controls(name), s.controls(name)
+        wait_for(lambda name=name: s.node_state(name) == 'running', f'{name} running')
+    chosen = microphone_cli(s, 'set', 'only-my-voice', 'on', 'mic-intensity', '50')
+    assert chosen.returncode == 0, chosen.stderr
+    voxlock = {'graph': 'voice', 'model': 'dfn3-voxlock'}
+    for name in (PIPE_MIC, MONO_MIC, STEREO_MIC):
+        wait_for(lambda name=name: (s.capturing() or {}).get(name) == voxlock, f'{name} on DFN3 then VoxLock')
+        wait_for(lambda name=name: s.controls(name).get(RAW_LEAD) == 1919, f"VoxLock after DFN3 in {name}")
+        assert ATTENUATION in s.controls(name), s.controls(name)
     assert 'mixdown:Gain 1' in s.controls(STEREO_MIC) and 'mixdown:Gain 1' not in s.controls(MONO_MIC)
+    assert microphone_cli(s, 'set', 'denoiser', 'off').returncode == 0
+    for name in (PIPE_MIC, MONO_MIC, STEREO_MIC):
+        wait_for(lambda name=name: (s.capturing() or {}).get(name) == {'graph': 'voice', 'model': 'voxlock'},
+                 f'{name} on VoxLock alone')
+        wait_for(lambda name=name: s.controls(name).get(RAW_LEAD) == 0 and ATTENUATION not in s.controls(name),
+                 f"VoxLock alone in {name}")
+    assert microphone_cli(s, 'set', 'denoiser', 'on').returncode == 0
 
     voxlock_refused_then_back(s, voice)
     wait_for(lambda: (s.capturing() or {}).get(PIPE_MIC) == voxlock, 'VoxLock again with the voice back')
@@ -1051,8 +1060,8 @@ def check_voxlock(s):
     assert microphone_cli(s, 'set', 'echo', echo, 'mic-intensity', '100').returncode == 0
     wait_for(lambda: not s.canary_counts(), 'every start counted clean')
     print(f'VoxLock: {seconds:.1f} s of voice recorded unfiltered and kept private, a cancelled recording left it; '
-          'the model loaded its graph in mono and stereo, a mark refused it, a missing voice played DFN3 with '
-          'its reason, delete moved the chains back to dfn3')
+          'it loaded VoxLock after DFN3 and alone in mono and stereo, a mark refused it, a missing voice played '
+          'DFN3 alone with its reason, delete turned it off in every chain')
 
 
 def calibrations(s):

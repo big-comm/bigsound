@@ -162,7 +162,7 @@ word there before it reaches the screen. The terms specific to BigSound:
 | Head model of the virtual speakers | Depth simulation (HRTF) | Simulação de profundidade (HRTF) | |
 | SOFA file | Your head measurements (SOFA) | Medições da sua cabeça (SOFA) | |
 | Microphone noise filter | Remove background noise | Tirar ruído de fundo | Light / High quality |
-| VoxLock | Only my voice | Só a minha voz | Never on together with Remove background noise |
+| VoxLock | Only my voice | Só a minha voz | Removes other voices, not the noise; runs after Remove background noise when both are on |
 | Echo cancellation | Remove echo | Remover eco | "Remover" in the sense of taking away |
 | Microphone voice gate | Silence when I'm not speaking | Silenciar quando não falo | "Silenciar" only here; the volume uses "Mudo" |
 
@@ -195,7 +195,7 @@ word there before it reaches the screen. The terms specific to BigSound:
 | `bigsound-app` | `crates/gtk-app` | The GTK4 and libadwaita window, with the translation: it reads and changes the state through `bigsound-core` and `bigsound-audio`, as the command does, Clearer voice included, without a service |
 | `bigsound-audio` | `crates/audio` | The connection to PipeWire: the graph reader for the mixer pages, the volume, mute and target writes, and the reading and writing of named metadata, such as `bigsound-devices`. It does not depend on `bigsound-core`, so another program can link only the graph |
 | `bigsound-qa` | `crates/qa` | The whole chain of the Rust modules, without PipeWire, for the tests and the performance measurement |
-| `biglinux-microphone` | `crates/biglinux-microphone` | The microphone noise filter: the settings in `~/.config/biglinux-microphone`, and what they ask of BigSound's script in WirePlumber (the graph of each microphone, the echo canceler and the voice filter that **Clearer voice** uses), published in the mirror. The programs `biglinux-microphone-cli` (settings, publishing, diagnostics, the automatic level and the voice of the optional VoxLock model: `voice-print`, in `services::voice_print`) and `biglinux-microphone-probe` (measurements for diagnostics). The units and the WirePlumber policy live in `data/`; the folder's `clippy.toml` applies to this crate. The programs it starts go through `subprocess` of `big-os-kit` (big-gtk-kit), by argv with a deadline and an output limit |
+| `biglinux-microphone` | `crates/biglinux-microphone` | The microphone noise filter: the settings in `~/.config/biglinux-microphone`, and what they ask of BigSound's script in WirePlumber (the graph of each microphone, the echo canceler and the voice filter that **Clearer voice** uses), published in the mirror. The programs `biglinux-microphone-cli` (settings, publishing, diagnostics, the automatic level and the voice of Only my voice, the optional VoxLock: `voice-print`, in `services::voice_print`) and `biglinux-microphone-probe` (measurements for diagnostics). The units and the WirePlumber policy live in `data/`; the folder's `clippy.toml` applies to this crate. The programs it starts go through `subprocess` of `big-os-kit` (big-gtk-kit), by argv with a deadline and an output limit |
 
 Each module defines the range and default of its controls in `Control`
 constants (`big_bass::TARGET_FREQ`, `big_loud::RELEASE_MS`...). The default

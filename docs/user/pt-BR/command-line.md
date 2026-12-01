@@ -171,25 +171,26 @@ na janela, e vale enquanto ela está aberta.
 
 ## Só a minha voz
 
-O modelo `voxlock` do filtro de ruído do microfone mantém só a voz gravada
-para ele. Ele vem do pacote opcional `voxlock-native`, e quem o escolhe e
-grava a voz é o `biglinux-microphone-cli`, o comando do filtro de
-microfone. O filtro dos programas, acima, não o aceita.
+Só a minha voz (`only-my-voice`) mantém só a voz gravada para ele e tira
+as outras vozes; o filtro de ruído, quando ligado, roda antes dele. Ele vem
+do pacote opcional `voxlock-native`, e quem o liga e grava a voz é o
+`biglinux-microphone-cli`, o comando do filtro de microfone. O filtro dos
+programas, acima, não tem essa opção.
 
 | Comando | O que faz |
 |---|---|
-| `biglinux-microphone-cli voice-print show` | Diz, em JSON, se o modelo pode ser escolhido: `installed` (o pacote), `realtime` com `cpu_seconds_per_minute` (segundos de CPU por minuto de som, medidos uma vez por versão do pacote; a primeira chamada leva alguns segundos) e `realtime_limit`, `voice` (há voz gravada) e `error` (por que a medida não rodou). |
+| `biglinux-microphone-cli voice-print show` | Diz, em JSON, se ele pode ser ligado: `installed` (o pacote), `realtime` com `cpu_seconds_per_minute` (segundos de CPU por minuto de som, medidos uma vez por versão do pacote; a primeira chamada leva alguns segundos) e `realtime_limit`, `voice` (há voz gravada) e `error` (por que a medida não rodou). |
 | `biglinux-microphone-cli voice-print record <microfone>` | Grava a voz do microfone com aquele `node.name`, sem os filtros dele, até ter 6 s de voz ou passarem 20 s. Imprime uma linha JSON por passo: `preparing`, `listening` (`voice_seconds`, `wanted_seconds`, `elapsed_seconds`, `limit_seconds`, `too_quiet`), e no fim `saved` ou `failed` com `cause`. Um SIGTERM ou a entrada padrão fechada cancela. |
-| `biglinux-microphone-cli voice-print delete` | Apaga a voz gravada; antes, os microfones que usavam `voxlock` voltam para `dfn3`. |
-| `biglinux-microphone-cli set model voxlock` | Escolhe o modelo para todo microfone sem ajustes próprios; `microphone set <chave> model voxlock`, para um só. A intensidade não vale para ele. |
+| `biglinux-microphone-cli voice-print delete` | Apaga a voz gravada; antes, Só a minha voz desliga em todos os microfones. |
+| `biglinux-microphone-cli set only-my-voice on` | Liga para todo microfone sem ajustes próprios; `microphone set <chave> only-my-voice on`, para um só. |
 
 Os códigos de saída próprios destes comandos:
 
 | Código | Quando |
 |---|---|
-| 10 | `set model voxlock` sem o pacote `voxlock-native` (`voxlock-not-installed`). |
-| 11 | `set model voxlock` num computador que não roda o modelo em tempo real (`voxlock-not-realtime`). |
-| 12 | `set model voxlock` sem voz gravada (`voxlock-no-voice`). |
+| 10 | `set only-my-voice on` sem o pacote `voxlock-native` (`voxlock-not-installed`). |
+| 11 | `set only-my-voice on` num computador que não roda o VoxLock em tempo real (`voxlock-not-realtime`). |
+| 12 | `set only-my-voice on` sem voz gravada (`voxlock-no-voice`). |
 | 13 | `voice-print record` ouviu menos de 3 s de voz até o limite (`voice-too-short`); a voz anterior fica. |
 | 14 | `voice-print record` foi cancelado (`cancelled`); a voz anterior fica. |
 
@@ -234,7 +235,7 @@ entre versões:
 | `wireplumber.configuration` | O WirePlumber carregou a configuração do BigSound | nada |
 | `processing.state` | O processamento está desligado, ou ligado sem placa nem Bluetooth em uso | `enabled`, `device` (`null`) |
 | `device.fault` | Um plugin marcado como falho tira o grafo do dispositivo em uso até `bigsound reset-faults` (só aparece como problema, no lugar de `device.graph`) | `device`, `plugin` |
-| `microphone.capturing` | O que cada microfone ALSA grava enquanto o interruptor do microfone está ligado: problema quando um plugin marcado tira os filtros; com o DFN3 no lugar do VoxLock, o texto diz por quê | `microphone` (a chave `<node.name>::<Route>`), `graph` (`voice` ou `original`), `model` (ou `null`), `fault` (o plugin, ou `null`), `fallback` (`voxlock-plugin-missing`, `voxlock-voice-missing` ou `null`) |
+| `microphone.capturing` | O que cada microfone ALSA grava enquanto o interruptor do microfone está ligado: problema quando um plugin marcado tira os filtros; sem Só a minha voz, que a pessoa ligou, o texto diz por quê | `microphone` (a chave `<node.name>::<Route>`), `graph` (`voice` ou `original`), `model` (ou `null`), `fault` (o plugin, ou `null`), `fallback` (`voxlock-plugin-missing`, `voxlock-voice-missing` ou `null`) |
 | `microphone.in-use` | O microfone em uso pelo filtro de microfone, o modelo de ruído escolhido, o que roda e a latência estimada do processamento (nunca é problema) | `microphone` (o `node.name`, ou `null`), `description` (ou `null`), `chosen_model` (`dfn3` ou `dpdfnet`), `model` (o que roda, ou `null` com o filtro parado), `latency_ms` (ou `null`) |
 | `voice.filter` | O filtro de voz que o WirePlumber carrega: problema quando um plugin marcado o recusa ou o módulo não carregou | `loaded`, `reason` (`chosen`, `none`, `off`, `fault` ou `failed`), `fault` (o plugin, ou `null`) |
 | `device.graph` | O grafo do dispositivo em uso, e o de outro dispositivo processado quando difere da sua entrada | `device`, `description`, `profile`, `adjusted` e `graph`, veja abaixo; com `mismatched` e `unjudged`, também `controls`; com `unjudged`, também `automatic` e `picked` |
