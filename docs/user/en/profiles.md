@@ -209,6 +209,9 @@ bigsound profile delete "Filmes"
 Profiles live in `/usr/share/bigsound/profiles/` and in
 `~/.config/bigsound/profiles/` (or `$XDG_CONFIG_HOME/bigsound/profiles/`).
 A profile of yours with the same name as an included one takes its place.
+A file whose `name` is empty, has a control character or is longer than
+256 bytes is left out, with a warning; the window and `profile save` take
+names of up to 64 characters without spaces at either end.
 
 The window and the command read that folder each time they read the state.
 After you edit a file there, publish the profile to the devices that play

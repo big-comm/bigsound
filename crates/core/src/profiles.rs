@@ -7,7 +7,6 @@ use crate::controls::{
 };
 use crate::correction::Corrections;
 use crate::head_model::Hrtf;
-use crate::presets::{preset_name_rule, valid_preset_name};
 use crate::redact::warn;
 use crate::state_files::{load_state, user_profiles_dir};
 use big_bass::control::hrtf;
@@ -215,6 +214,17 @@ pub(crate) const PROFILE_FILE_LIMIT: usize = 64 * 1024;
 /// is logged.
 pub(crate) const DIRECTORY_LIMIT: usize = 1024;
 
+/// The longest profile name listed, in bytes: 64 characters of four bytes,
+/// the most a save writes (see [`crate::presets::check_preset_name`]).
+const NAME_BYTES_LIMIT: usize = 256;
+
+/// Whether a profile file's `name` is listed: every name a save or rename
+/// writes, and the names older releases and hand-written files hold, which
+/// may be longer or keep surrounding spaces.
+pub(crate) fn listable_name(name: &str) -> bool {
+    !name.trim().is_empty() && name.len() <= NAME_BYTES_LIMIT && !name.chars().any(char::is_control)
+}
+
 /// Drop any `params` key that doesn't appear in the canonical PARAMS
 /// list, and reject keys that obviously look hostile (control chars,
 /// excessively long). Loaded profiles can come from anywhere on disk,
@@ -261,13 +271,11 @@ pub fn load_profiles() -> HashMap<String, Profile> {
             let Some(mut p) = read else {
                 continue;
             };
-            // The rule a save and a rename follow, so every preset written
-            // is listed again.
-            if !valid_preset_name(&p.name) {
+            if !listable_name(&p.name) {
                 warn(&format!(
-                    "ignoring {}: {}",
-                    path.display(),
-                    preset_name_rule()
+                    "ignoring {}: its name is empty, longer than {NAME_BYTES_LIMIT} bytes \
+                     or has control characters",
+                    path.display()
                 ));
                 continue;
             }
@@ -461,7 +469,7 @@ mod tests {
             );
         }
         for profile in bundled_profiles().into_values() {
-            assert!(valid_preset_name(&profile.name));
+            assert!(listable_name(&profile.name));
             assert_eq!(profile.params.len(), PARAMS.len());
             for (name, value) in &profile.params {
                 assert_eq!(

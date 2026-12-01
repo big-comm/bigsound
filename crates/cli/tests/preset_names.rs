@@ -1,6 +1,7 @@
 //! A preset name `bigsound` lets a preset be saved or renamed under is one
-//! `bigsound profile list` reads back, and a name it refuses is not listed:
-//! the save and the load follow one rule.
+//! `bigsound profile list` reads back; a name an older release or a person
+//! wrote, longer or with spaces around it, is listed too, and one with a
+//! control character is not.
 
 use bigsound_core::presets::{check_preset_name, new_preset_path};
 use bigsound_core::profiles::Profile;
@@ -37,7 +38,8 @@ fn listed(config_home: &Path) -> Vec<String> {
 }
 
 /// Names of 64 characters in scripts of one to four bytes each, as the
-/// window's entry takes them, and names one past either rule.
+/// window's entry takes them, names a save refuses but a file may hold, and
+/// names no profile file may hold.
 #[test]
 fn saved_names_are_listed() {
     let config_home = tempfile::tempdir().unwrap();
@@ -51,8 +53,9 @@ fn saved_names_are_listed() {
         "🎧".repeat(33),
         "🎧".repeat(64),
     ];
-    let refused = ["x".repeat(65), " padded".to_owned(), "tab\there".to_owned()];
-    for name in saved.iter().chain(&refused) {
+    let written_elsewhere = ["x".repeat(65), " padded".to_owned()];
+    let refused = ["tab\there".to_owned(), "   ".to_owned()];
+    for name in saved.iter().chain(&written_elsewhere).chain(&refused) {
         let path = new_preset_path(&dir, name).unwrap();
         std::fs::write(path, preset(name)).unwrap();
     }
@@ -61,8 +64,11 @@ fn saved_names_are_listed() {
         assert!(check_preset_name(name).is_ok(), "{name}");
         assert!(listed.contains(name), "{name} not in {listed:?}");
     }
-    for name in &refused {
+    for name in &written_elsewhere {
         assert!(check_preset_name(name).is_err(), "{name}");
+        assert!(listed.contains(name), "{name:?} not in {listed:?}");
+    }
+    for name in &refused {
         assert!(!listed.contains(name), "{name:?} in {listed:?}");
     }
 }
