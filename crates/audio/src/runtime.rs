@@ -548,7 +548,15 @@ impl Building {
             .into_iter()
             .find(|output| output.card == card && output.route == route)
             .and_then(|output| output.node);
-        if let Some(sink) = reached {
+        // The choice waits for the default metadata too: a write before it is
+        // bound goes nowhere, and the next graph would not try again.
+        let bound =
+            self.watched.borrow().values().any(
+                |watched| matches!(watched, Watched::Metadata { name, .. } if name == "default"),
+            );
+        if let Some(sink) = reached
+            && bound
+        {
             self.choosing.set(None);
             command::write_default(self, sink, "sink");
         }
