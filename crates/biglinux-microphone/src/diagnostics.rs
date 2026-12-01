@@ -59,7 +59,7 @@ pub fn doctor() -> ExitCode {
         ExitCode::SUCCESS
     } else {
         println!(
-            "doctor: {} check(s) failed — fix the FAIL lines above before \
+            "doctor: {} check(s) failed: fix the FAIL lines above before \
              toggling from the GUI",
             report.failed,
         );
@@ -160,7 +160,7 @@ fn check_echo_cancel(report: &mut Report) {
 /// `cleaning`: nothing chosen or the switch off is no failure.
 fn check_voice_filter(report: &mut Report) {
     let module = (
-        "Voz filter",
+        "Voice filter",
         VOICE_FILTER,
         "libpipewire-module-filter-chain",
     );
@@ -287,7 +287,7 @@ fn check_wireplumber_script(report: &mut Report) {
         };
         if same {
             println!(
-                "[warn] WirePlumber script override at {} matches the packaged copy — \
+                "[warn] WirePlumber script override at {} matches the packaged copy, \
                  harmless but redundant; consider removing it",
                 override_path.display(),
             );
@@ -296,7 +296,7 @@ fn check_wireplumber_script(report: &mut Report) {
                 "no stale WirePlumber script override",
                 false,
                 &format!(
-                    "{} shadows {} — delete the override so package updates apply",
+                    "{} shadows {}: delete the override so package updates apply",
                     override_path.display(),
                     WP_PACKAGED_LUA,
                 ),

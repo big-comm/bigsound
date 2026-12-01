@@ -38,7 +38,7 @@ const MARKED_AS_A_METER: &str = concat!(
     " application.id=br.com.biglinux.microphone",
     " application.name=\"Filter noise\"",
     " node.name=biglinux-microphone.meter.spectrum",
-    " node.description=\"Filter noise — analisador de espectro\" }",
+    " node.description=\"Filter noise spectrum analyzer\" }",
 );
 
 /// An explicitly selected AGC meter must never silently move to another source.
