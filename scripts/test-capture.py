@@ -1424,6 +1424,39 @@ def check_voxlock_canary(s, kept):
           'with another microphone on DFN3 alone seen first')
 
 
+def check_canceler_voxlock_canary(s, kept):
+    """While the canceler's converter holds a graph of VoxLock, two
+    WirePlumber crashes within 5 s of its load mark VoxLock, not GTCRN: the
+    canceler loads again and the microphone plays without the graph. Runs
+    after check_voxlock_canary, which put the voice back."""
+    if kept is None:
+        print('Canary: VoxLock in the canceler skipped with check_voxlock')
+        return
+    s.run('pactl', 'set-default-source', MONO_MIC)
+    s.set_entry(f'capture.{MONO_MIC}', {'graph': 'voice', 'model': 'dfn3-voxlock',
+                                         'params': {ATTENUATION: 30, RAW_LEAD: 1919}})
+    s.set_entry(ECHO_CANCEL, {'mode': 'on'})
+    told_canceler(s, True, 'on', 'the canceler loaded')
+    wait_for(lambda: s.controls(CANCELER).get(RAW_LEAD) == 1919, 'VoxLock after DFN3 in the canceler')
+    wait_for(lambda: not s.canary_counts(), 'every start counted clean')
+    wait_for(lambda: mirror_saved(s), 'the mirror saved')
+    for count in (1, 2):
+        s.kill_wireplumber()
+        wait_for(lambda count=count: s.canary_counts().get(GTCRN_LABEL) == count
+                 and s.controls(CANCELER).get(RAW_LEAD) == 1919, f'load {count} counted with VoxLock in it')
+    s.kill_wireplumber()
+    wait_for(lambda: str(s.metadata(DEVICES).get(VOXLOCK_MARK)) == '1', 'the canary marks VoxLock')
+    assert GTCRN_MARK not in s.metadata(DEVICES), s.metadata(DEVICES)
+    told_canceler(s, True, 'on', 'the canceler loaded again')
+    refused = {'graph': 'original', 'fault': VOXLOCK_LABEL}
+    wait_for(lambda: (s.capturing() or {}).get(MONO_MIC) == refused, 'capturing tells the VoxLock fault')
+    assert s.cli('reset-faults') == VOXLOCK_LABEL
+    s.set_entry(ECHO_CANCEL, None)
+    told_canceler(s, False, 'off', 'the canceler off')
+    s.set_entry(f'capture.{MONO_MIC}', None)
+    print('Canary: two WirePlumber crashes while the canceler holds a graph of VoxLock mark VoxLock, not GTCRN')
+
+
 def silence_wav(seconds):
     """A stereo 16-bit WAV of `seconds` of silence."""
     data = bytes(4 * RATE * seconds)
@@ -1470,6 +1503,7 @@ def scenario(s):
     check_sync_renders_chains(s)
     check_canary(s)
     check_voxlock_canary(s, kept)
+    check_canceler_voxlock_canary(s, kept)
     s.assert_no_alsa_path()
 
 
