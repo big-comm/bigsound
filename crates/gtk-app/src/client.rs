@@ -843,21 +843,32 @@ impl Client {
     /// one written there.
     fn rest(self: &Rc<Self>) {
         self.settle.cancel();
-        // The values wait for room in the queue rather than be refused: the
-        // sound already plays them.
-        if self.queue.borrow().len() >= QUEUE_LIMIT {
-            self.settle_later();
-            return;
-        }
-        let dragged = self.dragged.take();
         let window = self.ui().window.clone();
-        for (name, value) in dragged {
+        // Each value waits for room in the queue rather than be refused: the
+        // sound already plays it.
+        let full = || self.queue.borrow().len() >= QUEUE_LIMIT;
+        loop {
+            if full() {
+                self.settle_later();
+                return;
+            }
+            let next = {
+                let mut dragged = self.dragged.borrow_mut();
+                (!dragged.is_empty()).then(|| dragged.remove(0))
+            };
+            let Some((name, value)) = next else {
+                break;
+            };
             self.send(&window, Command::Set(name, value));
         }
-        if !self.previewing.get()
-            && let Some((owner, sets)) = self.chain_dragged.take()
-        {
-            self.send(&window, Command::Chain(owner, sets));
+        if !self.previewing.get() && self.chain_dragged.borrow().is_some() {
+            if full() {
+                self.settle_later();
+                return;
+            }
+            if let Some((owner, sets)) = self.chain_dragged.take() {
+                self.send(&window, Command::Chain(owner, sets));
+            }
         }
         if self.settled_now() && self.ui().closing.get() {
             window.set_cursor_from_name(None);
