@@ -133,10 +133,19 @@ fn corrupt_settings_reported_and_kept() {
     let path = dir.path().join("biglinux-microphone/settings.json");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, "{broken").unwrap();
-    let out = run(&["settings"], dir.path());
-    assert!(!out.status.success());
-    assert!(out.stdout.is_empty());
-    assert!(!out.stderr.is_empty());
+    for args in [&["settings"][..], &["profile", "list"][..]] {
+        let out = run(args, dir.path());
+        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        assert!(out.stdout.is_empty(), "{args:?}");
+        assert!(!out.stderr.is_empty(), "{args:?}");
+    }
+    // The doctor names the file it cannot read rather than judge defaults.
+    let doctor = run(&["doctor"], dir.path());
+    let stdout = String::from_utf8_lossy(&doctor.stdout);
+    assert!(
+        stdout.contains(&format!("[FAIL] settings readable: {}", path.display())),
+        "{stdout}"
+    );
     assert_eq!(std::fs::read_to_string(path).unwrap(), "{broken");
 }
 

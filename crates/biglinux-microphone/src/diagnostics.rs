@@ -40,7 +40,7 @@ pub fn user_local_wp_script_override() -> Option<PathBuf> {
 /// Run every probe; failure when any check failed.
 pub fn doctor() -> ExitCode {
     let mut report = Report::default();
-    let settings = AppSettings::load();
+    let settings = AppSettings::load_strict();
     println!(
         "biglinux-microphone-cli doctor {}\n",
         env!("CARGO_PKG_VERSION")
@@ -48,7 +48,14 @@ pub fn doctor() -> ExitCode {
 
     check_ladspa_plugins(&mut report);
     check_runtime_daemons(&mut report);
-    check_microphone(&mut report, &settings);
+    match &settings {
+        Ok(settings) => check_microphone(&mut report, settings),
+        Err(error) => report.check(
+            "settings readable",
+            false,
+            &format!("{}: {error}", crate::config::settings_file().display()),
+        ),
+    }
     check_echo_cancel(&mut report);
     check_voice_filter(&mut report);
     check_wireplumber_script(&mut report);

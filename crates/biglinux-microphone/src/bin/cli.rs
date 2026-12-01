@@ -431,8 +431,11 @@ fn profile(verb: Option<String>, name: Option<String>) -> ExitCode {
     let verb = verb.unwrap_or_else(|| "list".into());
     match (verb.as_str(), name) {
         ("list", _) => {
-            let listed = profiles::list(&AppSettings::load());
-            match serde_json::to_string(&listed) {
+            let settings = match AppSettings::load_strict() {
+                Ok(settings) => settings,
+                Err(error) => return exit_with_error(&error.to_string()),
+            };
+            match serde_json::to_string(&profiles::list(&settings)) {
                 Ok(json) => {
                     println!("{json}");
                     ExitCode::SUCCESS
