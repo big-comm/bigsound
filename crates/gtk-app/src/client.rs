@@ -90,8 +90,9 @@ pub enum Command {
     /// microphone, by its `node.name`, between two volumes in percent, or
     /// keeps its volume still (see [`microphone_leveling::set_range`]).
     LevelRange(String, Option<(u32, u32)>),
-    /// A change of the corrections of the output in use.
-    Correct(Correction),
+    /// A change of the corrections of the output by its key, the one in use
+    /// without one.
+    Correct(Option<String>, Correction),
     /// Play on these outputs at once, by `node.name`; none plays on the
     /// output in use alone (see [`change::play_together`]).
     PlayTogether(Vec<String>),
@@ -102,6 +103,8 @@ pub enum Command {
     /// it saved but could not publish (see
     /// [`microphone_chains::publish_again`]).
     PublishMicrophones,
+    /// Publish every output's entry again as the files hold it.
+    Publish,
 }
 
 /// A change of the corrections of the output in use (see
@@ -325,7 +328,8 @@ fn apply_one(sound: &mut Sound, command: Command) -> Result<(), Error> {
             sound.change(|files, _, _| change::play_together(files, &outputs))
         }
         Command::Sync(ms) => sound.change(|files, _, _| change::set_sync(files, ms)),
-        Command::Correct(correction) => {
+        Command::Publish => sound.change(|_, _, _| Ok(())).map(drop),
+        Command::Correct(output, correction) => {
             // The file is read before the change, which holds the files' lock.
             let imported = match &correction {
                 Correction::Import(path) => Some(equalizer_apo::read(path)?),
@@ -333,7 +337,7 @@ fn apply_one(sound: &mut Sound, command: Command) -> Result<(), Error> {
             };
             sound
                 .change(|files, profiles, runtime| {
-                    change::correct(files, profiles, runtime, None, |corrections| {
+                    change::correct(files, profiles, runtime, output.as_deref(), |corrections| {
                         match correction {
                             Correction::Import(_) => corrections.headphone = imported,
                             Correction::Play(on) => change::headphone_of(corrections)?.off = !on,
@@ -478,6 +482,9 @@ pub struct Client {
     /// The watch on the plugins' fault files: a plugin failing or its
     /// graph going changes the state.
     faults: OnceCell<gio::FileMonitor>,
+    /// The entry key of the output the hearing test plays through its
+    /// neutral chain.
+    hearing_tested: RefCell<Option<String>>,
     /// "Restart the sound service" under way: the tasks waiting for its end.
     restarting: RefCell<Option<Vec<Waker>>>,
     /// How the last restart ended: the cause of its failure, in words.
@@ -511,6 +518,7 @@ impl Client {
             settle: big_gtk_kit::timer::OnceTimer::new(),
             settling: RefCell::default(),
             faults: OnceCell::new(),
+            hearing_tested: RefCell::default(),
             restarting: RefCell::default(),
             restarted: RefCell::new(Ok(())),
             ui: OnceCell::new(),
@@ -851,6 +859,18 @@ impl Client {
         }
     }
 
+    /// The entry key of the output in use at the last reading.
+    pub fn output_key(&self) -> Option<String> {
+        let reading = self.reading.borrow();
+        Some(reading.as_ref()?.listening()?.key)
+    }
+
+    /// The entry key of the output the hearing test made neutral, while it
+    /// is.
+    pub fn hearing_tested(&self) -> Option<String> {
+        self.hearing_tested.borrow().clone()
+    }
+
     /// Play the device in use through the hearing test's neutral chain
     /// (see [`Reading::hearing_test_entry`]), or with `false` as its files
     /// hold it again: its entry, written into the mirror. Any change of the
@@ -860,14 +880,28 @@ impl Client {
     ///
     /// [`Error::NotLoaded`] before the first reading; those of
     /// [`Reading::hearing_test_entry`].
-    pub fn hearing_test_chain(&self, testing: bool) -> Result<(), Error> {
-        let reading = self.reading.borrow();
-        let reading = reading.as_ref().ok_or(Error::NotLoaded)?;
-        let (key, entry) = if testing {
-            reading.hearing_test_entry()?
-        } else {
-            reading.tuned_entry(&[])?
+    pub fn hearing_test_chain(self: &Rc<Self>, testing: bool) -> Result<(), Error> {
+        let (key, entry) = {
+            let reading = self.reading.borrow();
+            let reading = reading.as_ref().ok_or(Error::NotLoaded)?;
+            if testing {
+                reading.hearing_test_entry()?
+            } else {
+                reading.tuned_entry(&[])?
+            }
         };
+        let tested = if testing {
+            self.hearing_tested.replace(Some(key.clone()));
+            None
+        } else {
+            self.hearing_tested.take()
+        };
+        // The output tested is no longer the one in use: every entry goes
+        // back to what the files hold, the tested one's included.
+        if tested.is_some_and(|tested| tested != key) {
+            let window = self.ui().window.clone();
+            self.send(&window, Command::Publish);
+        }
         if let Some(audio) = self.audio.upgrade() {
             audio.send(AudioCommand::SetMetadata {
                 name: DEVICES.to_owned(),

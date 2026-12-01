@@ -249,7 +249,7 @@ impl HearingTest {
         test.remove.connect_clicked(move |_| {
             if let Some(test) = weak.upgrade() {
                 test.start.grab_focus();
-                let command = Command::Correct(Correction::Hearing(None));
+                let command = Command::Correct(None, Correction::Hearing(None));
                 crate::client::send(&test.client, &test.row, command);
             }
         });
@@ -472,7 +472,8 @@ impl HearingTest {
             // The write publishes the output's entry from the files, the new
             // correction in it, which ends the neutral chain; a refused one
             // leaves it, so the files' entry plays again.
-            let command = Command::Correct(Correction::Hearing(Some(hearing)));
+            let command =
+                Command::Correct(client.hearing_tested(), Correction::Hearing(Some(hearing)));
             let done = client.call(vec![command]).await;
             let Some(test) = test.upgrade() else {
                 return;
