@@ -138,4 +138,19 @@ mod tests {
             assert_eq!(error.to_string(), told, "{script}");
         }
     }
+
+    /// A program past its time bound is killed with what it started: a
+    /// child still holding the output pipe would keep the reading open.
+    #[test]
+    fn hung_program_killed_at_its_bound() {
+        let started = std::time::Instant::now();
+        let error = output("sh", &["-c", "sleep 30; :"], Duration::from_millis(100))
+            .expect_err("sleeps past its bound");
+        assert!(matches!(error, ToolError::Bound(_)), "{error:?}");
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "returned after {:?}",
+            started.elapsed()
+        );
+    }
 }
