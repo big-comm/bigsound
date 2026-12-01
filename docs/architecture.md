@@ -653,7 +653,9 @@ ended. With the window closed (the name `com.bigcommunity.BigSound` without
 an owner on the bus), it sends one desktop notification per failing
 module, once while the fault lasts. The notification stays while the mark
 stays (see below). Its **Try again** button clears the marks and withdraws
-it. When no fault and no notification remain, the command exits. systemd
+it; the faults standing then are not marked again while their graphs reload,
+and an instance that fails again writes its file anew and is. When no fault
+and no notification remain, the command exits. systemd
 checks the folder again at that moment, so a fault that arrives while it
 exits starts it again. Clicking the notification opens the window through
 `systemd-run`, outside the unit.

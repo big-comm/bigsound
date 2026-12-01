@@ -97,6 +97,23 @@ pub fn dir() -> Option<PathBuf> {
 /// runs, sorted. The files of processes that are gone are removed, before
 /// another process can take their id.
 pub fn read(dir: &Path) -> Vec<String> {
+    standing(dir).into_iter().map(|fault| fault.label).collect()
+}
+
+/// The fault file of one failed plugin instance whose process still runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fault {
+    /// `<pid>-<instance>` in the fault folder.
+    pub file: PathBuf,
+    /// When the instance wrote it: an instance failing again under the same
+    /// name writes a newer one.
+    pub written: Option<std::time::SystemTime>,
+    /// The plugin's LADSPA label, `unknown` when the file holds none.
+    pub label: String,
+}
+
+/// As [`read`], with each fault's file, sorted by label.
+pub fn standing(dir: &Path) -> Vec<Fault> {
     let (faults, stale) = scan(dir);
     for file in stale {
         match std::fs::remove_file(&file) {
@@ -193,7 +210,7 @@ pub fn describe_mark(label: &str) -> String {
 
 /// The labels of the faults of running processes, and the files of
 /// processes that are gone.
-fn scan(dir: &Path) -> (Vec<String>, Vec<PathBuf>) {
+fn scan(dir: &Path) -> (Vec<Fault>, Vec<PathBuf>) {
     let (mut faults, mut stale) = (Vec::new(), Vec::new());
     let Ok(entries) = std::fs::read_dir(dir) else {
         return (faults, stale);
@@ -214,13 +231,18 @@ fn scan(dir: &Path) -> (Vec<String>, Vec<PathBuf>) {
                         !label.is_empty() && label.chars().all(|c| c.is_ascii_graphic())
                     })
                     .unwrap_or_else(|| "unknown".into());
-                faults.push(label);
+                let written = entry.metadata().and_then(|meta| meta.modified()).ok();
+                faults.push(Fault {
+                    file: path,
+                    written,
+                    label,
+                });
             }
             Some(_) => stale.push(path),
             None => {}
         }
     }
-    faults.sort();
+    faults.sort_by(|left, right| left.label.cmp(&right.label));
     (faults, stale)
 }
 
