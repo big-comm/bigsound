@@ -443,6 +443,9 @@ struct Building {
     extension: RefCell<Option<Box<dyn GraphExtension>>>,
     /// The sequence number of the roundtrip a shutdown waits for.
     leaving: Cell<Option<i32>>,
+    /// A shutdown had the extension undo its changes: nothing settles them
+    /// again on the way out.
+    undone: Cell<bool>,
     /// The sequence numbers of the roundtrips [`AudioCommand::Roundtrip`]
     /// asked for and the server has not answered yet.
     roundtrips: RefCell<Vec<i32>>,
@@ -514,7 +517,9 @@ impl Building {
         if !self.dirty.replace(false) {
             return;
         }
-        self.extend(|extension, connected| extension.settle(connected));
+        if !self.undone.get() {
+            self.extend(|extension, connected| extension.settle(connected));
+        }
         self.name_chosen_socket();
         if self
             .events
@@ -590,6 +595,7 @@ impl Building {
             choosing: Cell::new(None),
             extension: RefCell::new(extension),
             leaving: Cell::new(None),
+            undone: Cell::new(false),
             roundtrips: RefCell::new(Vec::new()),
         }
     }
@@ -686,6 +692,7 @@ pub(crate) fn run(
                 // While the server still answers, so what the extension
                 // changed on it can be undone.
                 building.extend(|extension, connected| extension.shutting_down(connected));
+                building.undone.set(true);
                 stopping.set(true);
                 mainloop.quit();
             }
@@ -737,11 +744,20 @@ fn stay_connected(
                     let core = building.core.borrow().clone();
                     if let Some(Ok(seq)) = core.map(|core| core.sync(0)) {
                         building.leaving.set(Some(seq.seq()));
-                        let _ = redial
+                        // Without the timer a server that never answers
+                        // would hold the loop, and the drop joining it.
+                        match redial
                             .update_timer(Some(LEAVING_AT_MOST), None)
-                            .into_result();
-                        mainloop.run();
-                        let _ = redial.update_timer(None, None).into_result();
+                            .into_result()
+                        {
+                            Ok(_) => {
+                                mainloop.run();
+                                let _ = redial.update_timer(None, None).into_result();
+                            }
+                            Err(error) => log::warn!(
+                                "audio: leaving without confirming the last writes: {error}"
+                            ),
+                        }
                     }
                 }
                 drop(live);
