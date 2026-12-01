@@ -142,12 +142,7 @@ impl VolumeLine {
 
     fn mute_icon(&self) {
         self.mute
-            .set_icon_name(match (self.output, self.mute.is_active()) {
-                (true, false) => "audio-volume-high-symbolic",
-                (true, true) => "audio-volume-muted-symbolic",
-                (false, false) => "audio-input-microphone-symbolic",
-                (false, true) => "microphone-disabled-symbolic",
-            });
+            .set_icon_name(mute_icon_name(self.output, self.mute.is_active()));
     }
 
     /// The device shown, `None` for none.
@@ -208,5 +203,16 @@ impl VolumeLine {
         self.mute_icon();
         self.show_number();
         self.updating.set(false);
+    }
+}
+
+/// The icon of a mute button: a speaker for an output, a microphone for an
+/// input, struck out while `muted`.
+pub(crate) fn mute_icon_name(output: bool, muted: bool) -> &'static str {
+    match (output, muted) {
+        (true, false) => "audio-volume-high-symbolic",
+        (true, true) => "audio-volume-muted-symbolic",
+        (false, false) => "audio-input-microphone-symbolic",
+        (false, true) => "microphone-disabled-symbolic",
     }
 }

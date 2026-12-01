@@ -231,7 +231,6 @@ fn in_use_tag() -> gtk::Label {
 
 fn mute_button() -> gtk::ToggleButton {
     gtk::ToggleButton::builder()
-        .icon_name("audio-volume-medium-symbolic")
         .valign(gtk::Align::Center)
         .css_classes(["flat", "mute"])
         .tooltip_text(tr("Mute"))
@@ -384,7 +383,8 @@ pub struct Strip {
 }
 
 impl Strip {
-    /// A strip; `testable` gives each channel a test tone, for outputs.
+    /// A strip; `testable`, for outputs, gives each channel a test tone and
+    /// the mute button a speaker, where an input's has a microphone.
     pub fn new(testable: bool, write: impl Fn(Write) + 'static) -> Rc<Self> {
         let (split, word) = tool("object-flip-horizontal-symbolic", &tr("Each side"), false);
         let strip = Rc::new_cyclic(|this| Strip {
@@ -448,6 +448,7 @@ impl Strip {
         });
         strip.assemble();
         strip.connect();
+        strip.mute_icon();
         strip
     }
 
@@ -636,11 +637,10 @@ impl Strip {
     }
 
     fn mute_icon(&self) {
-        self.mute.set_icon_name(if self.mute.is_active() {
-            "audio-volume-muted-symbolic"
-        } else {
-            "audio-volume-medium-symbolic"
-        });
+        self.mute.set_icon_name(crate::volume_line::mute_icon_name(
+            self.testable,
+            self.mute.is_active(),
+        ));
     }
 
     /// The note above 100 % while any volume shown is past 100 %. The
