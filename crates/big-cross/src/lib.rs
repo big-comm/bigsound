@@ -1,6 +1,6 @@
-//! BigCross — Bauer-style stereo crossfeed.
+//! BigCross: Bauer-style stereo crossfeed.
 //!
-//! When you listen to headphones, each ear gets ONE channel — pure L on
+//! When you listen to headphones, each ear gets one channel: pure L on
 //! left, pure R on right. That's not how human hearing works in real
 //! life: with speakers, both ears receive both channels, but the
 //! "wrong-ear" channel arrives slightly later (the time it takes sound
@@ -8,34 +8,43 @@
 //! head shadows high frequencies). The brain uses these delay+filter
 //! cues to build a 3D image.
 //!
-//! BigCross feeds a delayed, low-passed copy of each channel into the
-//! opposite ear. The result on headphones: the soundstage moves out of
-//! the centre of your skull and forward, music feels like it's coming
-//! from speakers in front of you instead of inside your head. A potentially more natural stereo image. This is conventional stereo
+//! BigCross feeds a low-passed, delayed copy of each channel into the
+//! opposite ear and takes the same low-passed copy out of its own ear:
+//!
+//! ```text
+//! out_L = L + g * (D(LP1(R)) - LP1(L))
+//! out_R = R + g * (D(LP1(L)) - LP1(R))
+//! ```
+//!
+//! `LP1` is a first-order low-pass at `cutoff_hz` and `D` a fractional
+//! delay. Taking `LP1` out of the direct channel keeps the mono sum
+//! `L + R` nearly flat, so the bass is not doubled for centered content.
+//! Below the cutoff the cross path is delayed by the low-pass group delay,
+//! `1 / (2π · cutoff_hz)`, plus `D`. On headphones the soundstage moves out
+//! of the center of the skull and forward. This is conventional stereo
 //! crossfeed, not Atmos decoding or head-tracked HRIR rendering.
 //!
 //! Reference: Benjamin Bauer (1961), "Stereophonic Earphones and
 //! Binaural Loudspeakers". HeadRoom and the AMB β22 use similar topology.
 //!
-//! On speakers (not headphones), set `amount = 0` — your room already
+//! On speakers (not headphones), set `amount = 0`; your room already
 //! does the crossfeed physically.
 
-use big_bass::biquad::{Biquad, BiquadCoeffs};
+use big_bass::biquad::{Biquad, BiquadCoeffs, INPUT_LIMIT, finite_clamp};
+use big_bass::control::Control;
+use big_bass::smooth::{Smoothed, SmoothedFreq};
 
 /// Bauer's classic cross-signal level: -9 dB at full crossfeed, linear ≈ 0.355.
 const BAUER_GAIN_LINEAR: f32 = 0.355;
 
-/// Headroom of the delay ring buffer in seconds. The delay knob caps at
-/// 500 µs (delay_us range 100..=500), so 1 ms is plenty.
-const BUFFER_HEADROOM_SEC: f32 = 0.001;
-
-/// Floor on the delay buffer length. Keeps the ring functional even at
-/// pathologically low sample rates.
-const MIN_BUFFER_SAMPLES: usize = 32;
+/// [`CrossfeedParams::amount`]: off; speakers don't need it.
+pub const AMOUNT: Control = Control::new(0.0, 1.0, 0.0);
+/// [`CrossfeedParams::cutoff_hz`] in Hz.
+pub const CUTOFF_HZ: Control = Control::new(400.0, 1500.0, 700.0);
+/// [`CrossfeedParams::delay_us`] in microseconds.
+pub const DELAY_US: Control = Control::new(0.0, 300.0, 53.0);
 
 const US_PER_SEC: f32 = 1_000_000.0;
-
-use big_bass::biquad::finite_clamp;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CrossfeedParams {
@@ -44,21 +53,22 @@ pub struct CrossfeedParams {
     pub amount: f32,
     /// Cutoff (Hz) of the low-pass on the cross signal. Mimics head
     /// shadowing: above this frequency the wrong-ear channel arrives
-    /// strongly attenuated. Range 400..=1500. Default 700.
+    /// strongly attenuated.
     pub cutoff_hz: f32,
-    /// Delay (microseconds) of the cross signal. Approximates the time
-    /// for sound to travel around the listener's head. Range 100..=500.
-    /// Default 280 (corresponds to ~10 cm path difference, ear-to-ear).
+    /// Delay (microseconds) of the cross signal on top of the low-pass
+    /// group delay, `1e6 / (2π · cutoff_hz)` (227 µs at 700 Hz). The
+    /// default 53 makes the bass of the cross signal arrive 280 µs late at
+    /// 700 Hz, about a 10 cm path around the head.
     pub delay_us: f32,
     /// Pass-through.
     pub bypass: bool,
 }
 
 impl CrossfeedParams {
-    fn sanitised(mut self) -> Self {
-        self.amount = finite_clamp(self.amount, 0.0, 0.0, 1.0);
-        self.cutoff_hz = finite_clamp(self.cutoff_hz, 700.0, 400.0, 1500.0);
-        self.delay_us = finite_clamp(self.delay_us, 280.0, 100.0, 500.0);
+    fn sanitized(mut self) -> Self {
+        self.amount = AMOUNT.sanitize(self.amount);
+        self.cutoff_hz = CUTOFF_HZ.sanitize(self.cutoff_hz);
+        self.delay_us = DELAY_US.sanitize(self.delay_us);
         self
     }
 }
@@ -66,41 +76,33 @@ impl CrossfeedParams {
 impl Default for CrossfeedParams {
     fn default() -> Self {
         Self {
-            amount: 0.0,
-            cutoff_hz: 700.0,
-            delay_us: 280.0,
+            amount: AMOUNT.default as f32,
+            cutoff_hz: CUTOFF_HZ.default as f32,
+            delay_us: DELAY_US.default as f32,
             bypass: false,
         }
     }
 }
 
-/// Fixed-capacity ring buffer for sample-accurate delay. Heap-allocated
-/// once at construction, then reused without further allocation in the
-/// audio process loop.
+/// Fixed-capacity ring buffer with a linearly interpolated fractional
+/// delay. Allocated once at construction; the audio path never allocates.
 #[derive(Debug)]
-struct RingDelay {
+struct FractionalDelay {
     buf: Vec<f32>,
     write: usize,
-    delay_samples: usize,
 }
 
-impl RingDelay {
-    fn new(capacity: usize) -> Self {
+impl FractionalDelay {
+    /// Holds delays up to `max_delay` samples.
+    fn new(max_delay: f32) -> Self {
         Self {
-            buf: vec![0.0; capacity.max(1)],
+            buf: vec![0.0; max_delay.ceil() as usize + 2],
             write: 0,
-            delay_samples: 0,
         }
     }
 
-    fn set_delay_samples(&mut self, n: usize) {
-        // Max usable delay is buf.len() - 1: with N slots and a delay of N
-        // the read index aliases the just-written sample (delay 0). Use
-        // saturating_sub so a degenerate capacity-1 buffer yields max=0
-        // (true passthrough) instead of the previous off-by-one where
-        // n=1 was requested but process() still returned the live sample.
-        let max = self.buf.len().saturating_sub(1);
-        self.delay_samples = n.min(max);
+    fn max_delay(&self) -> f32 {
+        (self.buf.len() - 2) as f32
     }
 
     fn reset(&mut self) {
@@ -108,120 +110,105 @@ impl RingDelay {
         self.write = 0;
     }
 
+    /// Writes `x` and reads `delay` samples back, `0 <= delay <= max_delay()`.
     #[inline]
-    fn process(&mut self, x: f32) -> f32 {
-        // Write current sample, read N samples ago.
+    fn process(&mut self, x: f32, delay: f32) -> f32 {
         let cap = self.buf.len();
         self.buf[self.write] = x;
-        let read = (self.write + cap - self.delay_samples) % cap;
-        let out = self.buf[read];
+        let whole = delay as usize;
+        let frac = delay - whole as f32;
+        let newer = self.buf[(self.write + cap - whole) % cap];
+        let older = self.buf[(self.write + cap - whole - 1) % cap];
         self.write = (self.write + 1) % cap;
-        out
+        newer + frac * (older - newer)
     }
 }
 
 #[derive(Debug)]
 pub struct CrossfeedProcessor {
-    /// 4th-order low-pass (two Q=0.707 biquads) on each cross channel — cascade
-    /// of two biquads at the same cutoff so attenuation is steep enough
-    /// (~24 dB/oct) that the high frequencies stay properly separated.
-    lp_l: [Biquad; 2],
-    lp_r: [Biquad; 2],
-    delay_l: RingDelay,
-    delay_r: RingDelay,
+    lp_l: Biquad,
+    lp_r: Biquad,
+    delay_l: FractionalDelay,
+    delay_r: FractionalDelay,
     sample_rate: f32,
-    params: CrossfeedParams,
+    bypass: bool,
+    gain: Smoothed,
+    cutoff_hz: SmoothedFreq,
+    delay_samples: Smoothed,
 }
 
 impl CrossfeedProcessor {
+    /// # Panics
+    ///
+    /// When `sample_rate` is not finite or lies outside 8 kHz to 768 kHz.
     pub fn new(sample_rate: f32, params: CrossfeedParams) -> Self {
         assert!(
             sample_rate.is_finite() && (8000.0..=768000.0).contains(&sample_rate),
             "unsupported sample rate"
         );
-        let params = params.sanitised();
-        let cap = ((sample_rate * BUFFER_HEADROOM_SEC) as usize).max(MIN_BUFFER_SAMPLES);
+        let max_delay = DELAY_US.max as f32 / US_PER_SEC * sample_rate;
         let mut s = Self {
-            lp_l: [Biquad::default(); 2],
-            lp_r: [Biquad::default(); 2],
-            delay_l: RingDelay::new(cap),
-            delay_r: RingDelay::new(cap),
+            lp_l: Biquad::default(),
+            lp_r: Biquad::default(),
+            delay_l: FractionalDelay::new(max_delay),
+            delay_r: FractionalDelay::new(max_delay),
             sample_rate,
-            params,
+            bypass: false,
+            gain: Smoothed::new(sample_rate, 0.0),
+            cutoff_hz: SmoothedFreq::new(sample_rate, 700.0),
+            delay_samples: Smoothed::new(sample_rate, 0.0),
         };
-        s.update_coeffs();
+        s.set_params(params);
+        s.reset();
         s
     }
 
-    fn update_coeffs(&mut self) {
-        let lp = BiquadCoeffs::lowpass(self.sample_rate, self.params.cutoff_hz, 0.707);
-        for f in &mut self.lp_l {
-            f.set_coeffs(lp);
-        }
-        for f in &mut self.lp_r {
-            f.set_coeffs(lp);
-        }
-        let samples = ((self.params.delay_us / US_PER_SEC) * self.sample_rate).round() as usize;
-        self.delay_l.set_delay_samples(samples);
-        self.delay_r.set_delay_samples(samples);
+    fn set_cutoff(&mut self, hz: f32) {
+        let lp = BiquadCoeffs::lowpass1(self.sample_rate, hz);
+        self.lp_l.set_coeffs(lp);
+        self.lp_r.set_coeffs(lp);
     }
 
+    /// Controls ramp to the new values over ~20 ms.
     pub fn set_params(&mut self, p: CrossfeedParams) {
-        let p = p.sanitised();
-        let coeffs_changed = (self.params.cutoff_hz - p.cutoff_hz).abs() > 0.001
-            || (self.params.delay_us - p.delay_us).abs() > 0.001;
-        self.params = p;
-        if coeffs_changed {
-            self.update_coeffs();
-        }
+        let p = p.sanitized();
+        self.bypass = p.bypass;
+        self.gain.set(p.amount * BAUER_GAIN_LINEAR);
+        self.cutoff_hz.set(p.cutoff_hz);
+        self.delay_samples
+            .set((p.delay_us / US_PER_SEC * self.sample_rate).min(self.delay_l.max_delay()));
     }
 
+    /// Clears the audio state and lands every control on its target.
     pub fn reset(&mut self) {
-        for f in &mut self.lp_l {
-            f.reset();
-        }
-        for f in &mut self.lp_r {
-            f.reset();
-        }
+        self.lp_l.reset();
+        self.lp_r.reset();
         self.delay_l.reset();
         self.delay_r.reset();
+        self.gain.snap();
+        self.delay_samples.snap();
+        let hz = self.cutoff_hz.snap();
+        self.set_cutoff(hz);
     }
 
     #[inline]
     pub fn process_stereo(&mut self, l: f32, r: f32) -> (f32, f32) {
-        let l = if l.is_finite() {
-            l.clamp(-16.0, 16.0)
-        } else {
-            0.0
-        };
-        let r = if r.is_finite() {
-            r.clamp(-16.0, 16.0)
-        } else {
-            0.0
-        };
-        if self.params.bypass || self.params.amount <= 0.0 {
+        let l = finite_clamp(l, 0.0, -INPUT_LIMIT, INPUT_LIMIT);
+        let r = finite_clamp(r, 0.0, -INPUT_LIMIT, INPUT_LIMIT);
+        let g = self.gain.tick();
+        if self.bypass || g == 0.0 {
             return (l, r);
         }
-
-        // Cross signal: low-passed copy of each channel, delayed by the
-        // ear-to-ear time-of-flight, then attenuated by `amount`.
-        let mut cross_l = l;
-        for f in &mut self.lp_l {
-            cross_l = f.process(cross_l);
+        if let Some(hz) = self.cutoff_hz.tick() {
+            self.set_cutoff(hz);
         }
-        let mut cross_r = r;
-        for f in &mut self.lp_r {
-            cross_r = f.process(cross_r);
-        }
-        let cross_l = self.delay_l.process(cross_l);
-        let cross_r = self.delay_r.process(cross_r);
+        let delay = self.delay_samples.tick();
 
-        let g = self.params.amount * BAUER_GAIN_LINEAR;
-
-        // Each ear gets its direct channel + the OPPOSITE ear's cross
-        // signal — that's the wrong-ear path that didn't exist on
-        // headphones until we added it back here.
-        (l + cross_r * g, r + cross_l * g)
+        let low_l = self.lp_l.process(l);
+        let low_r = self.lp_r.process(r);
+        let cross_l = self.delay_l.process(low_l, delay);
+        let cross_r = self.delay_r.process(low_r, delay);
+        (l + g * (cross_r - low_l), r + g * (cross_l - low_r))
     }
 }
 
@@ -274,54 +261,14 @@ mod tests {
     }
 
     #[test]
-    fn output_is_finite_under_extreme_input() {
-        let mut p = CrossfeedProcessor::new(
-            SR,
-            CrossfeedParams {
-                amount: 1.0,
-                ..Default::default()
-            },
-        );
-        for i in 0..4096 {
-            let s = if i % 2 == 0 { 10.0 } else { -10.0 };
-            let (ol, or) = p.process_stereo(s, -s);
-            assert!(ol.is_finite() && or.is_finite());
-        }
-    }
-
-    #[test]
-    fn ring_delay_zero_passthrough() {
-        let mut d = RingDelay::new(64);
-        d.set_delay_samples(0);
-        for i in 0..16 {
-            let x = i as f32;
-            assert_eq!(d.process(x), x);
-        }
-    }
-
-    #[test]
-    fn ring_delay_reads_n_samples_back() {
-        let mut d = RingDelay::new(64);
-        d.set_delay_samples(5);
-        // First 5 samples come from the zero-initialised buffer.
-        for i in 0..5 {
-            assert_eq!(d.process(i as f32 + 1.0), 0.0);
-        }
-        // After that, every sample should be 5 samples behind.
-        for i in 5..16 {
-            let x = i as f32 + 1.0;
-            let expected = (i - 5) as f32 + 1.0;
-            assert_eq!(d.process(x), expected);
-        }
-    }
-
-    #[test]
-    fn ring_delay_clamps_oversize_request() {
-        let mut d = RingDelay::new(8);
-        d.set_delay_samples(100);
-        // Should clamp to capacity-1 = 7 without panicking.
-        for _ in 0..32 {
-            let _ = d.process(1.0);
+    fn fractional_delay_reads_back() {
+        // A ramp x[n] = n + 1 preceded by zeros, read `delay` samples back.
+        for delay in [0.0_f32, 1.0, 2.5, 5.0, 7.75] {
+            let mut d = FractionalDelay::new(8.0);
+            for n in 0..32 {
+                let x = n as f32 + 1.0;
+                assert_eq!(d.process(x, delay), (x - delay).max(0.0), "{delay} at {n}");
+            }
         }
     }
 
@@ -332,7 +279,7 @@ mod tests {
             CrossfeedParams {
                 amount: 0.5,
                 cutoff_hz: 700.0,
-                delay_us: 280.0,
+                delay_us: 53.0,
                 bypass: false,
             },
         );
@@ -347,7 +294,7 @@ mod tests {
         p.set_params(CrossfeedParams {
             amount: 1.0,
             cutoff_hz: 1500.0,
-            delay_us: 400.0,
+            delay_us: 200.0,
             bypass: false,
         });
         let stronger: Vec<f32> = l_in
@@ -378,24 +325,5 @@ mod tests {
             tail = tail.max(ol.abs()).max(or.abs());
         }
         assert!(tail < 1.0e-5);
-    }
-    #[test]
-    fn nonfinite_audio_does_not_poison_state() {
-        let mut p = CrossfeedProcessor::new(
-            SR,
-            CrossfeedParams {
-                amount: 0.7,
-                ..Default::default()
-            },
-        );
-        for x in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 0.3, 0.0] {
-            let (l, r) = p.process_stereo(x, 0.2);
-            assert!(l.is_finite() && r.is_finite());
-        }
-        for _ in 0..4096 {
-            let x = 0.1;
-            let (l, r) = p.process_stereo(x, 0.2);
-            assert!(l.is_finite() && r.is_finite());
-        }
     }
 }

@@ -1,0 +1,9 @@
+id: microphone-cli-runner
+language: rust
+severity: error
+message: run the microphone app's command line through bigsound_core::microphone_chains::run, which maps its exit statuses (crates/core/src/microphone_chains.rs)
+rule:
+  kind: call_expression
+  regex: '^(bigsound_core::)?tool::output\(\s*(bigsound_core::)?tool::beside\(\s*(bigsound_core::)?tool::MICROPHONE_CLI'
+ignores:
+  - crates/core/src/microphone_chains.rs

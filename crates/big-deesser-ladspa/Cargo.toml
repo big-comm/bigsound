@@ -1,0 +1,22 @@
+[package]
+name = "big-deesser-ladspa"
+description = "LADSPA wrapper around BigDeEsser, mono de-esser for the microphone's filter graph"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+
+[lib]
+name = "big_deesser"
+crate-type = ["cdylib"]
+# The plugin has no Rust API, and its name is the DSP crate's.
+doc = false
+
+[dependencies]
+big-deesser = { path = "../big-deesser" }
+ladspa-wrapper = { path = "../ladspa-wrapper" }
+
+[lints]
+workspace = true

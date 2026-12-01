@@ -1,16 +1,18 @@
 [package]
 name = "big-bass"
-description = "Psychoacoustic bass enhancement DSP — first module of BigSound"
+description = "Psychoacoustic bass enhancement DSP, first module of BigSound"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 repository.workspace = true
 
-[dependencies]
+# For the big-bass-cli example.
+[dev-dependencies]
 anyhow.workspace = true
 clap.workspace = true
 hound.workspace = true
 
-[[bin]]
-name = "big-bass-cli"
-path = "src/bin/big-bass-cli.rs"
+[lints]
+workspace = true

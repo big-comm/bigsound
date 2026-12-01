@@ -1,16 +1,46 @@
 [package]
 name = "bigsound-cli"
-description = "BigSound CLI client — talks to the BigSound D-Bus daemon to tune the DSP live"
+description = "The bigsound command: reads and changes BigSound through bigsound-core and its PipeWire connection"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 repository.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+# The user's folders, as the rest of the suite finds them.
+big-os-kit.workspace = true
+bigsound-audio = { path = "../audio" }
+bigsound-core = { path = "../core" }
+# The microphone app's renderer of the microphones' entries, which `sync`
+# publishes at each start of WirePlumber.
+biglinux-microphone = { path = "../biglinux-microphone" }
 clap.workspace = true
+# Reading the notification server's signals off a zbus stream.
+futures-core = "0.3"
+# The two texts of the failure notification, from the window's catalog,
+# found as the window finds it.
+gettext-rs = { version = "0.8", features = ["gettext-system"] }
+ladspa-wrapper = { path = "../ladspa-wrapper" }
+libc = "0.2"
+serde_json.workspace = true
+# The failure notification, on the session bus.
 zbus.workspace = true
 
 [[bin]]
 name = "bigsound"
 path = "src/main.rs"
+
+# gettext-rs names its library `gettextrs`, which cargo-machete does not map
+# back to the package.
+[package.metadata.cargo-machete]
+ignored = ["gettext-rs"]
+
+[dev-dependencies]
+# Scratch folders a test removes however it ends.
+tempfile = "3"
+
+[lints]
+workspace = true

@@ -1,6 +1,6 @@
 //! Documents the interaction between BigSpace (M/S widener) and BigCross
 //! (Bauer crossfeed) in the chain laid out by
-//! configs/pipewire/10-bigsound.conf.template.
+//! configs/wireplumber/80-bigsound.conf.in.
 //!
 //! Background: a beta tester reported "crossfeed stops working when
 //! BigSpace width ≥ 1.0". width=1.0 is mathematically identity for
@@ -11,23 +11,23 @@
 //! crossfeed pull in opposite directions:
 //!
 //!   * BigCross reduces inter-aural difference (mixes some L into R
-//!     and vice versa, low-passed and delayed) — the brain reads the
+//!     and vice versa, low-passed and delayed); the brain reads the
 //!     resulting high inter-aural correlation as "speakers in front
 //!     of me", out of the head.
-//!   * BigSpace at width > 1 amplifies the (L − R) side component —
+//!   * BigSpace at width > 1 amplifies the (L − R) side component,
 //!     the brain reads the resulting low inter-aural correlation as
 //!     "very wide stereo, hard inside the head".
 //!
 //! These are not bugs; they are conflicting psychoacoustic goals on
 //! the same signal. The two operators are also linear and time-
 //! invariant, so re-ordering the chain (BigCross before BigSpace vs
-//! after) produces identical output — there is no algorithmic fix.
+//! after) produces identical output; there is no algorithmic fix.
 //! The remedy lives at the profile-design layer: when crossfeed is
 //! intended to dominate (headphone profiles), keep width at or near
 //! 1.0; when widening is intended to dominate (speaker profiles),
 //! disable crossfeed.
 //!
-//! This integration test pins the documented behaviour as a
+//! This integration test pins the documented behavior as a
 //! regression guard: chain order must not affect the right-channel
 //! signature, and increasing width must visibly degrade the
 //! crossfeed-as-correlation effect.
@@ -70,7 +70,7 @@ fn run_chain(width: f32, cross_amount: f32, order: Order) -> (Vec<f32>, Vec<f32>
         CrossfeedParams {
             amount: cross_amount,
             cutoff_hz: 700.0,
-            delay_us: 280.0,
+            delay_us: 53.0,
             bypass: false,
         },
     );
@@ -113,7 +113,7 @@ fn pearson(l: &[f32], r: &[f32]) -> f32 {
 #[test]
 fn chain_order_is_irrelevant() {
     // BigSpace and BigCross are LTI; they commute. Swapping order must
-    // produce numerically identical output — this guards against any
+    // produce numerically identical output; this guards against any
     // future change that would silently make one of them stateful in
     // a way that breaks commutativity.
     for &(w, a) in &[(1.0, 0.6), (1.5, 0.6), (2.0, 0.6), (1.2, 0.3)] {
@@ -138,7 +138,7 @@ fn chain_order_is_irrelevant() {
 fn widening_reduces_crossfeed_correlation() {
     // The brain reads inter-aural correlation as "out of head". This
     // pins that crossfeed alone produces high correlation, and that
-    // increasing BigSpace width measurably erodes it — confirming the
+    // increasing BigSpace width measurably erodes it, confirming the
     // perceptual report from the beta tester.
     let tail = 1024..N;
 
@@ -149,7 +149,7 @@ fn widening_reduces_crossfeed_correlation() {
     let corr_w15 = pearson(&l2[tail.clone()], &r2[tail.clone()]);
 
     let (l3, r3) = run_chain(2.0, 0.6, Order::SpaceFirst);
-    let corr_w20 = pearson(&l3[tail.clone()], &r3[tail.clone()]);
+    let corr_w20 = pearson(&l3[tail.clone()], &r3[tail]);
 
     eprintln!("inter-aural correlation (higher = more out-of-head):");
     eprintln!("  width 1.0 + cross 0.6  →  {corr_w10:.3}");

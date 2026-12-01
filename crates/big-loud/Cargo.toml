@@ -1,9 +1,15 @@
 [package]
 name = "big-loud"
-description = "Loudness shaping (stereo-linked compressor + true-peak limiter) — second BigSound module"
+description = "Loudness shaping (stereo-linked compressor + true-peak limiter), second BigSound module"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 repository.workspace = true
 
 [dependencies]
+big-bass = { path = "../big-bass" }
+
+[lints]
+workspace = true

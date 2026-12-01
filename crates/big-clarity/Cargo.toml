@@ -1,10 +1,15 @@
 [package]
 name = "big-clarity"
-description = "Treble exciter — generates odd-order high-frequency harmonics for sparkle/presence"
+description = "Treble exciter, adds the 2nd harmonic of the high-mid band for sparkle/presence"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 repository.workspace = true
 
 [dependencies]
 big-bass = { path = "../big-bass" }
+
+[lints]
+workspace = true

@@ -1,0 +1,82 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: biglinux-microphone\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-01 04:54-0300\n"
+"Language: hr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:53
+msgid "The change is saved, but the microphones do not follow it yet."
+msgstr ""
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:54
+msgid ""
+"The change could not be applied. Your previous choices have been kept where "
+"possible. Open settings for details."
+msgstr ""
+"Promjenu nije bilo moguće primijeniti. Vaši prethodni izbori zadržani su "
+"gdje je to bilo moguće. Pojedinosti potražite u postavkama."
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:72
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:89
+#, fuzzy
+msgid "Could not read the microphone status. Open settings for details."
+msgstr ""
+"Stanje zvuka nije moguće pročitati. Otvorite postavke i provjerite vezu."
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:123
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:146
+msgid "Microphone filter"
+msgstr "Filtar mikrofona"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:124
+msgid "Audio needs attention. Open the controls for details."
+msgstr "Zvuk zahtijeva pažnju. Pojedinosti potražite u kontrolama."
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:124
+msgid "Open audio filter controls"
+msgstr "Otvori kontrole zvučnih filtara"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:133
+msgid "Filter noise"
+msgstr "Filtar buke"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:140
+msgid "Some audio filters are not ready. Open settings to check them."
+msgstr "Neki zvučni filtri nisu spremni. Otvorite postavke i provjerite ih."
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:148
+msgid "Turning this off pauses the effects without erasing your preferences."
+msgstr "Isključivanje pauzira efekte bez brisanja vaših postavki."
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:155
+msgid "Cleans your voice for calls and recordings"
+msgstr "Čisti vaš glas za pozive i snimke"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:160
+msgid "Sound you hear"
+msgstr "Zvuk koji čujete"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:166
+msgid "Choose the programs and browser tabs to clean in BigSound."
+msgstr "U BigSoundu odaberite programe i kartice preglednika za čišćenje."
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:167
+msgid "Install BigSound to choose the programs and browser tabs to clean."
+msgstr ""
+"Instalirajte BigSound da biste odabrali programe i kartice preglednika za "
+"čišćenje."
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:174
+msgid "Open settings…"
+msgstr "Otvori postavke…"
+
+#: ../crates/biglinux-microphone/src/pipeline/voice_filter.rs:44
+msgid "Voice cleanup (BigLinux)"
+msgstr "Čišćenje glasa (BigLinux)"

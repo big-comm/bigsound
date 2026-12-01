@@ -1,0 +1,20 @@
+[Unit]
+Description=Watch BigSound's audio plugins for failures
+Documentation=https://github.com/big-comm/bigsound
+# Greeters and system accounts have no sound to process.
+ConditionUser=!@system
+
+[Path]
+# A plugin instance that fails keeps a file here until its graph reloads
+# (bigsound_core::faults owns the folder). systemd checks the folder again
+# when bigsound-faults.service exits, so a fault that comes as it exits
+# starts it again.
+DirectoryNotEmpty=%t/bigsound/faults
+# The folder the plugins and the window make, with the same mode, so the
+# watch is on it from the start.
+MakeDirectory=yes
+DirectoryMode=0700
+
+[Install]
+# A path unit only adds a watch: nothing at login waits on it.
+WantedBy=default.target

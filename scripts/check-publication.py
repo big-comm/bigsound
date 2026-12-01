@@ -14,7 +14,9 @@ RULES = {
     'github-token': rb'gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}',
     'cloud-access-key': rb'\b(?:AKIA|ASIA)[A-Z0-9]{16}\b',
     'api-secret': rb'\bsk-(?:proj-)?[A-Za-z0-9_-]{32,}',
-    'personal-absolute-path': rb'/(?:home|Users)/[A-Za-z0-9_.-]+/',
+    # The tests and the guides write their examples for the made-up people
+    # ana, anabela and tester; any other name may be a real one.
+    'personal-absolute-path': rb'/(?:home|Users)/(?!(?:ana|anabela|tester)/)[A-Za-z0-9_.-]+/',
     'ai-coauthor': (rb'(?im)^co' + rb'-authored-by:\s*[^\n]*(?:clau' + rb'de|anthro' + rb'pic|openai|codex)'),
     'legal-case-number': rb'\b\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}\b',
     'brazilian-person-id': rb'\b\d{3}\.\d{3}\.\d{3}-\d{2}\b',
@@ -75,7 +77,7 @@ def scan(root, history):
             proc.stdin.close()
             proc.wait()
     return {'candidate_files': files, 'reachable_commits': commits, 'historical_blobs': blobs,
-            'findings': findings, 'human_review_required': ['screenshots and other images', 'author identities', 'unrecognised confidential context']}
+            'findings': findings, 'human_review_required': ['screenshots and other images', 'author identities', 'unrecognized confidential context']}
 
 
 if __name__ == '__main__':

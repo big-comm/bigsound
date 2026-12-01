@@ -1,224 +1,142 @@
-<p align="center">
-  <img src="assets/bigsound-speaker-big.png" alt="Ícone do BigSound: alto-falante com a marca Big" width="112" height="112" />
-</p>
-
 # BigSound
 
-Processamento de áudio para todo o sistema no BigCommunity/BigLinux, com
-PipeWire, cinco módulos DSP em Rust e interface GTK4/libadwaita. Funciona
-com navegadores, players, jogos e chamadas quando **BigSound (DSP)** está
-selecionado como saída do sistema.
+Fuller, clearer sound on any BigLinux speaker or headphones, and a noise-free microphone, without switching outputs.
 
-## Interface
+![BigSound window on Home: All good with the sound, the Listen card with the speakers, the meter and Improve the sound, the Speak card with the internal microphone and Remove background noise, and Something wrong with the sound?](assets/screenshots/home-light.png)
 
-### Principal
+- Bass that small speakers can play and crisper treble, tuned to the kind of
+  device: laptop, headphones, Bluetooth, TV or loudspeakers.
+- On headphones, the sound comes from two speakers in front of you, not from
+  inside your head.
+- Even volume across music, videos and calls, without clipping.
+- The microphone without background noise or echo before any program records
+  the voice, and the voice of a class or call without noise, in that program
+  only.
+- Each program's volume and output, the devices, and a guide for when the
+  sound fails, in one window.
 
-Escolha um perfil, confirme a saída e ajuste grave, brilho, espaço estéreo e
-compressão. O perfil **BigSound** é o ponto de partida equilibrado.
+BigSound processes the sound inside the device you pick in the system's sound
+menu. It creates no other output: browsers, players, games and calls go
+through it with no setup.
 
-**Tema claro**
+## Install
 
-<p align="center">
-  <a href="assets/screenshots/main-light.png"><img src="assets/screenshots/main-light.png" alt="Aba Principal do BigSound: perfil equilibrado, saída, resumo dos controles e quatro ajustes rápidos" width="760" /></a>
-</p>
-
-**Tema escuro**
-
-<p align="center">
-  <a href="assets/screenshots/main-dark.png"><img src="assets/screenshots/main-dark.png" alt="Principal do BigSound no tema escuro" width="760" /></a>
-</p>
-
-### Avançado
-
-Os **17 controles** ficam organizados por módulo: síntese de grave, exciter
-de agudos, imagem estéreo, crossfeed e dinâmica/saída. Frequências, drive,
-mix, atraso e teto de pico ficam disponíveis sem ocupar a tela principal.
-
-**Tema claro**
-
-<p align="center">
-  <a href="assets/screenshots/advanced-light.png"><img src="assets/screenshots/advanced-light.png" alt="Aba Avançado: parâmetros de grave e agudos; os demais módulos aparecem ao rolar a página" width="760" /></a>
-</p>
-
-**Tema escuro**
-
-<p align="center">
-  <a href="assets/screenshots/advanced-dark.png"><img src="assets/screenshots/advanced-dark.png" alt="Avançado do BigSound no tema escuro" width="760" /></a>
-</p>
-
-### Um resumo visual para cada perfil
-
-As barras acompanham os **valores reais dos controles** de mix de grave,
-brilho, largura estéreo, crossfeed e compressão. A descrição e o símbolo do
-perfil ajudam a identificar sua finalidade.
-
-**Tema claro**
-
-<p align="center">
-  <a href="assets/screenshots/voice-light.png"><img src="assets/screenshots/voice-light.png" alt="Perfil Voz / Podcast com descrição e barras refletindo os valores dos controles" width="760" /></a>
-</p>
-
-**Tema escuro**
-
-<p align="center">
-  <a href="assets/screenshots/voice-dark.png"><img src="assets/screenshots/voice-dark.png" alt="Voz / Podcast do BigSound no tema escuro" width="760" /></a>
-</p>
-
-Esse resumo é um mapa dos ajustes, **não um analisador de espectro, medidor
-de volume ou curva de resposta**. Percentuais indicam posições dos controles;
-a largura estéreo aparece como fator: 1,0 é neutro. As barras são normalizadas
-por suas faixas e não comparam grandezas físicas entre módulos.
-
-As imagens são capturas reais nos temas claro e escuro, em português e resolução 2×,
-numa sessão privada de teste. Nenhum dispositivo físico, áudio pessoal ou
-desktop do usuário foi capturado. Clique nas imagens para ver os originais.
-
-## Instalação
-
-Requer Linux com PipeWire, GTK4, libadwaita ≥ 1.4, gettext e Rust/Cargo.
-
-### Arch / BigCommunity
-
-No checkout do projeto:
-
-```bash
-cd packaging
-makepkg -si
-systemctl --user enable --now filter-chain.service bigsound-daemon.service
+```sh
+sudo pacman -S bigsound
 ```
 
-A receita instala plugins LADSPA, daemon, interface, traduções, perfis e
-integração. Depois abra **Configurações → Som → Saída** e selecione
-**BigSound (DSP)**.
+The package enables BigSound's units for every user, and the sound is
+processed from the next login on. To start now, without logging out:
 
-### Compilação e instalação local
-
-```bash
-./scripts/install.sh
+```sh
+systemctl --user daemon-reload
+systemctl --user start bigsound-faults.path
+systemctl --user restart wireplumber.service
 ```
 
-O instalador compila com o lockfile e tenta instalar os plugins no usuário;
-a alternativa em `/usr/lib/ladspa` requer sudo. Ele configura e inicia os
-serviços de áudio do BigSound na sessão do usuário.
+Requirements: PipeWire 1.6.10 or newer, WirePlumber 0.5.18, GTK 4.24,
+libadwaita 1.10, libmysofa, FFTW and the noise reduction models of
+`speech-enhancement-native`; the package installs what is missing. The
+optional `voxlock-native` adds **Only my voice** to the microphone.
 
-## Uso
+The `bigsound` package replaces `biglinux-noise-reduction-pipewire` and
+`biglinux-microphone`: the microphone's noise filter comes with it, with the
+settings already in `~/.config/biglinux-microphone`.
 
-1. Selecione **BigSound (DSP)** como saída do sistema.
-2. Abra o aplicativo e escolha um perfil na aba **Principal**.
-3. Deixe a saída física em **Automático** ou fixe seus alto-falantes/fones.
-4. Use **Avançado** para parâmetros específicos.
+To build and install from source, see
+[CONTRIBUTING.md](CONTRIBUTING.md#build-and-install-from-source).
 
-O botão de restauração reaplica o **perfil selecionado inteiro**, incluindo
-os controles avançados. `Ctrl+1` e `Ctrl+2` alternam as abas. Mudanças de
-perfil pelo daemon/CLI e alterações de dispositivos são atualizadas na
-interface. Escritas são serializadas fora da thread GTK; movimentos
-consecutivos dos sliders são agrupados. Falhas são exibidas e os controles
-voltam ao estado confirmado pelo daemon.
+## Use
 
-| Objetivo | Perfil |
+1. Use the sound as usual. With processing on, the default, the device in use
+   already plays through BigSound.
+2. Open **BigSound** from the applications menu. When something keeps the
+   sound from playing, such as a muted device, the volume at 0 % or a stopped
+   sound service, **Home** says why at the top and offers the button that
+   fixes it; when all is well, the sidebar says "All good".
+3. Switch speakers or headphones in the system's sound menu, or with the
+   device name on Home (**Change where the sound plays**). BigSound applies
+   the new device's profile at once.
+4. In **Listen**, adjust the result, the equalizer and your headphones'
+   correction, and keep it all with **Save as profile…** in the main menu.
+5. In **Speak**, pick the microphone and the noise filter, **Light** or
+   **High quality**, and turn on **Only my voice**, which records your voice
+   once and keeps other voices out.
+6. In **Programs**, change each program's volume and device, and turn on
+   **Clearer voice** to clean up the voice of a program or tab.
+7. In **Devices**, see the sound cards and the Bluetooth headphones, with
+   their profiles and codecs.
+
+To record or stream with a device, choose **Original sound (no
+enhancements)** in **Optimized for**, in Listen: BigSound leaves that
+device's sound as it is, with no delay. To listen without processing, turn
+off **Improve the sound**.
+
+| Shortcut | Opens |
 |---|---|
-| Uso geral | BigSound |
-| Escuta de referência | Studio Reference |
-| Realce contido | Audiophile |
-| Alto-falantes pequenos | Laptop Speaker |
-| Fones | Headphones |
-| Fones com caráter de cinema | Headphones - Cinema |
-| Bluetooth | Bluetooth |
-| TV / monitor externo | HDMI / TV |
-| Cinema estéreo | Atmos / Cinema |
-| Jogos | Gaming |
-| Voz e diálogos | Voice / Podcast |
-| Realce intenso | Punchy |
-| Grave intenso | Bass Heavy |
-| Escuta discreta | Late Night |
-| Gravações ao vivo | Live / Concert |
+| `Ctrl+1` | Listen |
+| `Ctrl+2` | Speak |
+| `Ctrl+3` | Programs |
+| `Ctrl+4` | Devices |
+| `F10` | the main menu |
+| `Esc` or `Alt+←` | back from a subpage |
 
-Esses nomes são os identificadores usados na CLI; a interface os traduz.
-Há 15 perfis. Cinco perfis de dispositivo e o fallback permitem seleção
-automática conforme a saída. Um dispositivo fixado evita que outra saída
-de maior prioridade altere o destino escolhido.
+Processing, profiles and the voice can also be controlled from the terminal:
 
-```bash
-bigsound show
+```sh
+bigsound status
+bigsound disable
+bigsound enable
 bigsound profile list
-bigsound profile apply "Voice / Podcast"
-bigsound set bigclarity:mix 0.2
-bigsound output list
-bigsound output set <node.name>
-bigsound output auto
-bigsound profile save "Meu ajuste"
+bigsound profile apply Headphones
+bigsound profile auto
+bigsound voice status
 ```
 
-Perfis personalizados ficam em `~/.config/bigsound/profiles/`, ou no diretório
-correspondente a `XDG_CONFIG_HOME`. Reabra a interface para incluir um perfil
-criado externamente na lista. Reaplicar um perfil ou trocar automaticamente
-de perfil substitui os ajustes manuais atuais; salve-os antes, se quiser
-reutilizá-los.
+`bigsound --help` lists the other commands, and the
+[command line reference](docs/user/en/command-line.md) explains each one.
+The microphone filter has its own: `biglinux-microphone-cli help`. The
+**Noise filter** applet, in the Plasma system tray, turns the microphone
+filter on and off without opening the window.
 
-## Cadeia de áudio
+The guides describe each part in detail:
 
-```mermaid
-flowchart LR
-    A[Aplicativos] --> B[BigBass]
-    B --> C[BigClarity]
-    C --> D[BigSpace]
-    D --> E[BigCross]
-    E --> F[BigLoud]
-    F --> G[Saída física]
+- [The window, page by page](docs/user/en/window.md)
+- [Profiles](docs/user/en/profiles.md): optimization per device, depth, head
+  model, SOFA files and your own profiles
+- [Clearer voice](docs/user/en/clearer-voice.md)
+- [Diagnosis](docs/user/en/troubleshooting.md): when the sound fails
+- [The microphone filter](docs/microphone/README.md), inside
+
+## Help
+
+When the sound fails, open **What is happening?…** in the main menu (☰) or
+**Something wrong with the sound?** on Home: pick what you notice and see
+what to do. **Copy for an AI assistant** prepares a summary of the system,
+with no personal data, to paste into an AI site. The
+[diagnosis guide](docs/user/en/troubleshooting.md) explains each case.
+
+To report a problem, open an issue at
+<https://github.com/big-comm/bigsound/issues> with the text of **Support
+report…**, in the main menu, or with the output of these commands:
+
+```sh
+bigsound doctor
+biglinux-microphone-cli doctor
+journalctl --user -u bigsound-sync -u bigsound-faults -u 'biglinux-microphone*' -n 50
 ```
 
-| Módulo | Processamento |
-|---|---|
-| BigBass | Síntese psicoacústica de harmônicos de grave |
-| BigClarity | Exciter de agudos |
-| BigSpace | Largura estéreo Mid/Side, com grave preservado no centro |
-| BigCross | Crossfeed estéreo filtrado e atrasado para fones |
-| BigLoud | Compressor estéreo vinculado e limiter de pico de amostra |
+## Contribute
 
-O áudio passa pelo filter-chain do PipeWire. O daemon gerencia parâmetros,
-perfis e roteamento via D-Bus; não processa as amostras. Cada módulo é um
-plugin LADSPA independente. O processamento DSP validado não aloca memória
-durante processamento, atualização de parâmetros ou reset.
+Fixes and improvements are welcome as pull requests.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to build, validate and send a
+change, and the [documentation index](docs/README.md) leads to the
+architecture and the processing of each module.
 
-Compare efeitos em volume moderado e com loudness equivalente. O limiter
-limita **picos de amostra**, sem garantia de true peak entre amostras. Os
-estágios não lineares não usam oversampling e podem gerar aliasing. Largura
-acima de 1,5 pode alterar a fase de material panoramizado. Crossfeed não é
-decodificação surround; **Atmos / Cinema** é um preset estéreo, sem
-decodificação Dolby Atmos ou renderização HRTF. Processamento de Bluetooth
-não recupera informação descartada pelo codec.
+## License
 
-## Desenvolvimento e validação
-
-```bash
-cargo build --release --locked
-./scripts/validate.sh
-BIGSOUND_TEST_SESSION=1 ./scripts/validate.sh
-python3 scripts/test-gui.py --target target/release --theme light
-python3 scripts/test-gui.py --target target/release --theme dark
-python3 scripts/check-publication.py . --history
-```
-
-[VALIDATION.md](docs/VALIDATION.md) descreve verificações reproduzíveis.
-[RELEASE-REVIEW.md](docs/RELEASE-REVIEW.md) registra evidências, limitações e
-pendências de hardware/CI. Os testes privados usam D-Bus/PipeWire separados,
-sem monitores de hardware ou conexão aos sockets de áudio do usuário.
-
-Novas alterações são feitas em `dev-xathay` e revisadas por pull request para
-`main`. Consulte [CONTRIBUTING.md](CONTRIBUTING.md).
-
-Para uma receita portátil de distribuição, use
-`scripts/render-release-pkgbuild.py` com uma fonte existente e SHA-256
-verificado. `packaging/PKGBUILD` compila o checkout pai.
-
-## Licença e autoria
-
-GPL-3.0-or-later. Consulte [LICENSE](LICENSE).
-
-Developed by BigCommunity Team.
-Construído com Rust, PipeWire, GTK4, libadwaita e zbus.
-
-O ícone combina um alto-falante estilizado, base grafite e acento ciano.
-A assinatura Big foi reutilizada do ícone `big-audio-converter` do BigLinux;
-a composição e a versão monocromática foram desenhadas para o BigSound.
-Consulte [ICON-DESIGN.md](docs/ICON-DESIGN.md).
+The code is GPL-3.0-or-later; see [LICENSE](LICENSE). The SADIE II impulse
+responses in `data/hrir/` are Apache-2.0; see
+[data/hrir/NOTICE](data/hrir/NOTICE). The model contracts the microphone
+filter ported are MIT; see
+[crates/biglinux-microphone/LICENSE-MIT](crates/biglinux-microphone/LICENSE-MIT).

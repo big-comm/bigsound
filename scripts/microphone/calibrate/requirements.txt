@@ -1,0 +1,6 @@
+numpy>=1.26
+scipy>=1.13
+soundfile>=0.12
+pystoi>=0.4
+pyloudnorm>=0.1.1
+onnxruntime>=1.18

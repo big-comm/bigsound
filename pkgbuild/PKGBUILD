@@ -1,0 +1,220 @@
+# Maintainer: Leonardo Athayde <leoathayde@gmail.com>
+
+pkgname=bigsound
+pkgdesc="System-wide audio enhancement for BigCommunity (BigBass + BigClarity + BigSpace + BigCross + BigEq + BigLoud) with auto-profile per output device"
+depends=(
+    # Converter filter graphs and the WirePlumber Lua API they are loaded with.
+    'pipewire>=1:1.6.10'
+    'wireplumber>=0.5.18'
+    'pipewire-pulse'
+    'gtk4>=1:4.24'
+    'libadwaita>=1:1.10'
+    'glibc'
+    'libgcc'
+    'glib2'
+    'cairo'
+    'hicolor-icon-theme'
+    # bigsound reads SOFA files and builds head models from them.
+    'libmysofa'
+    'fftw'
+    # The microphone filter's units.
+    'systemd'
+    'libpipewire'
+    # speech-enhancement-native ships the microphone filter's denoisers and
+    # the echo canceler. The voice gate needs the plugins with port 19.
+    'deepfilternet3-native>=26.10.06'
+    'dpdfnet-native'
+    'gtcrn-aec-native'
+)
+optdepends=(
+    'voxlock-native: Only my voice, which keeps the recorded voice of its owner and removes other voices from the microphone'
+    'pipewire-jack: replace JACK with PipeWire-JACK for compatibility'
+    'inotify-tools: the Plasma applet follows at once a change made in BigSound or on the command line'
+    'plasma-workspace: Plasma 6 system tray applet'
+    'qt6-declarative: QML runtime for the Plasma 6 system tray applet'
+    'kirigami: Plasma 6 system tray applet styling'
+    'libplasma: Plasma 6 system tray applet host'
+    'plasma5support: Plasma 6 system tray applet legacy support module'
+)
+# The microphone filter shipped on its own until it came into BigSound.
+provides=('biglinux-noise-reduction-pipewire' 'biglinux-microphone')
+conflicts=('biglinux-noise-reduction-pipewire' 'biglinux-microphone')
+replaces=('biglinux-noise-reduction-pipewire' 'biglinux-microphone')
+makedepends=(
+    'rust'
+    'cargo'
+    'git'
+    'pkgconf'
+    'gettext'
+    # bindgen, for the app's PipeWire bindings.
+    'clang'
+)
+pkgver=$(date +%y.%m.%d)
+pkgrel=$(date +%H%M)
+arch=('x86_64')
+license=('GPL-3.0-or-later' 'Apache-2.0' 'MIT')
+url="https://github.com/big-comm/${pkgname}"
+source=("git+${url}.git")
+md5sums=('SKIP')
+
+# Automatically detect and use the correct install file
+if [ -e "${pkgname}.install" ]; then
+    install=${pkgname}.install
+elif [ -e "pkgbuild.install" ]; then
+    install=pkgbuild.install
+fi
+
+prepare() {
+    cd "${srcdir}/${pkgname}"
+    export RUSTUP_TOOLCHAIN=stable
+    # Never change dependency resolution during packaging.
+    cargo fetch --locked
+}
+
+build() {
+    cd "${srcdir}/${pkgname}"
+    export RUSTUP_TOOLCHAIN=stable
+    export CARGO_TARGET_DIR="${srcdir}/target"
+    # Rust panic locations can embed build paths even in stripped binaries.
+    # Keep the caller's flags and map the build paths to neutral ones.
+    local _encoded_flags="${CARGO_ENCODED_RUSTFLAGS-}"
+    if [[ ! -v CARGO_ENCODED_RUSTFLAGS ]]; then
+        local -a _rust_flags=()
+        local _flag
+        read -r -a _rust_flags <<< "${RUSTFLAGS-}"
+        for _flag in "${_rust_flags[@]}"; do
+            _encoded_flags+="${_encoded_flags:+$'\x1f'}$_flag"
+        done
+    fi
+    export CARGO_ENCODED_RUSTFLAGS="${_encoded_flags}${_encoded_flags:+$'\x1f'}--remap-path-prefix=${HOME}=/build/user"$'\x1f'"--remap-path-prefix=${srcdir}=/build"
+    cargo build --release --frozen \
+        -p big-bass-ladspa \
+        -p big-clarity-ladspa \
+        -p big-space-ladspa \
+        -p big-cross-ladspa \
+        -p big-eq-ladspa \
+        -p big-loud-ladspa \
+        -p big-deesser-ladspa \
+        -p bigsound-cli \
+        -p bigsound-app \
+        -p biglinux-microphone
+}
+
+package() {
+    cd "${srcdir}/${pkgname}"
+    local _release="${srcdir}/target/release"
+
+    # LADSPA plugins, in PipeWire's LADSPA search path: a converter graph
+    # loads plugins from nowhere else.
+    install -Dm755 "${_release}/libbig_bass.so"    "${pkgdir}/usr/lib/ladspa/big_bass.so"
+    install -Dm755 "${_release}/libbig_clarity.so" "${pkgdir}/usr/lib/ladspa/big_clarity.so"
+    install -Dm755 "${_release}/libbig_space.so"   "${pkgdir}/usr/lib/ladspa/big_space.so"
+    install -Dm755 "${_release}/libbig_cross.so"   "${pkgdir}/usr/lib/ladspa/big_cross.so"
+    install -Dm755 "${_release}/libbig_eq.so"      "${pkgdir}/usr/lib/ladspa/big_eq.so"
+    install -Dm755 "${_release}/libbig_loud.so"    "${pkgdir}/usr/lib/ladspa/big_loud.so"
+    install -Dm755 "${_release}/libbig_deesser.so" "${pkgdir}/usr/lib/ladspa/big_deesser.so"
+
+    # Binaries
+    install -Dm755 "${_release}/bigsound"        "${pkgdir}/usr/bin/bigsound"
+    install -Dm755 "${_release}/bigsound-app"    "${pkgdir}/usr/bin/bigsound-app"
+    install -Dm755 crates/gtk-app/data/biglinux-microphone "${pkgdir}/usr/bin/biglinux-microphone"
+    # The microphone filter's command line and the probe.
+    install -Dm755 -t "${pkgdir}/usr/bin" "${_release}/biglinux-microphone-cli" \
+        "${_release}/biglinux-microphone-probe"
+
+    # WirePlumber scripts and configuration that run the chain inside the
+    # output devices, link the streams chosen for voice cleanup, reopen the
+    # card of a chosen device that came without ports and play on several
+    # outputs at once.
+    install -Dm644 -t "${pkgdir}/usr/share/wireplumber/scripts/bigsound" \
+        configs/wireplumber/scripts/bigsound/processing.lua \
+        configs/wireplumber/scripts/bigsound/voice-cleanup.lua \
+        configs/wireplumber/scripts/bigsound/reopen-chosen.lua \
+        configs/wireplumber/scripts/bigsound/multi-output.lua
+    install -dm755 "${pkgdir}/usr/share/wireplumber/wireplumber.conf.d"
+    sed -e "s|__BIG_BASS_SO_PATH__|/usr/lib/ladspa/big_bass.so|g"       \
+        -e "s|__BIG_CLARITY_SO_PATH__|/usr/lib/ladspa/big_clarity.so|g" \
+        -e "s|__BIG_SPACE_SO_PATH__|/usr/lib/ladspa/big_space.so|g"     \
+        -e "s|__BIG_CROSS_SO_PATH__|/usr/lib/ladspa/big_cross.so|g"     \
+        -e "s|__BIG_EQ_SO_PATH__|/usr/lib/ladspa/big_eq.so|g"           \
+        -e "s|__BIG_LOUD_SO_PATH__|/usr/lib/ladspa/big_loud.so|g"       \
+        -e "s|__BIG_DEESSER_SO_PATH__|/usr/lib/ladspa/big_deesser.so|g" \
+        -e "s|__BIGSOUND_HRIR_DIR__|/usr/share/bigsound/hrir|g"         \
+        configs/wireplumber/80-bigsound.conf.in                         \
+        > "${pkgdir}/usr/share/wireplumber/wireplumber.conf.d/80-bigsound.conf"
+    # The microphones' own data loop, from PipeWire's next start.
+    install -Dm644 -t "${pkgdir}/usr/share/pipewire/pipewire.conf.d" \
+        configs/pipewire/60-bigsound-capture-loop.conf
+    # The microphone filter's policy: the echo canceler's links, and its
+    # output filter sink never made the default.
+    install -Dm644 -t "${pkgdir}/usr/share/wireplumber/scripts/biglinux" \
+        crates/biglinux-microphone/data/wireplumber/scripts/biglinux/*.lua
+    install -Dm644 -t "${pkgdir}/usr/share/wireplumber/wireplumber.conf.d" \
+        crates/biglinux-microphone/data/wireplumber/wireplumber.conf.d/*.conf
+
+    # HRTF impulse responses for the graph's convolvers, with their license.
+    for f in data/hrir/*.wav data/hrir/NOTICE data/hrir/LICENSE; do
+        install -Dm644 "$f" "${pkgdir}/usr/share/bigsound/hrir/$(basename "$f")"
+    done
+
+    # Bundled profiles; BigSound merges them with ~/.config/bigsound/profiles/.
+    for f in crates/core/data/profiles/*.json; do
+        install -Dm644 "$f" "${pkgdir}/usr/share/bigsound/profiles/$(basename "$f")"
+    done
+
+    # systemd user units. The preset enables them for every user (post_install
+    # applies it), and `systemctl --global disable` can still turn them off.
+    # bigsound-sync.service publishes the settings at each start of WirePlumber;
+    # bigsound-faults.path starts bigsound-faults.service while a plugin fault
+    # stands, to tell the desktop.
+    # biglinux-microphone.service reconciles the microphone chains with their
+    # settings at each start of WirePlumber and starts the other microphone
+    # units as the settings ask.
+    install -Dm644 -t "${pkgdir}/usr/lib/systemd/user" crates/cli/data/bigsound-sync.service \
+        crates/cli/data/bigsound-faults.path crates/cli/data/bigsound-faults.service \
+        crates/biglinux-microphone/data/systemd/*.service
+    printf 'enable %s\n' bigsound-sync.service bigsound-faults.path biglinux-microphone.service |
+        install -Dm644 /dev/stdin "${pkgdir}/usr/lib/systemd/user-preset/80-bigsound.preset"
+
+    # Desktop entry and icons
+    install -Dm644 crates/gtk-app/data/com.bigcommunity.BigSound.desktop \
+        "${pkgdir}/usr/share/applications/com.bigcommunity.BigSound.desktop"
+    install -Dm644 crates/gtk-app/data/com.bigcommunity.BigSound.metainfo.xml \
+        "${pkgdir}/usr/share/metainfo/com.bigcommunity.BigSound.metainfo.xml"
+    install -Dm644 crates/gtk-app/data/icons/com.bigcommunity.BigSound.svg \
+        "${pkgdir}/usr/share/icons/hicolor/scalable/apps/com.bigcommunity.BigSound.svg"
+    install -Dm644 crates/gtk-app/data/icons/com.bigcommunity.BigSound-symbolic.svg \
+        "${pkgdir}/usr/share/icons/hicolor/symbolic/apps/com.bigcommunity.BigSound-symbolic.svg"
+
+    # The microphone filter's Plasma applet with the status icons it shows.
+    install -Dm644 -t "${pkgdir}/usr/share/icons/hicolor/scalable/status" \
+        microphone/applet/icons/*.svg
+    local _applet="${pkgdir}/usr/share/plasma/plasmoids/br.com.biglinux.micnoise"
+    install -Dm644 -t "$_applet" microphone/applet/br.com.biglinux.micnoise/metadata.json
+    install -Dm644 -t "$_applet/contents/ui" \
+        microphone/applet/br.com.biglinux.micnoise/contents/ui/main.qml
+
+    # Translation catalogs
+    for po in crates/gtk-app/po/*.po; do
+        [ -f "$po" ] || continue
+        lang=$(basename "$po" .po)
+        install -d "${pkgdir}/usr/share/locale/${lang}/LC_MESSAGES"
+        msgfmt "$po" -o "${pkgdir}/usr/share/locale/${lang}/LC_MESSAGES/bigsound.mo"
+    done
+    # The microphone filter and its applet keep their own domain; LINGUAS
+    # lists the reviewed catalogs that ship.
+    while read -r lang; do
+        install -d "${pkgdir}/usr/share/locale/${lang}/LC_MESSAGES"
+        msgfmt --check "microphone/po/${lang}.po" \
+            -o "${pkgdir}/usr/share/locale/${lang}/LC_MESSAGES/biglinux-microphone.mo"
+    done < <(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' microphone/po/LINGUAS)
+
+    install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+    # The microphone filter's documents, with their research.
+    install -d "${pkgdir}/usr/share/doc/${pkgname}/microphone"
+    cp -a docs/microphone/. "${pkgdir}/usr/share/doc/${pkgname}/microphone/"
+    install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+    # MIT code the microphone filter carries: model contracts it ported.
+    install -Dm644 crates/biglinux-microphone/LICENSE-MIT \
+        "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE-MIT"
+}

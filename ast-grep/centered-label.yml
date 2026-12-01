@@ -1,0 +1,22 @@
+id: centered-label
+language: Rust
+severity: error
+message: Make a wrapped, centered label with crate::home::centered
+note: The owner wraps at word and character boundaries, so a long word or path breaks instead of widening the dialog.
+files:
+  - crates/gtk-app/**
+rule:
+  kind: field_identifier
+  regex: '^(set_)?justify$'
+  inside:
+    kind: field_expression
+    inside:
+      kind: call_expression
+      has:
+        field: arguments
+        has:
+          stopBy: end
+          regex: 'Justification::Center$'
+ignores:
+  # The owner.
+  - crates/gtk-app/src/home.rs
