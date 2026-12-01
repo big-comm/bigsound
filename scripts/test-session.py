@@ -1665,7 +1665,12 @@ def scenario(s):
     boot(s)
     check_device_key(s)
     check_controls_and_depth(s)
-    check_units(s)
+    # A user manager starts only on a host systemd booted (sd_booted(3)),
+    # which a CI container is not.
+    if Path('/run/systemd/system').is_dir():
+        check_units(s)
+    else:
+        print('Units: not run, the host was not booted with systemd')
     check_automatic(s)
     check_bluetooth_caps(s)
     check_switch(s)
