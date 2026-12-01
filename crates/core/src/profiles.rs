@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
-/// What a profile is tuned for. `Neutro` is Studio Reference, every module
+/// What a profile is tuned for. `Studio` is Studio Reference, every module
 /// neutral inside the graph; `Original` is Original sound, no graph at all
 /// (see [`ORIGINAL`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,15 +23,18 @@ pub enum Target {
     /// A laptop's own speakers.
     Notebook,
     /// Headphones.
-    Fones,
+    #[serde(rename = "fones")]
+    Headphones,
     /// A Bluetooth output.
     Bluetooth,
     /// A TV or monitor over HDMI.
     Tv,
     /// Speakers in general: BigSound's own profile.
-    Caixas,
+    #[serde(rename = "caixas")]
+    Speakers,
     /// Studio Reference.
-    Neutro,
+    #[serde(rename = "neutro")]
+    Studio,
     /// Original sound.
     Original,
 }
@@ -41,11 +44,11 @@ impl Target {
     pub const fn bundled_profile(self) -> &'static str {
         match self {
             Target::Notebook => "Laptop Speaker",
-            Target::Fones => "Headphones",
+            Target::Headphones => "Headphones",
             Target::Bluetooth => "Bluetooth",
             Target::Tv => "HDMI / TV",
-            Target::Caixas => "BigSound",
-            Target::Neutro => "Studio Reference",
+            Target::Speakers => "BigSound",
+            Target::Studio => "Studio Reference",
             Target::Original => ORIGINAL,
         }
     }
@@ -188,7 +191,7 @@ pub(crate) fn migrate_saved_profile(profile: &mut Profile) {
     }
     // The target in use was not recorded: the general one.
     if profile.version < 5 {
-        profile.base = profile.base.or(Some(Target::Caixas));
+        profile.base = profile.base.or(Some(Target::Speakers));
     }
     if profile.version < 8 {
         migrate_hrtf_angle(profile);
@@ -393,7 +396,7 @@ pub fn playing(
     let automatic = automatic
         .or(last)
         .and_then(|name| profiles.get(name))
-        .or_else(|| profiles.get(Target::Caixas.bundled_profile()))?;
+        .or_else(|| profiles.get(Target::Speakers.bundled_profile()))?;
     Some(restore(profiles, entry, automatic))
 }
 
@@ -498,17 +501,17 @@ mod tests {
         assert_eq!(
             targets,
             [
-                (Some(Target::Caixas), "BigSound"),
+                (Some(Target::Speakers), "BigSound"),
                 (Some(Target::Bluetooth), "Bluetooth"),
                 (Some(Target::Tv), "HDMI / TV"),
-                (Some(Target::Fones), "Headphones"),
+                (Some(Target::Headphones), "Headphones"),
                 (Some(Target::Notebook), "Laptop Speaker"),
-                (Some(Target::Neutro), "Studio Reference"),
+                (Some(Target::Studio), "Studio Reference"),
                 (Some(Target::Original), "original"),
             ]
         );
         for profile in profiles.values() {
-            let wanted = if matches!(profile.base, Some(Target::Neutro | Target::Original)) {
+            let wanted = if matches!(profile.base, Some(Target::Studio | Target::Original)) {
                 0.0
             } else {
                 2.0
@@ -792,14 +795,14 @@ mod tests {
         migrate_saved_profile(&mut old);
         assert_eq!(
             (old.base, old.version),
-            (Some(Target::Caixas), PROFILE_VERSION)
+            (Some(Target::Speakers), PROFILE_VERSION)
         );
         let mut current = Profile {
-            base: Some(Target::Fones),
+            base: Some(Target::Headphones),
             ..profile("Mine", 5, &[])
         };
         migrate_saved_profile(&mut current);
-        assert_eq!(current.base, Some(Target::Fones));
+        assert_eq!(current.base, Some(Target::Headphones));
         // Written and read back, a preset keeps its name and base.
         let json = serde_json::to_string(&current).unwrap();
         assert!(json.contains("\"base\":\"fones\"") && !json.contains("preset"));

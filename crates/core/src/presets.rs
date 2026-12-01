@@ -315,7 +315,7 @@ pub fn after_deleting(
     if let Some(profile) = bundled {
         return Some((profile.clone(), true));
     }
-    [automatic, Target::Caixas.bundled_profile()]
+    [automatic, Target::Speakers.bundled_profile()]
         .iter()
         .find_map(|name| profiles.get(*name))
         .map(|profile| (profile.clone(), false))
@@ -399,12 +399,12 @@ mod tests {
             .unwrap()
             .0;
         assert_eq!(preset.name, "Filmes no sofá");
-        assert_eq!(preset.base, Some(Target::Fones));
+        assert_eq!(preset.base, Some(Target::Headphones));
         // Before version 5 the base was not recorded.
         let old = parse_preset(&preset_json("Old", 4, None)).unwrap().0;
         assert_eq!(
             (old.base, old.version),
-            (Some(Target::Caixas), PROFILE_VERSION)
+            (Some(Target::Speakers), PROFILE_VERSION)
         );
     }
 
@@ -594,13 +594,13 @@ mod tests {
         for (profiles, base, automatic, wanted) in [
             (
                 &profiles,
-                Some(Target::Fones),
+                Some(Target::Headphones),
                 "Bluetooth",
                 ("Headphones", true),
             ),
             (
                 &profiles,
-                Some(Target::Neutro),
+                Some(Target::Studio),
                 "",
                 ("Studio Reference", true),
             ),
@@ -664,11 +664,11 @@ mod tests {
     fn generated_preset(rng: &mut XorShift) -> (Profile, Option<Vec<u8>>) {
         const TARGETS: [Target; 6] = [
             Target::Notebook,
-            Target::Fones,
+            Target::Headphones,
             Target::Bluetooth,
             Target::Tv,
-            Target::Caixas,
-            Target::Neutro,
+            Target::Speakers,
+            Target::Studio,
         ];
         let params = PARAMS
             .iter()
@@ -756,7 +756,7 @@ mod tests {
         let profile = Profile {
             name: "Filmes".into(),
             description: "User-saved profile".into(),
-            base: Some(Target::Fones),
+            base: Some(Target::Headphones),
             params: [("bigloud:amount".to_string(), 0.5)].into(),
             hrtf: Hrtf {
                 model: HeadModel::Own { sofa: sofa.clone() },

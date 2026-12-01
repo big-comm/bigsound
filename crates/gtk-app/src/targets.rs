@@ -31,7 +31,7 @@ pub const TARGETS: [Target; 6] = [
         bluetooth_subtitle: None,
     },
     Target {
-        profile: Bundled::Fones.bundled_profile(),
+        profile: Bundled::Headphones.bundled_profile(),
         icons: HEADPHONE_ICONS,
         title: n("Headphones"),
         subtitle: n("Sound in front of you, as from speakers"),
@@ -55,7 +55,7 @@ pub const TARGETS: [Target; 6] = [
         bluetooth_subtitle: None,
     },
     Target {
-        profile: Bundled::Caixas.bundled_profile(),
+        profile: Bundled::Speakers.bundled_profile(),
         icons: SPEAKER_ICONS,
         title: n("Speakers"),
         subtitle: n("Balanced enhancement for desktop, USB and other speakers"),

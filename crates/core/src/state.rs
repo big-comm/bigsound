@@ -295,7 +295,7 @@ fn profile_in_use(
     if let Some(now) = playing_now(files, profiles, listening) {
         return Ok((now.profile, now.chosen));
     }
-    let bigsound = Target::Caixas.bundled_profile();
+    let bigsound = Target::Speakers.bundled_profile();
     let mut profile = profiles
         .get(bigsound)
         .cloned()
@@ -423,7 +423,7 @@ impl State {
             && !self.device_bluetooth
             && !sink.pro_audio
             && !listening_kind
-            && self.auto_profile == Target::Caixas.bundled_profile();
+            && self.auto_profile == Target::Speakers.bundled_profile();
         self.asks_headphones = self.device_bluetooth && !headphone && unanswered;
         self.asks_recording = undeclared_usb && unanswered;
         match &reading.runtime {
