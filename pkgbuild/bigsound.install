@@ -48,16 +48,19 @@ post_upgrade() {
     if _retire_microphone_links || (($(vercmp "$2" 26.11.18) < 0)); then
         systemctl --global preset biglinux-microphone.service
     fi
-    # Earlier packages ran bigsound-daemon.service, enabled for every user by
-    # a link in /etc (by one in /usr/lib before 26.11.15). Where it was
-    # enabled, its link goes, by hand as no unit file is left for it, and the
-    # units that replace it are enabled; where an administrator had disabled
-    # it, they stay off. A second run finds no link and changes nothing.
-    local daemon=/etc/systemd/user/default.target.wants/bigsound-daemon.service
-    if [[ -L $daemon ]] || (($(vercmp "$2" 26.11.15) < 0)); then
-        if [[ -L $daemon ]]; then
-            rm -f -- "$daemon"
-        fi
+    # Packages before 26.11.18 ran bigsound-daemon.service, enabled for every
+    # user by a link in /etc (by one in /usr/lib before 26.11.15). Its link
+    # goes, by hand as no unit file is left for it. Coming from such a package
+    # where it was enabled, the units that replace it are enabled; where an
+    # administrator had disabled it, they stay off. A link a later package
+    # failed to remove says nothing of them, which an administrator may have
+    # disabled since. A second run finds no link and changes nothing.
+    local daemon=/etc/systemd/user/default.target.wants/bigsound-daemon.service linked=0
+    if [[ -L $daemon ]]; then
+        rm -f -- "$daemon"
+        linked=1
+    fi
+    if (($(vercmp "$2" 26.11.15) < 0)) || ((linked && $(vercmp "$2" 26.11.18) < 0)); then
         systemctl --global preset bigsound-sync.service bigsound-faults.path
         echo '==> BigSound no longer runs a service of its own. In a session'
         echo '==> open during the upgrade, log out and back in, or run:'

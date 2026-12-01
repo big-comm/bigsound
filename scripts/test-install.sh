@@ -40,10 +40,10 @@ upgrade() {
         systemctl() { printf '%s\n' "$*" >>"$root/systemctl.log"; }
         # shellcheck source=/dev/null
         source "$root/bigsound.install"
-        post_upgrade 26.11.19-0000 26.11.18-0640
+        post_upgrade 26.11.19-0000 "$1"
     )
 }
-upgrade
+upgrade 26.11.18-0640
 for link in "${retired[@]}"; do
     if [[ -L $etc/$link ]]; then
         printf 'not removed: %s\n' "$link" >&2
@@ -61,7 +61,7 @@ if [[ -L $etc/$plain || ! -f $etc/$plain ]]; then
     exit 1
 fi
 before=$(find "$etc" | sort)
-upgrade
+upgrade 26.11.18-0640
 if [[ $(find "$etc" | sort) != "$before" ]]; then
     echo 'a second upgrade changed the links' >&2
     exit 1
@@ -70,7 +70,20 @@ if [[ -e $root/systemctl.log && $(<"$root/systemctl.log") == *@(biglinux-microph
     echo 'systemctl was asked about a unit with no file' >&2
     exit 1
 fi
-printf 'Install: %d links of retired units removed, %d others and a plain file kept, a second upgrade changes nothing\n' \
+# Past 26.11.18 a daemon's link is one a package failed to remove, and the
+# units an administrator disabled since stay off.
+if [[ -e $root/systemctl.log && $(<"$root/systemctl.log") == *preset* ]]; then
+    echo 'an upgrade from a release without the daemon applied a preset' >&2
+    exit 1
+fi
+daemon=$etc/default.target.wants/bigsound-daemon.service
+ln -s /usr/lib/systemd/user/bigsound-daemon.service "$daemon"
+upgrade 26.11.16-0000 >/dev/null
+if [[ -L $daemon || $(<"$root/systemctl.log") != *'--global preset bigsound-sync.service bigsound-faults.path'* ]]; then
+    echo 'an upgrade from the daemon did not enable the units that replace it' >&2
+    exit 1
+fi
+printf 'Install: %d links of retired units removed, %d others and a plain file kept, a second upgrade changes nothing, units preset only coming from the daemon\n' \
     "${#retired[@]}" "${#kept[@]}"
 
 # scripts/install.sh for a person: the stand-ins take the place of the build,
