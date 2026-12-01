@@ -244,13 +244,8 @@ fn error_alert(
     detail: &str,
 ) -> big_gtk_kit::alert::Alert {
     let alert = big_gtk_kit::alert::Alert::new(Some(widget), Some(title), body);
-    let label = gtk::Label::builder()
-        .label(detail)
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
-        .justify(gtk::Justification::Center)
-        .selectable(true)
-        .build();
+    let label = home::centered(detail, &[]);
+    label.set_selectable(true);
     // A focused label selects all its text, and the dialog passes the focus
     // through it on the way to its responses: the text stays selected only
     // while the label has the focus.

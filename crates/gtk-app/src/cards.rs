@@ -7,7 +7,7 @@ mod card;
 
 use crate::audio::Audio;
 use crate::desktop_app;
-use crate::home::{empty_card, scrolled_column, text};
+use crate::home::{centered, empty_card, scrolled_column};
 use crate::tr;
 use bigsound_audio::{AudioCommand, GlobalId, Graph};
 use card::{Card, has_microphone};
@@ -44,14 +44,11 @@ fn open_bluetooth(button: &gtk::Button, entry: &'static str) {
 
 /// "Connect Bluetooth headphones…", the last card of the grid.
 fn connect_card(entry: &'static str) -> gtk::Button {
-    let title = text(&["heading"]);
-    title.set_text(&tr("Connect Bluetooth headphones…"));
-    title.set_justify(gtk::Justification::Center);
-    title.set_xalign(0.5);
-    let about = text(&["caption", "dim-label"]);
-    about.set_text(&tr("Opens the system's Bluetooth"));
-    about.set_justify(gtk::Justification::Center);
-    about.set_xalign(0.5);
+    let title = centered(&tr("Connect Bluetooth headphones…"), &["heading"]);
+    let about = crate::home::centered(
+        &tr("Opens the system's Bluetooth"),
+        &["caption", "dim-label"],
+    );
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(6)

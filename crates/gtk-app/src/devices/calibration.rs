@@ -6,6 +6,7 @@
 //! window that goes while it runs leaves the pass to end by itself, which
 //! saves what it heard or puts the volume back.
 use crate::client::{Client, refresh};
+use crate::home::{centered, text};
 use crate::tr;
 use big_gtk_kit::dialog::{Dialog, WeakDialog};
 use gtk::prelude::*;
@@ -52,21 +53,6 @@ fn page(spacing: i32) -> gtk::Box {
         .build()
 }
 
-/// A wrapped label of `text` with `classes`, centered when `centered`.
-fn text(text: &str, classes: &[&str], centered: bool) -> gtk::Label {
-    let label = gtk::Label::builder()
-        .label(text)
-        .wrap(true)
-        .css_classes(classes)
-        .build();
-    if centered {
-        label.set_justify(gtk::Justification::Center);
-    } else {
-        label.set_xalign(0.0);
-    }
-    label
-}
-
 /// An icon `name` of 64 pixels, `class` its color.
 pub(crate) fn big_icon(name: &str, class: &str) -> gtk::Image {
     gtk::Image::builder()
@@ -79,22 +65,18 @@ pub(crate) fn big_icon(name: &str, class: &str) -> gtk::Image {
 
 /// A tip the person keeps in view.
 fn tip(title: &str) -> gtk::Label {
-    text(title, &["dim-label", "caption-heading"], true)
+    centered(title, &["dim-label", "caption-heading"])
 }
 
 /// Before the pass: what it does, the microphone, and Start.
 fn prepare_page(device: &str) -> (gtk::Box, gtk::Button) {
     let body = page(14);
-    body.append(&text(
-        &tr("Adjust the volume for your voice"),
-        &["title-1"],
-        false,
-    ));
-    body.append(&text(
-        &tr("Talk normally, and keep talking until the bar fills. The program will set the volume for this microphone."),
-        &["dim-label"],
-        false,
-    ));
+    let heading = text(&["title-1"]);
+    heading.set_label(&tr("Adjust the volume for your voice"));
+    body.append(&heading);
+    let about = text(&["dim-label"]);
+    about.set_label(&tr("Talk normally, and keep talking until the bar fills. The program will set the volume for this microphone."));
+    body.append(&about);
     let microphone = adw::ActionRow::builder()
         .title(device)
         .use_markup(false)
@@ -122,14 +104,10 @@ fn prepare_page(device: &str) -> (gtk::Box, gtk::Button) {
 /// While the pass listens: the speech it heard so far and Cancel.
 fn listening_page() -> (gtk::Box, gtk::Label, gtk::ProgressBar, gtk::Button) {
     let body = page(12);
-    body.append(&text(&tr("Keep talking"), &["title-1"], true));
-    body.append(&text(
-        &tr("The bar fills while you talk. Only your voice counts: the noise filter and the voice detector are on while the volume is set."),
-        &["dim-label"],
-        true,
-    ));
+    body.append(&centered(&tr("Keep talking"), &["title-1"]));
+    body.append(&centered(&tr("The bar fills while you talk. Only your voice counts: the noise filter and the voice detector are on while the volume is set."), &["dim-label"]));
     body.append(&big_icon("audio-input-microphone-symbolic", "accent"));
-    let hearing = text(&tr("Waiting for your voice"), &["heading"], true);
+    let hearing = centered(&tr("Waiting for your voice"), &["heading"]);
     body.append(&hearing);
     let progress = gtk::ProgressBar::new();
     progress.update_property(&[gtk::accessible::Property::Label(&tr("Voice heard"))]);
@@ -150,15 +128,10 @@ fn listening_page() -> (gtk::Box, gtk::Label, gtk::ProgressBar, gtk::Button) {
 fn adjusted_page() -> (gtk::Box, gtk::Button, gtk::Button) {
     let body = page(14);
     body.append(&big_icon("object-select-symbolic", "success"));
-    body.append(&text(
-        &tr("Your microphone is adjusted"),
-        &["title-1"],
-        true,
-    ));
-    body.append(&text(
+    body.append(&centered(&tr("Your microphone is adjusted"), &["title-1"]));
+    body.append(&centered(
         &tr("The volume was set for your voice and this microphone."),
         &["dim-label"],
-        true,
     ));
     let ready = adw::ActionRow::builder()
         .title(tr("Ready to use"))
@@ -192,17 +165,15 @@ fn adjusted_page() -> (gtk::Box, gtk::Button, gtk::Button) {
 fn failed_page() -> (gtk::Box, gtk::Label, gtk::Button) {
     let body = page(12);
     body.append(&big_icon("dialog-warning-symbolic", "warning"));
-    body.append(&text(
+    body.append(&centered(
         &tr("I could not adjust the microphone"),
         &["title-1"],
-        true,
     ));
-    body.append(&text(
+    body.append(&centered(
         &tr("Check that the right microphone is selected and try again while speaking normally."),
         &["dim-label"],
-        true,
     ));
-    let cause = text("", &["caption", "dim-label"], true);
+    let cause = centered("", &["caption", "dim-label"]);
     cause.set_selectable(true);
     body.append(&cause);
     let again = gtk::Button::builder()

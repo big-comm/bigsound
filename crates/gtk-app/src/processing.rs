@@ -200,11 +200,7 @@ fn surround_card() -> (gtk::Box, adw::ToggleGroup, gtk::Label) {
     depth
         .upcast_ref::<gtk::Widget>()
         .update_property(&[gtk::accessible::Property::Label(&title)]);
-    let hint = gtk::Label::builder()
-        .wrap(true)
-        .justify(gtk::Justification::Center)
-        .css_classes(["caption", "dim-label"])
-        .build();
+    let hint = crate::home::centered("", &["caption", "dim-label"]);
     let heading = crate::home::text(&["heading"]);
     heading.set_text(&title);
     let card = gtk::Box::builder()

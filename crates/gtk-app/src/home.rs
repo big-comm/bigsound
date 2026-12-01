@@ -199,6 +199,15 @@ pub(crate) fn text(classes: &[&str]) -> gtk::Label {
         .build()
 }
 
+/// A label of `words` with `classes`, wrapped and centered on its line.
+pub(crate) fn centered(words: &str, classes: &[&str]) -> gtk::Label {
+    let label = text(classes);
+    label.set_label(words);
+    label.set_xalign(0.5);
+    label.set_justify(gtk::Justification::Center);
+    label
+}
+
 /// A card's head: `lead`, then `title` over `under`, which take the
 /// rest of the line.
 pub(crate) fn card_head(

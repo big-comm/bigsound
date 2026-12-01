@@ -7,6 +7,7 @@
 //! which it stops and keeps the voice there was; the task that reads it
 //! waits for it to exit.
 use crate::devices::calibration;
+use crate::home::centered;
 use crate::meter::{Meter, Size};
 use crate::tr;
 use big_gtk_kit::dialog::{Dialog, WeakDialog};
@@ -133,16 +134,6 @@ fn page() -> gtk::Box {
         .margin_bottom(18)
         .margin_start(18)
         .margin_end(18)
-        .build()
-}
-
-/// A wrapped, centered label of `text` with `classes`.
-fn centered(text: &str, classes: &[&str]) -> gtk::Label {
-    gtk::Label::builder()
-        .label(text)
-        .wrap(true)
-        .justify(gtk::Justification::Center)
-        .css_classes(classes)
         .build()
 }
 

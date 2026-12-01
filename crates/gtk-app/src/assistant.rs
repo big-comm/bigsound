@@ -279,14 +279,11 @@ fn text_pages(text: &gtk::TextView) -> gtk::Stack {
     pages
 }
 
-/// A dimmed sentence of the dialog, wrapped.
+/// A sentence of the dialog, wrapped.
 fn sentence(words: &str, classes: &[&str]) -> gtk::Label {
-    gtk::Label::builder()
-        .label(words)
-        .wrap(true)
-        .xalign(0.0)
-        .css_classes(classes)
-        .build()
+    let label = crate::home::text(classes);
+    label.set_label(words);
+    label
 }
 
 /// The dialog, and the doctor and the reading it waits for.

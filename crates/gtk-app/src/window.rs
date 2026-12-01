@@ -913,12 +913,8 @@ fn status_page() -> (
     spinner.set_size_request(32, 32);
     column.append(&spinner);
     // Selectable, so the error can be copied into a report.
-    let detail = gtk::Label::builder()
-        .selectable(true)
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
-        .justify(gtk::Justification::Center)
-        .build();
+    let detail = crate::home::centered("", &[]);
+    detail.set_selectable(true);
     column.append(&detail);
     let start = gtk::Button::builder()
         .label(tr("Try again"))
