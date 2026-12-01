@@ -25,6 +25,10 @@ fn reconciler_runs_at_each_wireplumber_start() {
     assert!(service.contains("biglinux-microphone-cli autostart"));
     assert!(!service.contains("RemainAfterExit"));
     assert!(service.contains("WantedBy=wireplumber.service"));
+    // A reconcile that keeps failing must not run every 30 s for the session.
+    let directives = directives(service);
+    assert!(directives.contains(&"StartLimitBurst=5"));
+    assert!(!directives.contains(&"StartLimitIntervalSec=0"));
 }
 
 /// The lines of `unit` that are not comments.

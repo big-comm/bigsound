@@ -1,4 +1,4 @@
--- Filter noise
+-- BigSound microphone filter
 --
 -- Keep libpipewire-module-echo-cancel's capture stream connected to the
 -- physical microphone its `echo-cancel-source` is the smart filter of

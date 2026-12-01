@@ -1,4 +1,4 @@
--- Filter noise
+-- BigSound microphone filter
 --
 -- Keep output-biglinux out of the default node selection.
 --

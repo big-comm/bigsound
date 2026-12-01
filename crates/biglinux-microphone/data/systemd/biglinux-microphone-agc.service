@@ -1,5 +1,5 @@
 [Unit]
-Description=Filter noise — automatic microphone level (AGC)
+Description=BigSound microphone filter: automatic microphone level
 Documentation=https://github.com/big-comm/bigsound
 ConditionUser=!@system
 PartOf=pipewire.service

@@ -1,25 +1,23 @@
 [Unit]
-Description=Filter noise — reconcile PipeWire filter chain with saved settings
+Description=BigSound microphone filter: apply the saved settings to PipeWire
 Documentation=https://github.com/big-comm/bigsound
 ConditionUser=!@system
 After=pipewire.service wireplumber.service
 Wants=pipewire.service wireplumber.service
-# No start limit: a failing reconcile is bounded by RestartSec below.
-StartLimitIntervalSec=0
+# A reconcile can fail while the graph is still coming up (PipeWire not yet
+# accepting clients, the echo canceler's source not visible within its
+# deadline), so it is tried again; one that keeps failing, such as on a
+# settings file that cannot be read, stops until WirePlumber starts again.
+StartLimitIntervalSec=10min
+StartLimitBurst=5
 
 [Service]
 # Reconcile at each start of WirePlumber, then leave. Later changes are applied
 # by the command that saves them (`biglinux-microphone-cli set`, BigSound's
-# window and the applet all go through it). The reconciler starts the AGC and the route
-# observer when their features are on; with every filter off, nothing of ours
-# stays resident.
+# window and the applet all go through it). The reconciler starts the AGC when
+# it is on; with every filter off, nothing of ours stays resident.
 Type=oneshot
 ExecStart=/usr/bin/biglinux-microphone-cli autostart
-# A reconcile can legitimately fail while the graph is still coming up — PipeWire
-# not yet accepting clients, the AEC source not visible within its deadline. The
-# in-process watcher retried these with a backoff that topped out at 30s; this is
-# the same ceiling without a thread alive to hold the timer. Each attempt is short
-# and stops as soon as one succeeds.
 Restart=on-failure
 RestartSec=30s
 SuccessExitStatus=0
