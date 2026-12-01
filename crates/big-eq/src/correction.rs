@@ -176,12 +176,13 @@ impl BandState {
     }
 
     /// Ramps toward the target: straight to its gain while the shape holds,
-    /// else to 0 dB first.
+    /// else to 0 dB first. A ramp still at 0 dB takes the shape at once, even
+    /// while it leaves for another gain: no tick would land it there again.
     fn aim(&mut self, sample_rate: f32) {
         let gain = self.target.settled_gain();
         if gain == 0.0 || self.shape.same_shape(self.target) {
             self.gain.set(gain);
-        } else if self.is_silent() {
+        } else if self.gain.value() == 0.0 {
             self.take_shape(sample_rate);
             self.gain.set(gain);
         } else {
@@ -445,6 +446,16 @@ mod tests {
         for step in cases {
             assert!(step <= steady * 1.1, "{step} vs steady {steady}");
         }
+    }
+
+    /// A second shape set before any sample runs is the one that plays.
+    #[test]
+    fn second_shape_before_audio_applies() {
+        let mut processor = CorrectionProcessor::new(48000.0);
+        processor.set(0.0, &bands(&[(Kind::Peaking, 1000.0, 1.41, 6.0)]));
+        processor.set(0.0, &bands(&[(Kind::Peaking, 2000.0, 1.41, 6.0)]));
+        let got = gain_db(&mut processor, 2000.0, 48000.0);
+        assert!((got - 6.0).abs() < 0.1, "{got:.3} dB at 2 kHz");
     }
 
     #[test]
