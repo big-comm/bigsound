@@ -590,13 +590,16 @@ mod tests {
         let noise_filters = [
             (
                 "/usr/lib/ladspa/libdfn3_ladspa.so".to_owned(),
-                "deep_filter_net3_rs_mono".to_owned(),
+                "deep_filter_net3_rs_mono_deferred".to_owned(),
             ),
             (
                 "/usr/lib/ladspa/libdpdfnet_native.so".to_owned(),
-                "dpdfnet_native_48hr".to_owned(),
+                "dpdfnet_native_48hr_deferred".to_owned(),
             ),
-            (OPTIONAL_PLUGIN.to_owned(), "voxlock_native_raw".to_owned()),
+            (
+                OPTIONAL_PLUGIN.to_owned(),
+                "voxlock_native_raw_deferred".to_owned(),
+            ),
         ];
         assert_eq!(found.len(), 11);
         // VoxLock's package is optional: only its plugin may be absent.

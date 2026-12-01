@@ -747,13 +747,15 @@ local function change (key, params)
   end
 end
 
--- The labels of the LADSPA plugins in graph `text`.
+-- The labels of the LADSPA plugins in graph `text`. A plugin run on a worker
+-- thread, `<label>_deferred`, goes by its plain label, which its fault file
+-- holds.
 local function labels_of (text)
   if labels_cache [text] == nil then
     local labels = {}
     for _, node in ipairs (Json.Raw (text):parse ().nodes or {}) do
       if node.type == "ladspa" and type (node.label) == "string" then
-        table.insert (labels, node.label)
+        table.insert (labels, (node.label:gsub ("_deferred$", "")))
       end
     end
     labels_cache [text] = labels

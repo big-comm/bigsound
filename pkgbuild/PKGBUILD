@@ -26,12 +26,12 @@ depends=(
     # speech-enhancement-native ships the microphone filter's denoisers and
     # the echo canceler. The graphs take VoxLock's Raw from the denoisers'
     # `Input (delayed)` port, which their worker-thread releases publish.
-    'deepfilternet3-native>=26.12.01-1745'
-    'dpdfnet-native>=26.12.01-1745'
+    'deepfilternet3-native>=26.12.01-1954'
+    'dpdfnet-native>=26.12.01-1954'
     'gtcrn-aec-native'
 )
 optdepends=(
-    'voxlock-native>=26.12.01-1745: Only my voice, which keeps the recorded voice of its owner and removes other voices from the microphone'
+    'voxlock-native>=26.12.01-1954: Only my voice, which keeps the recorded voice of its owner and removes other voices from the microphone'
     'pipewire-jack: replace JACK with PipeWire-JACK for compatibility'
     'inotify-tools: the Plasma applet follows at once a change made in BigSound or on the command line'
     'plasma-workspace: Plasma 6 system tray applet'
