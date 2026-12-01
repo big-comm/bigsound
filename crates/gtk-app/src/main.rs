@@ -456,13 +456,20 @@ fn about_dialog() -> adw::AboutDialog {
             "https://www.york.ac.uk/sadie-project/database.html",
         )],
     );
+    let technique = |authors: &str, role: String| format!("{authors}: {role}");
     about.add_credit_section(
         Some(&tr("Sound processing techniques (DSP)")),
         &[
-            "Aarts/Larsen — psychoacoustic bass synthesis (BigBass)",
-            "Aphex / BBE — exciter topology (BigClarity)",
-            "Benjamin Bauer (1961) — stereo crossfeed (BigCross)",
-            "Robert Bristow-Johnson — RBJ biquad cookbook (all filters)",
+            &technique(
+                "Aarts/Larsen",
+                tr("Psychoacoustic bass synthesis (BigBass)"),
+            ),
+            &technique("Aphex / BBE", tr("Exciter topology (BigClarity)")),
+            &technique("Benjamin Bauer (1961)", tr("Stereo crossfeed (BigCross)")),
+            &technique(
+                "Robert Bristow-Johnson",
+                tr("RBJ biquad cookbook (all filters)"),
+            ),
         ],
     );
     about.add_credit_section(

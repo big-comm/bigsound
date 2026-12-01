@@ -2964,6 +2964,18 @@ msgstr "Só a minha voz, quando o pacote opcional dela está instalado"
 msgid "Engines that run the models"
 msgstr "Motores que rodam os modelos"
 
+msgid "Psychoacoustic bass synthesis (BigBass)"
+msgstr "Síntese psicoacústica de graves (BigBass)"
+
+msgid "Exciter topology (BigClarity)"
+msgstr "Topologia de excitador (BigClarity)"
+
+msgid "Stereo crossfeed (BigCross)"
+msgstr "Crossfeed estéreo (BigCross)"
+
+msgid "RBJ biquad cookbook (all filters)"
+msgstr "Fórmulas de biquad RBJ (todos os filtros)"
+
 msgid "The voice cleaning uses models created and published by the projects in the credits. Thank you to those who made them."
 msgstr "A limpeza da voz usa modelos criados e publicados pelos projetos nos créditos. Obrigado a quem os fez."
 
