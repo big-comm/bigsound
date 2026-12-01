@@ -30,7 +30,7 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed \
             git base-devel rust gtk4 libadwaita gettext dbus python python-gobject shellcheck \
-            pipewire pipewire-pulse wireplumber libpulse clang libmysofa fftw \
+            pipewire pipewire-pulse wireplumber libpulse clang libmysofa fftw ladspa \
             python-numpy python-cairo python-pytest xorg-server-xvfb xorg-xauth ttf-dejavu \
             desktop-file-utils appstream nodejs
           pipewire --version
