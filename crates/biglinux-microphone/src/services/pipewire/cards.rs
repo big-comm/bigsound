@@ -44,10 +44,6 @@ struct Candidate {
     /// duplex profile, and activating it publishes a source that records silence
     /// and that source then becomes the system default over a real USB microphone.
     port_backed: bool,
-    /// Keeping whatever the card currently plays outranks the profile's own
-    /// priority: a microphone must never be recovered by silencing the speakers
-    /// on the same card, which on an internal codec is every speaker there is.
-    keeps_sinks: bool,
     priority: i64,
 }
 
@@ -57,7 +53,14 @@ struct Candidate {
 /// Returns `None` both when nothing was wrong and when nothing could be done:
 /// the caller's next step is the same either way, and both are already logged.
 pub fn recover_capture() -> Option<String> {
-    let mut sources = list_sources().unwrap_or_default();
+    // An unreadable graph is no evidence that it lacks a microphone.
+    let mut sources = match list_sources() {
+        Ok(sources) => sources,
+        Err(error) => {
+            warn!("cards: {error}");
+            return None;
+        }
+    };
     if sources.is_empty() {
         let candidate = best_candidate()?;
         info!(
@@ -158,23 +161,21 @@ fn card_candidate(card: &Value, saved: &HashMap<String, String>) -> Option<Candi
         .filter(|(_, profile)| {
             profile["available"].as_bool() == Some(true)
                 && profile["sources"].as_i64().unwrap_or(0) > 0
+                // A microphone is never recovered by silencing the speakers
+                // on the same card, which on an internal codec is every one.
+                && profile["sinks"].as_i64().unwrap_or(0) >= active_sinks
         })
         .map(|(profile_name, profile)| Candidate {
             card: name.to_owned(),
             profile: profile_name.clone(),
             port_backed,
-            keeps_sinks: profile["sinks"].as_i64().unwrap_or(0) >= active_sinks,
             priority: profile["priority"].as_i64().unwrap_or(0),
         })
         .max_by_key(rank)
 }
 
-fn rank(candidate: &Candidate) -> (bool, bool, i64) {
-    (
-        candidate.port_backed,
-        candidate.keeps_sinks,
-        candidate.priority,
-    )
+fn rank(candidate: &Candidate) -> (bool, i64) {
+    (candidate.port_backed, candidate.priority)
 }
 
 /// Is anything plugged into this card's way in?
@@ -313,7 +314,6 @@ mod tests {
     fn card_left_off_offers_input_profile() {
         let candidate = card_candidate(&webcam(), &stale(&["alsa_card.usb-Webcam"])).unwrap();
         assert_eq!(candidate.profile, "pro-audio");
-        assert!(candidate.keeps_sinks);
     }
 
     #[test]
@@ -457,6 +457,23 @@ mod tests {
         assert_eq!(
             saved["alsa_card.pci-codec"],
             "output:analog-stereo+input:analog-stereo"
+        );
+    }
+
+    /// A card whose only capture profile would drop its speakers offers none.
+    #[test]
+    fn speakers_never_dropped() {
+        let codec = serde_json::json!({
+            "name": "alsa_card.pci-codec",
+            "active_profile": "output:analog-stereo",
+            "profiles": {
+                "output:analog-stereo": {"sinks": 1, "sources": 0, "priority": 6500, "available": true},
+                "input:analog-stereo": {"sinks": 0, "sources": 1, "priority": 9000, "available": true},
+            }
+        });
+        assert_eq!(
+            card_candidate(&codec, &stale(&["alsa_card.pci-codec"])),
+            None
         );
     }
 }
