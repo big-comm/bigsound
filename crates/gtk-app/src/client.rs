@@ -843,6 +843,12 @@ impl Client {
     /// one written there.
     fn rest(self: &Rc<Self>) {
         self.settle.cancel();
+        // The values wait for room in the queue rather than be refused: the
+        // sound already plays them.
+        if self.queue.borrow().len() >= QUEUE_LIMIT {
+            self.settle_later();
+            return;
+        }
         let dragged = self.dragged.take();
         let window = self.ui().window.clone();
         for (name, value) in dragged {
