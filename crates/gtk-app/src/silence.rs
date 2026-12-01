@@ -274,6 +274,7 @@ mod tests {
                     priority,
                     sinks,
                     sources: 0,
+                    devices: Vec::new(),
                 },
             );
         }

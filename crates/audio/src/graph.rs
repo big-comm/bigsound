@@ -564,6 +564,16 @@ impl Graph {
             .map(|(_, profile)| profile)
     }
 
+    /// The profile-device that carries `socket` while `card` is on `profile`.
+    #[must_use]
+    pub(crate) fn socket_device(&self, card: GlobalId, socket: &Route, profile: i32) -> i32 {
+        let opened = self
+            .profiles
+            .get(&(card, profile))
+            .map_or(&[][..], |profile| profile.devices.as_slice());
+        socket.device_in(opened)
+    }
+
     /// One socket a card offers, by the route index that names it.
     #[must_use]
     pub(crate) fn offered_route(&self, card: GlobalId, route: i32) -> Option<&Route> {

@@ -512,14 +512,19 @@ fn choose_route(building: &Rc<Building>, card: GlobalId, route: i32, make_defaul
         // Already in the selected profile, so the route is the whole change,
         // unless the card never made the node that carries it.
         None => {
-            reopen_without_node(building, card, &socket);
-            selected.unwrap_or_default()
+            let profile = selected.unwrap_or_default();
+            reopen_without_node(building, card, &socket, profile);
+            profile
         }
     };
+    let device = building
+        .graph
+        .borrow()
+        .socket_device(card, &socket, profile);
     write_param(
         proxy,
         ParamType::Route,
-        route::route_choice_pod(&socket, profile),
+        route::route_choice_pod(&socket, device),
     );
     drop(watched);
     building
@@ -530,15 +535,16 @@ fn choose_route(building: &Rc<Building>, card: GlobalId, route: i32, make_defaul
 
 /// Reopen `card` when it never made the node that carries `socket`: see
 /// [`Graph::card_to_reopen`].
-fn reopen_without_node(building: &Building, card: GlobalId, socket: &crate::Route) {
+fn reopen_without_node(building: &Building, card: GlobalId, socket: &crate::Route, profile: i32) {
     let kind = match socket.direction {
         PortDirection::Output => NodeKind::Sink,
         PortDirection::Input => NodeKind::Source,
     };
-    let reopen = building
-        .graph
-        .borrow()
-        .card_to_reopen(card, socket.device, kind);
+    let reopen = {
+        let graph = building.graph.borrow();
+        let device = graph.socket_device(card, socket, profile);
+        graph.card_to_reopen(card, device, kind)
+    };
     if let Some(profiles) = reopen {
         reopen_card(building, card, profiles);
     }

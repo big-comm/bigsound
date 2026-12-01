@@ -118,13 +118,16 @@ impl Graph {
 
     /// The sink carrying this socket, if the card is on this socket right now.
     fn node_on(&self, card: GlobalId, socket: &Route) -> Option<&Node> {
-        let active = self.routes.get(&(card, socket.device))?;
+        let device = self.active_profile(card).map_or(socket.device, |profile| {
+            self.socket_device(card, socket, profile)
+        });
+        let active = self.routes.get(&(card, device))?;
         if active.index != socket.index {
             return None;
         }
         self.nodes.values().find(|node| {
             node.device_id == Some(card)
-                && node.card_profile_device == Some(socket.device)
+                && node.card_profile_device == Some(device)
                 && node.kind == NodeKind::Sink
         })
     }
