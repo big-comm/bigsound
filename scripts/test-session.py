@@ -1085,9 +1085,15 @@ def check_faults_and_doctor(s):
     assert doctor.stdout.startswith('version  BigSound '), doctor.stdout
     # VoxLock's plugin comes from an optional package: it counts only where installed.
     plugins = 10 + Path('/usr/lib/ladspa/libvoxlock.so').exists()
+    # The noise filters come from BigLinux's packages, which a plain Arch host
+    # (the CI container) lacks: the doctor names each one missing.
+    missing = [plugin for plugin in ('/usr/lib/ladspa/libdfn3_ladspa.so', '/usr/lib/ladspa/libdpdfnet_native.so')
+               if not Path(plugin).exists()]
+    verdicts = [f'problem  plugin {plugin}: ' for plugin in missing] or [
+        f'ok       plugins: {plugins} load and describe their labels']
     for line in (f', PipeWire {pipewire}, WirePlumber ',
                  '\nsystem   ',
-                 f'ok       plugins: {plugins} load and describe their labels',
+                 *verdicts,
                  'ok       PipeWire finds the plugins on its LADSPA path',
                  'ok       WirePlumber finds the plugins on its LADSPA path',
                  'ok       PipeWire can load LADSPA plugins: ',
@@ -1097,7 +1103,8 @@ def check_faults_and_doctor(s):
                  (f'[{NULL}]: F32P, 2 channels, 48000 Hz; 0 dropouts since it started, none during the check; '
                   'DSP load ')):
         assert line in doctor.stdout, doctor.stdout
-    assert ('shadows' in doctor.stdout) == packaged and doctor.returncode == int(packaged), doctor.stdout
+    assert ('shadows' in doctor.stdout) == packaged, doctor.stdout
+    assert doctor.returncode == int(packaged or bool(missing)), doctor.stdout
     print('Doctor:\n' + doctor.stdout.rstrip())
 
 
