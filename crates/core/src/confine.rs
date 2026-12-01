@@ -134,9 +134,11 @@ fn ruleset_for(abi: libc::c_long) -> RulesetAttr {
 }
 
 /// The seccomp filter: `socket`, `socketpair` and `io_uring_setup`, whose
-/// rings make network calls seccomp never sees, fail with `EPERM`; a call
-/// through a foreign ABI, x32 included, kills the process; the rest runs.
-fn socket_filter() -> [libc::sock_filter; 11] {
+/// rings make network calls seccomp never sees, fail with `EPERM`, and so
+/// does `truncate`, which Landlock before ABI 3 leaves open outside the
+/// output folder; a call through a foreign ABI, x32 included, kills the
+/// process; the rest runs.
+fn socket_filter() -> [libc::sock_filter; 12] {
     let statement = |code, k| libc::sock_filter {
         code,
         jt: 0,
@@ -162,6 +164,7 @@ fn socket_filter() -> [libc::sock_filter; 11] {
             k: X32_SYSCALL_BIT,
         },
         statement(BPF_RET_K, libc::SECCOMP_RET_KILL_PROCESS),
+        jump_if(number(libc::SYS_truncate), 4, 0),
         jump_if(number(libc::SYS_socket), 3, 0),
         jump_if(number(libc::SYS_socketpair), 2, 0),
         jump_if(number(libc::SYS_io_uring_setup), 1, 0),
@@ -378,7 +381,9 @@ mod tests {
         let _listener = std::os::unix::net::UnixListener::bind(&bus).unwrap();
         // Made before the confinement, as a descriptor the builder kept would be.
         let kept = unix_socket().unwrap();
-        let (inside, rewritten, read, written, reached_up, sockets, reached_bus) =
+        let path_of_outside =
+            std::ffi::CString::new(outside.as_os_str().as_encoded_bytes()).unwrap();
+        let (inside, rewritten, read, written, reached_up, sockets, reached_bus, truncated) =
             std::thread::scope(|scope| {
                 scope
                     .spawn(|| {
@@ -396,6 +401,12 @@ mod tests {
                             ]
                             .map(|result| result.map_err(|e| e.kind())),
                             connect_unix(&kept, &bus).map_err(|e| e.kind()),
+                            // SAFETY: a NUL-terminated path, read by the call
+                            // alone.
+                            match unsafe { libc::truncate(path_of_outside.as_ptr(), 0) } {
+                                0 => Ok(()),
+                                _ => Err(io::Error::last_os_error().kind()),
+                            },
                         )
                     })
                     .join()
@@ -411,6 +422,8 @@ mod tests {
         if abi().unwrap() >= 9 {
             assert_eq!(reached_bus, denied, "reached a local socket by its path");
         }
+        assert_eq!(truncated, denied, "truncated a file outside");
+        assert_eq!(std::fs::read(&outside).unwrap(), b"private");
         assert_eq!(std::fs::read(out.join("hrir.wav")).unwrap(), b"set");
     }
 }
