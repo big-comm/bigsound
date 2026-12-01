@@ -670,27 +670,36 @@ pub(crate) fn route_codecs_pod(route: &Route, codecs: &[Iec958Codec]) -> Result<
 }
 
 fn route_with_props(route: &Route, props: Value) -> Result<Vec<u8>, String> {
+    route_param(route, route.device, Some(props))
+}
+
+/// The `Route` param of `route` on `device`, with `props` when they travel
+/// with it; saved, so WirePlumber remembers it.
+fn route_param(route: &Route, device: i32, props: Option<Value>) -> Result<Vec<u8>, String> {
     let direction = match route.direction {
         PortDirection::Input => spa::sys::SPA_DIRECTION_INPUT,
         PortDirection::Output => spa::sys::SPA_DIRECTION_OUTPUT,
     };
+    let mut properties = vec![
+        property(spa::sys::SPA_PARAM_ROUTE_index, Value::Int(route.index)),
+        property(spa::sys::SPA_PARAM_ROUTE_device, Value::Int(device)),
+        property(
+            spa::sys::SPA_PARAM_ROUTE_direction,
+            Value::Id(spa::utils::Id(direction)),
+        ),
+        property(
+            spa::sys::SPA_PARAM_ROUTE_name,
+            Value::String(route.name.clone()),
+        ),
+    ];
+    if let Some(props) = props {
+        properties.push(property(spa::sys::SPA_PARAM_ROUTE_props, props));
+    }
+    properties.push(property(spa::sys::SPA_PARAM_ROUTE_save, Value::Bool(true)));
     serialize(&Value::Object(Object {
         type_: spa::sys::SPA_TYPE_OBJECT_ParamRoute,
         id: spa::sys::SPA_PARAM_Route,
-        properties: vec![
-            property(spa::sys::SPA_PARAM_ROUTE_index, Value::Int(route.index)),
-            property(spa::sys::SPA_PARAM_ROUTE_device, Value::Int(route.device)),
-            property(
-                spa::sys::SPA_PARAM_ROUTE_direction,
-                Value::Id(spa::utils::Id(direction)),
-            ),
-            property(
-                spa::sys::SPA_PARAM_ROUTE_name,
-                Value::String(route.name.clone()),
-            ),
-            property(spa::sys::SPA_PARAM_ROUTE_props, props),
-            property(spa::sys::SPA_PARAM_ROUTE_save, Value::Bool(true)),
-        ],
+        properties,
     }))
 }
 
@@ -707,30 +716,7 @@ fn route_with_props(route: &Route, props: Value) -> Result<Vec<u8>, String> {
 /// # Errors
 /// As [`props_pod`].
 pub(crate) fn route_choice_pod(route: &Route, profile: i32) -> Result<Vec<u8>, String> {
-    let direction = match route.direction {
-        PortDirection::Input => spa::sys::SPA_DIRECTION_INPUT,
-        PortDirection::Output => spa::sys::SPA_DIRECTION_OUTPUT,
-    };
-    serialize(&Value::Object(Object {
-        type_: spa::sys::SPA_TYPE_OBJECT_ParamRoute,
-        id: spa::sys::SPA_PARAM_Route,
-        properties: vec![
-            property(spa::sys::SPA_PARAM_ROUTE_index, Value::Int(route.index)),
-            property(
-                spa::sys::SPA_PARAM_ROUTE_device,
-                Value::Int(route.device_in(profile)),
-            ),
-            property(
-                spa::sys::SPA_PARAM_ROUTE_direction,
-                Value::Id(spa::utils::Id(direction)),
-            ),
-            property(
-                spa::sys::SPA_PARAM_ROUTE_name,
-                Value::String(route.name.clone()),
-            ),
-            property(spa::sys::SPA_PARAM_ROUTE_save, Value::Bool(true)),
-        ],
-    }))
+    route_param(route, route.device_in(profile), None)
 }
 
 #[cfg(test)]
