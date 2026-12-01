@@ -9,9 +9,13 @@
 //! so people "record" their own speakers.
 //!
 //! The hardware never went anywhere; only the profile choice is stale. So the
-//! recovery is: pick the best profile still on offer that publishes a capture
-//! source, activate it, and point the session default at the source it creates.
+//! recovery is: on a card whose saved profile is no longer on offer, pick the
+//! best profile that publishes a capture source, activate it, and point the
+//! session default at the source it creates. A card whose saved profile is still
+//! offered (`off` and output-only included) carries what the person chose, and
+//! keeps it.
 
+use std::collections::HashMap;
 use std::io;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -69,13 +73,11 @@ pub fn recover_capture() -> Option<String> {
             warn!("cards: {} published no capture source", candidate.profile);
             return None;
         }
-    } else if default_source_name()
-        .is_some_and(|name| sources.iter().any(|source| source.node_name == name))
-    {
+    } else if default_source_name().is_some() {
+        // WirePlumber names a default whenever a source exists, unless the person
+        // chose another one, a sink's monitor included.
         return None;
     }
-    // Either the profile switch just created this source, or the default was
-    // pointing at something that is not a microphone (typically a sink monitor).
     let source = sources.first()?;
     if !pin_default(source) {
         return None;
@@ -127,13 +129,24 @@ fn best_candidate() -> Option<Candidate> {
             return None;
         }
     };
-    cards.iter().filter_map(card_candidate).max_by_key(rank)
+    let saved = saved_profiles();
+    cards
+        .iter()
+        .filter_map(|card| card_candidate(card, &saved))
+        .max_by_key(rank)
 }
 
-/// The best capture profile this one card could switch to, if any.
-fn card_candidate(card: &Value) -> Option<Candidate> {
+/// The best capture profile this one card could switch to, if any: only on a
+/// card whose saved profile WirePlumber could not restore.
+fn card_candidate(card: &Value, saved: &HashMap<String, String>) -> Option<Candidate> {
     let name = card["name"].as_str()?;
     let profiles = card["profiles"].as_object()?;
+    let restorable = profiles
+        .get(saved.get(name)?)
+        .is_some_and(|profile| profile["available"].as_bool() == Some(true));
+    if restorable {
+        return None;
+    }
     let port_backed = input_port_backed(card["ports"].as_object());
     let active_sinks = card["active_profile"]
         .as_str()
@@ -194,6 +207,45 @@ fn input_port_backed(ports: Option<&serde_json::Map<String, Value>>) -> bool {
     !saw_input
 }
 
+/// WirePlumber's state file (`device/state-profile.lua`) holds, per card, the
+/// last profile a person chose; a card missing there was never chosen for.
+const SAVED_PROFILES: &str = "wireplumber/default-profile";
+/// Far above a line per card on any machine.
+const SAVED_PROFILES_BYTES: u64 = 256 * 1024;
+
+fn saved_profiles() -> HashMap<String, String> {
+    let Some(path) = big_os_kit::settings::state_home_checked().map(|dir| dir.join(SAVED_PROFILES))
+    else {
+        return HashMap::new();
+    };
+    match big_os_kit::file_io::read_bounded(&path, SAVED_PROFILES_BYTES) {
+        Ok(bytes) => parse_saved_profiles(&String::from_utf8_lossy(&bytes)),
+        Err(big_os_kit::file_io::BigBoundedReadError::Io(error))
+            if error.kind() == io::ErrorKind::NotFound =>
+        {
+            HashMap::new()
+        }
+        Err(error) => {
+            warn!("cards: {}: {error}", path.display());
+            HashMap::new()
+        }
+    }
+}
+
+/// The `card=profile` lines of the key file's `[default-profile]` group.
+fn parse_saved_profiles(text: &str) -> HashMap<String, String> {
+    let mut saved = HashMap::new();
+    let mut in_group = false;
+    for line in text.lines() {
+        if line.starts_with('[') {
+            in_group = line == "[default-profile]";
+        } else if in_group && let Some((card, profile)) = line.split_once('=') {
+            saved.insert(card.to_owned(), profile.to_owned());
+        }
+    }
+    saved
+}
+
 fn cards_json() -> io::Result<Vec<Value>> {
     let output = BigSubprocessSpec::builder()
         .program(PACTL)
@@ -236,6 +288,14 @@ fn set_profile(card: &str, profile: &str) -> io::Result<()> {
 mod tests {
     use super::*;
 
+    /// What each card carried before its saved profile went away.
+    fn stale(cards: &[&str]) -> HashMap<String, String> {
+        cards
+            .iter()
+            .map(|card| ((*card).to_owned(), "input:gone".to_owned()))
+            .collect()
+    }
+
     /// The webcam that started this: its saved `input:analog-stereo` is gone and
     /// only `off` and `pro-audio` remain, so WirePlumber left the card silent.
     fn webcam() -> Value {
@@ -251,7 +311,7 @@ mod tests {
 
     #[test]
     fn card_left_off_offers_input_profile() {
-        let candidate = card_candidate(&webcam()).unwrap();
+        let candidate = card_candidate(&webcam(), &stale(&["alsa_card.usb-Webcam"])).unwrap();
         assert_eq!(candidate.profile, "pro-audio");
         assert!(candidate.keeps_sinks);
     }
@@ -269,7 +329,7 @@ mod tests {
                     {"sinks": 1, "sources": 1, "priority": 6565, "available": true},
             }
         });
-        let candidate = card_candidate(&codec).unwrap();
+        let candidate = card_candidate(&codec, &stale(&["alsa_card.pci-codec"])).unwrap();
         assert_eq!(
             candidate.profile,
             "output:analog-stereo+input:analog-stereo"
@@ -286,7 +346,10 @@ mod tests {
                 "input:analog-stereo": {"sinks": 0, "sources": 1, "priority": 65, "available": false},
             }
         });
-        assert_eq!(card_candidate(&unplugged), None);
+        assert_eq!(
+            card_candidate(&unplugged, &stale(&["alsa_card.pci-codec"])),
+            None
+        );
     }
 
     #[test]
@@ -302,9 +365,10 @@ mod tests {
                 }
             }),
         ];
+        let saved = stale(&["alsa_card.usb-Webcam", "alsa_card.usb-Studio"]);
         let best = cards
             .iter()
-            .filter_map(card_candidate)
+            .filter_map(|card| card_candidate(card, &saved))
             .max_by_key(rank)
             .unwrap();
         assert_eq!(best.card, "alsa_card.usb-Studio");
@@ -347,14 +411,52 @@ mod tests {
                     "profiles": ["input:analog-stereo"]},
             }
         });
+        let saved = stale(&["alsa_card.pci-0000_00_1f.3", "alsa_card.usb-AKG"]);
         let best = [codec.clone(), usb]
             .iter()
-            .filter_map(card_candidate)
+            .filter_map(|card| card_candidate(card, &saved))
             .max_by_key(rank)
             .unwrap();
         assert_eq!(best.card, "alsa_card.usb-AKG");
         // Still better than nothing when it is all there is: PipeWire's fallback
         // for a machine with no source is a sink monitor, i.e. the speakers.
-        assert!(card_candidate(&codec).is_some());
+        assert!(card_candidate(&codec, &saved).is_some());
+    }
+
+    /// A card the person turned off, or set to output only, keeps that choice.
+    #[test]
+    fn chosen_profile_stays() {
+        let turned_off = HashMap::from([("alsa_card.usb-Webcam".to_owned(), "off".to_owned())]);
+        assert_eq!(card_candidate(&webcam(), &turned_off), None);
+        assert_eq!(card_candidate(&webcam(), &HashMap::new()), None);
+    }
+
+    #[test]
+    fn unavailable_saved_profile_recovers() {
+        let mut card = webcam();
+        card["profiles"]["input:analog-stereo"] =
+            serde_json::json!({"sinks": 0, "sources": 1, "priority": 65, "available": false});
+        let saved = HashMap::from([(
+            "alsa_card.usb-Webcam".to_owned(),
+            "input:analog-stereo".to_owned(),
+        )]);
+        assert_eq!(
+            card_candidate(&card, &saved).map(|candidate| candidate.profile),
+            Some("pro-audio".to_owned())
+        );
+    }
+
+    #[test]
+    fn saved_profiles_parsed() {
+        let saved = parse_saved_profiles(
+            "[default-profile]\nalsa_card.pci-codec=output:analog-stereo+input:analog-stereo\n\
+             alsa_card.usb-Webcam=off\n[other]\nalsa_card.x=pro-audio\n",
+        );
+        assert_eq!(saved.len(), 2);
+        assert_eq!(saved["alsa_card.usb-Webcam"], "off");
+        assert_eq!(
+            saved["alsa_card.pci-codec"],
+            "output:analog-stereo+input:analog-stereo"
+        );
     }
 }
