@@ -1,0 +1,66 @@
+[package]
+name = "biglinux-microphone"
+version = "5.0.0"
+edition.workspace = true
+authors = ["BigLinux Team <dev@biglinux.com.br>"]
+license = "GPL-3.0-or-later"
+description = "AI-powered microphone noise reduction for PipeWire"
+repository.workspace = true
+rust-version.workspace = true
+# Distro application, never published to crates.io.
+publish = false
+
+[lib]
+name = "biglinux_microphone"
+path = "src/lib.rs"
+
+[[bin]]
+name = "biglinux-microphone-cli"
+path = "src/bin/cli.rs"
+
+[[bin]]
+name = "biglinux-microphone-probe"
+path = "src/bin/probe.rs"
+
+[dependencies]
+# Serialization (settings.json persistence)
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Logging
+log = "0.4"
+env_logger = "0.11"
+
+# PipeWire client: registry listening, node property inspection, live
+# parameter updates (Props). libspa comes re-exported as `pipewire::spa`.
+pipewire = { version = "0.10", features = ["v1_2_0"] }
+
+# Direct libc calls: inotify, poll, open flags and the CLI's locale.
+libc = "0.2"
+
+# Cross-thread channel between the PipeWire main-loop thread and the
+# command that reads it.
+async-channel = "2"
+
+# FFT for the spectrum analyzer. `rustfft` is pure Rust, with no FFI, and
+# compiles under Miri for unit tests.
+rustfft = "6"
+
+# gio for the settings-file watcher and preview blocking spawns; the crate
+# links no GTK.
+gio = "0.22"
+
+# The suite's shared system calls: processes, storage, folders, dates.
+big-os-kit.workspace = true
+
+# BigSound's mirror, where the microphones' entries go under the lock of
+# BigSound's files, and what WirePlumber tells of each microphone. Core never
+# depends back: `bigsound sync` reaches the renderer through this crate.
+bigsound-core = { path = "../core" }
+bigsound-audio = { path = "../audio" }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

@@ -1,0 +1,85 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: biglinux-microphone\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-01 04:54-0300\n"
+"Language: da\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:53
+msgid "The change is saved, but the microphones do not follow it yet."
+msgstr ""
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:54
+msgid ""
+"The change could not be applied. Your previous choices have been kept where "
+"possible. Open settings for details."
+msgstr ""
+"Ændringen kunne ikke anvendes. Dine tidligere valg er bevaret, hvor det var "
+"muligt. Åbn indstillingerne for detaljer."
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:72
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:89
+#, fuzzy
+msgid "Could not read the microphone status. Open settings for details."
+msgstr ""
+"Lydstatus kunne ikke læses. Åbn indstillingerne for at kontrollere "
+"forbindelsen."
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:123
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:146
+msgid "Microphone filter"
+msgstr "Mikrofonfilter"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:124
+msgid "Audio needs attention. Open the controls for details."
+msgstr "Lyden kræver opmærksomhed. Åbn styringen for detaljer."
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:124
+msgid "Open audio filter controls"
+msgstr "Åbn styringen af lydfiltre"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:133
+msgid "Filter noise"
+msgstr "Støjfilter"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:140
+msgid "Some audio filters are not ready. Open settings to check them."
+msgstr ""
+"Nogle lydfiltre er ikke klar. Åbn indstillingerne for at kontrollere dem."
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:148
+msgid "Turning this off pauses the effects without erasing your preferences."
+msgstr ""
+"Når du slår det fra, sættes effekterne på pause, uden at dine præferencer "
+"slettes."
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:155
+msgid "Cleans your voice for calls and recordings"
+msgstr "Renser din stemme til opkald og optagelser"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:160
+msgid "Sound you hear"
+msgstr "Lyd, du hører"
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:166
+msgid "Choose the programs and browser tabs to clean in BigSound."
+msgstr "Vælg i BigSound de programmer og browserfaner, der skal renses."
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:167
+msgid "Install BigSound to choose the programs and browser tabs to clean."
+msgstr ""
+"Installer BigSound for at vælge de programmer og browserfaner, der skal "
+"renses."
+
+#: applet/br.com.biglinux.micnoise/contents/ui/main.qml:174
+msgid "Open settings…"
+msgstr "Åbn indstillinger…"
+
+#: ../crates/biglinux-microphone/src/pipeline/voice_filter.rs:44
+msgid "Voice cleanup (BigLinux)"
+msgstr "Stemmerensning (BigLinux)"

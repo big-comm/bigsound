@@ -1,19 +1,49 @@
 [package]
 name = "bigsound-app"
-description = "BigSound GTK4 + libadwaita frontend — live DSP tuning via D-Bus"
+description = "BigSound's GTK4 + libadwaita window: live DSP tuning through bigsound-core and PipeWire, and the mixer pages"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 repository.workspace = true
 
 [dependencies]
-gtk = { package = "gtk4", version = "0.9" }
-libadwaita = { version = "0.7", features = ["v1_4"] }
+# The modules own the range of each control; big-eq also draws its curve.
+big-bass = { path = "../big-bass" }
+big-clarity = { path = "../big-clarity" }
+big-eq = { path = "../big-eq" }
+big-loud = { path = "../big-loud" }
+big-space = { path = "../big-space" }
+bigsound-audio = { path = "../audio" }
+# BigSound's state and its changes, as the bigsound command makes them.
+bigsound-core = { path = "../core" }
+big-gtk-kit.workspace = true
+# Saving the exported preset as a document.
+big-os-kit = { workspace = true, features = ["memfd"] }
+# The floor big-gtk-kit requires.
+gtk = { package = "gtk4", version = "0.11", features = ["v4_24"] }
+libadwaita = { version = "0.9", features = ["v1_10"] }
+# Media players (MPRIS), systemd's restart of WirePlumber.
 zbus.workspace = true
-anyhow.workspace = true
 gettext-rs = { version = "0.8", features = ["gettext-system"] }
+# SIGTERM for the calibration and voice recording the window cancels.
+libc = "0.2"
+serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+# Scratch folders a test removes however it ends.
+tempfile = "3"
+
+# gettext-rs names its library `gettextrs`, which cargo-machete does not map
+# back to the package.
+[package.metadata.cargo-machete]
+ignored = ["gettext-rs"]
 
 [[bin]]
 name = "bigsound-app"
 path = "src/main.rs"
+
+[lints]
+workspace = true

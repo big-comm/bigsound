@@ -1,0 +1,25 @@
+[package]
+name = "bigsound-audio"
+description = "GTK-free PipeWire graph for the mixer pages (streams, devices, volumes, routes, levels) and BigSound's own state through PipeWire"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "GPL-3.0-or-later"
+repository.workspace = true
+publish = false
+
+[dependencies]
+pipewire = { version = "0.10", features = ["v1_2_0"] }
+flume = "0.12"
+log = { version = "0.4", features = ["std"] }
+serde_json.workspace = true
+# The spectrum of a level tap; the microphone engine uses it already.
+rustfft = { version = "6", optional = true }
+
+[features]
+default = ["spectrum"]
+# A level tap that also tells its spectrum (`AudioCommand::WatchSpectrum`).
+spectrum = ["dep:rustfft"]
+
+[lints]
+workspace = true

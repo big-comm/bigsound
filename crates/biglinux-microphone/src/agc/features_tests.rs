@@ -1,0 +1,397 @@
+use super::*;
+
+const DT: f64 = 0.05;
+
+fn background(fx: &mut FeatureExtractor, level: f64) {
+    for _ in 0..40 {
+        fx.observe(level, 0.0, DT, true);
+    }
+}
+
+fn voice_peak(i: usize, high: f64) -> f64 {
+    high + [-6.0, -3.0, 0.0, -3.0][(i / 3) % 4]
+}
+
+#[test]
+fn voice_over_floor_heard_quickly() {
+    // A webcam in a normal room: converter hiss at -37 dBFS, speech peaking
+    // around -19. Demanding half of every two seconds above 18 dB of contrast
+    // would never authorize anything here.
+    let mut fx = FeatureExtractor::new();
+    background(&mut fx, -37.0);
+    // Rhythm has to be heard before it can be recognized: the detector needs
+    // about three quarters of a second of syllables before it will authorize
+    // anything, which is why the count below starts at the second half of the
+    // first second rather than at the first frame. The second count asserts
+    // that the voice authorizes something at all.
+    let mut authorized = 0;
+    for i in 0..20 {
+        if fx
+            .observe(voice_peak(i, -19.0), 0.0, DT, true)
+            .speech_probability
+            == 1.0
+        {
+            authorized += 1;
+        }
+    }
+    assert!(authorized > 0, "a second of speech authorized nothing");
+    let mut steady = 0;
+    for i in 20..40 {
+        if fx
+            .observe(voice_peak(i, -19.0), 0.0, DT, true)
+            .speech_probability
+            == 1.0
+        {
+            steady += 1;
+        }
+    }
+    assert!(
+        steady > 15,
+        "only {steady} of the next 20 frames counted as speech"
+    );
+    // One second in, the envelope is most of the way to the voice; two, and it
+    // is there. That is the cost of not adopting the first loud frame it sees.
+    for i in 0..20 {
+        fx.observe(voice_peak(i, -19.0), 0.0, DT, true);
+    }
+    let level = fx.primary_dbfs().unwrap();
+    assert!((level + 19.0).abs() < 2.0, "envelope {level}");
+}
+
+#[test]
+fn empty_room_is_never_speech() {
+    // With nobody talking the source reads about -110 dBFS over a floor censored
+    // at -120, which clears the 6 dB margin; taken for speech, it would walk the
+    // capture volume to its ceiling. Silence is not quiet speech.
+    let mut fx = FeatureExtractor::new();
+    fx.observe(-125.0, 0.0, DT, true); // censored: the floor is an upper bound, not a measurement
+    let mut authorized = 0;
+    for i in 0..40 {
+        // Room tone wanders a little, so the flat-level test alone never caught it.
+        let jitter = [0.0, -2.5, 1.5, -4.0][i % 4];
+        if fx
+            .observe(-100.0 + jitter, 0.0, DT, true)
+            .speech_probability
+            > 0.0
+        {
+            authorized += 1;
+        }
+    }
+    assert_eq!(
+        authorized, 0,
+        "{authorized} frames of an empty room authorized a boost"
+    );
+}
+
+#[test]
+fn weak_mic_quiet_voice_counts() {
+    // The boundary the silence test must not cross: a poor capsule at a low
+    // volume, whose own noise the analyzer cannot even see, so the floor is a
+    // bound too, and the whole point of the daemon is to bring that voice up.
+    let mut fx = FeatureExtractor::new();
+    fx.observe(-125.0, 0.0, DT, true);
+    let mut authorized = 0;
+    for i in 0..40 {
+        if fx
+            .observe(voice_peak(i, -76.0), 0.0, DT, true)
+            .speech_probability
+            == 1.0
+        {
+            authorized += 1;
+        }
+    }
+    assert!(
+        authorized > 15,
+        "only {authorized} of 40 quiet-voice frames counted"
+    );
+}
+
+/// A level envelope modulated at `hz`, `depth_db` peak to peak, around `mean`.
+/// This is what speech does to a level meter and what machinery never does.
+fn modulated(i: usize, mean: f64, depth_db: f64, hz: f64) -> f64 {
+    let t = i as f64 * DT;
+    mean + 0.5 * depth_db * (t * std::f64::consts::TAU * hz).sin()
+}
+
+#[test]
+fn steady_machine_is_never_speech() {
+    // The complaint this answers: background noise moving the gain. A fan, a
+    // fridge or a duct is stationary: it is loud, it clears any margin over the
+    // floor, and it modulates its own level by almost nothing. Nothing about
+    // this test is a property of one room: the signal is defined by its shape.
+    let mut fx = FeatureExtractor::new();
+    background(&mut fx, -70.0);
+    let mut authorized = 0;
+    for i in 0..400 {
+        // A machine 25 dB over the floor, wandering a little as machines do.
+        let level = modulated(i, -45.0, 1.0, 0.2);
+        if fx.observe(level, 0.0, DT, true).speech_probability > 0.0 {
+            authorized += 1;
+        }
+    }
+    assert_eq!(
+        authorized, 0,
+        "{authorized} frames of steady machinery counted as speech"
+    );
+}
+
+#[test]
+fn syllable_rate_voice_is_speech() {
+    // The same shape at three very different levels, on what could be three
+    // different microphones: a level statistic that only works at one of them
+    // would be a threshold tuned to somebody's room.
+    for mean in [-20.0, -40.0, -60.0] {
+        let mut fx = FeatureExtractor::new();
+        background(&mut fx, mean - 25.0);
+        let mut authorized = 0;
+        for i in 0..400 {
+            let level = modulated(i, mean, 12.0, 4.0);
+            if fx.observe(level, 0.0, DT, true).speech_probability > 0.0 {
+                authorized += 1;
+            }
+        }
+        assert!(
+            authorized > 200,
+            "only {authorized} of 400 frames at {mean} dBFS counted"
+        );
+    }
+}
+
+#[test]
+fn slammed_door_leaves_speaking_level() {
+    // A single frame far above the voice must not become the speaking level:
+    // the envelope is frozen in silence, so it would hold for the whole pass and
+    // turn the microphone down.
+    let mut fx = FeatureExtractor::new();
+    background(&mut fx, -60.0);
+    for i in 0..60 {
+        fx.observe(voice_peak(i, -30.0), 0.0, DT, true);
+    }
+    let speaking = fx.primary_dbfs().unwrap();
+    fx.observe(-2.0, 0.0, DT, true); // the door
+    let after = fx.primary_dbfs().unwrap();
+    assert!(
+        after - speaking < 6.0,
+        "one transient moved the level {} dB",
+        after - speaking
+    );
+    for i in 0..60 {
+        fx.observe(voice_peak(i, -30.0), 0.0, DT, true);
+    }
+    assert!(
+        (fx.primary_dbfs().unwrap() - speaking).abs() < 3.0,
+        "it never came back"
+    );
+}
+
+#[test]
+fn word_gap_keeps_speech() {
+    let mut fx = FeatureExtractor::new();
+    background(&mut fx, -60.0);
+    // Four seconds, not two: the first three quarters of a second is the
+    // modulation detector learning the rhythm, and the envelope only starts
+    // climbing once frames are being authorized. Two seconds left it still
+    // 3 dB short of the voice, which is a measurement of the warm-up and not
+    // of what a word gap does.
+    for i in 0..80 {
+        fx.observe(voice_peak(i, -25.0), 0.0, DT, true);
+    }
+    // 0.3 s of quiet between two words: still speaking, and the envelope stays
+    // at the speaking level instead of sliding toward the floor.
+    for _ in 0..6 {
+        assert_eq!(fx.observe(-58.0, 0.0, DT, true).speech_probability, 1.0);
+    }
+    assert!(
+        fx.primary_dbfs().unwrap() > -30.0,
+        "{:?}",
+        fx.primary_dbfs()
+    );
+}
+
+#[test]
+fn real_silence_freezes_level() {
+    let mut fx = FeatureExtractor::new();
+    background(&mut fx, -60.0);
+    for i in 0..40 {
+        fx.observe(voice_peak(i, -25.0), 0.0, DT, true);
+    }
+    // The half-second hold bridges word gaps; past it, nothing is speech any
+    // more, and nothing may authorize a boost of the room itself.
+    for _ in 0..12 {
+        fx.observe(-59.0, 0.0, DT, true);
+    }
+    let speaking = fx.primary_dbfs().unwrap();
+    for _ in 0..600 {
+        assert_eq!(fx.observe(-59.0, 0.0, DT, true).speech_probability, 0.0);
+    }
+    assert!((fx.primary_dbfs().unwrap() - speaking).abs() < 0.01);
+}
+
+#[test]
+fn steady_noise_joins_floor() {
+    // A fan that starts is louder than the room, briefly clears the margin, and
+    // is then part of the room. It must not hold the pass open indefinitely.
+    let mut fx = FeatureExtractor::new();
+    background(&mut fx, -80.0);
+    let mut voiced_frames = 0;
+    for _ in 0..2000 {
+        if fx.observe(-45.0, 0.0, DT, true).speech_probability == 1.0 {
+            voiced_frames += 1;
+        }
+    }
+    assert!(
+        voiced_frames < 400,
+        "a fan counted as speech for {voiced_frames} frames"
+    );
+    assert_eq!(fx.observe(-45.0, 0.0, DT, true).speech_probability, 0.0);
+}
+
+#[test]
+fn normalize_before_history_on_volume_change() {
+    // The same acoustic voice at two different capture volumes is one level.
+    let mut quiet = FeatureExtractor::new();
+    background(&mut quiet, -60.0);
+    for i in 0..60 {
+        quiet.observe(voice_peak(i, -30.0), 0.0, DT, true);
+    }
+    let mut loud = FeatureExtractor::new();
+    background(&mut loud, -50.0);
+    for i in 0..60 {
+        loud.observe(voice_peak(i, -20.0), 10.0, DT, true);
+    }
+    let (a, b) = (quiet.primary_dbfs().unwrap(), loud.primary_dbfs().unwrap());
+    assert!((a - b).abs() < 0.5, "{a} vs {b}");
+}
+
+#[test]
+fn rebase_moves_only_coordinates() {
+    let mut fx = FeatureExtractor::new();
+    background(&mut fx, -70.0);
+    for i in 0..60 {
+        fx.observe(voice_peak(i, -35.0), 0.0, DT, true);
+    }
+    let before = fx.primary_dbfs().unwrap();
+    fx.rebase(8.0);
+    assert!((fx.primary_dbfs().unwrap() - (before + 8.0)).abs() < 1e-9);
+    fx.rebase(f64::NAN);
+    assert_eq!(
+        fx.primary_dbfs(),
+        None,
+        "a meaningless baseline keeps no level"
+    );
+}
+
+#[test]
+fn censored_noise_bounds_without_boost() {
+    let mut fx = FeatureExtractor::new();
+    // A mic so quiet the analyzer reports its floor as censored: that is an upper
+    // bound on the noise at the baseline, not silence and not a mute.
+    for _ in 0..40 {
+        let feature = fx.observe(-130.0, 12.0, DT, true);
+        assert_eq!(feature.speech_probability, 0.0);
+        assert!(feature.noise_dbfs.is_finite());
+        assert!(!feature.muted);
+    }
+    assert!(fx.noise_is_upper_bound());
+    assert!((fx.observe(-40.0, 12.0, DT, true).noise_dbfs + 132.0).abs() < 1.0);
+}
+
+#[test]
+fn invalid_input_is_fail_closed() {
+    let mut fx = FeatureExtractor::new();
+    background(&mut fx, -60.0);
+    for (peak, gain, dt) in [
+        (f64::NAN, 0.0, DT),
+        (-30.0, f64::INFINITY, DT),
+        (-30.0, 0.0, 0.0),
+        (-30.0, 0.0, 0.5),
+        (-30.0, 0.0, f64::NAN),
+    ] {
+        let feature = fx.observe(peak, gain, dt, true);
+        assert!(feature.discontinuity);
+        assert_eq!(feature.speech_probability, 0.0);
+    }
+}
+
+#[test]
+fn muted_source_supplies_no_evidence() {
+    let mut fx = FeatureExtractor::new();
+    background(&mut fx, -60.0);
+    let feature = fx.source_muted();
+    assert!(feature.muted);
+    assert_eq!(feature.speech_probability, 0.0);
+}
+
+#[test]
+#[ignore = "probe: crossing rate per shape"]
+fn probe_rate_of_each_shape() {
+    type Shape = (&'static str, Box<dyn Fn(usize) -> f64>);
+    let shapes: [Shape; 4] = [
+        (
+            "steady machine",
+            Box::new(|i| modulated(i, -45.0, 1.0, 0.2)),
+        ),
+        ("project voice fixture", Box::new(|i| voice_peak(i, -30.0))),
+        (
+            "speech 4 Hz/12 dB",
+            Box::new(|i| modulated(i, -40.0, 12.0, 4.0)),
+        ),
+        (
+            "speech 2 Hz/30 dB",
+            Box::new(|i| modulated(i, -40.0, 30.0, 2.0)),
+        ),
+    ];
+    for (name, shape) in shapes {
+        let mut fx = FeatureExtractor::new();
+        background(&mut fx, -70.0);
+        for i in 0..400 {
+            fx.observe(shape(i), 0.0, DT, true);
+        }
+        println!(
+            "{name}: depth {:.3} dB, rate {:.2} Hz",
+            fx.modulation_db(),
+            fx.cross_hz()
+        );
+    }
+}
+
+#[test]
+fn rebase_moves_history_without_modulation() {
+    let mut fx = FeatureExtractor::new();
+    background(&mut fx, -60.0);
+    let before = fx.modulation_db();
+    fx.rebase(18.0);
+    let result = fx.observe(-42.0, 0.0, DT, true);
+    assert!((fx.modulation_db() - before).abs() < 1e-9);
+    assert_eq!(result.speech_probability, 0.0);
+}
+
+#[test]
+fn rejected_speaker_inherits_no_hold() {
+    let mut fx = FeatureExtractor::new();
+    background(&mut fx, -80.0);
+    for i in 0..100 {
+        fx.observe(voice_peak(i, -30.0), 0.0, DT, true);
+    }
+    let reference = fx.primary_dbfs();
+    let result = fx.observe(-5.0, 0.0, DT, false);
+    assert_eq!(result.speech_probability, 0.0);
+    assert_eq!(fx.primary_dbfs(), reference);
+}
+
+#[test]
+fn calibration_hears_below_daemon_floor() {
+    let mut fx = FeatureExtractor::for_calibration();
+    fx.observe(-120.0, 0.0, DT, true);
+    let mut voiced = 0;
+    for i in 0..100 {
+        if fx
+            .observe(voice_peak(i, -102.0), 0.0, DT, true)
+            .speech_probability
+            > 0.0
+        {
+            voiced += 1;
+        }
+    }
+    assert!(voiced > 20);
+}

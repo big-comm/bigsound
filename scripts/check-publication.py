@@ -75,7 +75,7 @@ def scan(root, history):
             proc.stdin.close()
             proc.wait()
     return {'candidate_files': files, 'reachable_commits': commits, 'historical_blobs': blobs,
-            'findings': findings, 'human_review_required': ['screenshots and other images', 'author identities', 'unrecognised confidential context']}
+            'findings': findings, 'human_review_required': ['screenshots and other images', 'author identities', 'unrecognized confidential context']}
 
 
 if __name__ == '__main__':

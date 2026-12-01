@@ -1,0 +1,50 @@
+[Unit]
+Description=Publish BigSound's settings to WirePlumber
+Documentation=https://github.com/big-comm/bigsound
+# Greeters and system accounts have no sound to process.
+ConditionUser=!@system
+# WirePlumber keeps the bigsound-devices mirror in its state directory, and
+# loses it with that directory; files may also change while it is down, and
+# a package may change the bundled profiles the mirror renders. So this runs
+# at every start of WirePlumber, at login and after a restart, and never
+# from default.target. A stop or restart of WirePlumber while it runs takes
+# it along, and After= lets WirePlumber start first: `bigsound sync` waits
+# for the metadata the script creates.
+PartOf=wireplumber.service
+After=wireplumber.service
+
+[Service]
+# Runs and exits; nothing is ordered after it.
+Type=oneshot
+# Packaged path; scripts/install.sh rewrites it for ~/.local/bin.
+ExecStart=/usr/bin/bigsound sync
+
+# It talks to PipeWire over the session's unix socket, writes
+# ~/.config/bigsound and the head models in ~/.local/share/bigsound, and
+# builds the sets a head model lacks in a child of its own under memory and
+# CPU limits, which confines itself through Landlock and seccomp.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=full
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+UMask=0077
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=wireplumber.service

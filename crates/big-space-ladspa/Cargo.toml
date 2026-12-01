@@ -1,15 +1,22 @@
 [package]
 name = "big-space-ladspa"
-description = "LADSPA wrapper around BigSpace — stereo widener for PipeWire filter-chain"
+description = "LADSPA wrapper around BigSpace, stereo widener for PipeWire filter graphs"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 repository.workspace = true
 
 [lib]
 name = "big_space"
 crate-type = ["cdylib"]
+# The plugin has no Rust API, and its name is the DSP crate's.
+doc = false
 
 [dependencies]
 big-space = { path = "../big-space" }
 ladspa-wrapper = { path = "../ladspa-wrapper" }
+
+[lints]
+workspace = true

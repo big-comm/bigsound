@@ -1,10 +1,15 @@
 [package]
 name = "big-space"
-description = "Stereo widening (mid/side) with bass-keep-mono safety — fourth BigSound module"
+description = "Stereo widening (mid/side) above a bass corner, fourth BigSound module"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+publish = false
 repository.workspace = true
 
 [dependencies]
 big-bass = { path = "../big-bass" }
+
+[lints]
+workspace = true

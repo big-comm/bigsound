@@ -1,4 +1,12 @@
-use bigsound_qa::{bundled_profiles, stimulus, Chain};
+//! `bigsound-qa`: the realtime-factor benchmark of the offline chain. For
+//! each sample rate and block size it processes the seconds of audio given
+//! as its argument (default 10), with profile switches and resets, panics
+//! on a sample out of bounds, and prints one CSV row: wall time, realtime
+//! factor, p99 and maximum block time, peak. `scripts/validate.sh` runs
+//! it, and `scripts/stress-under-load.py` runs it under CPU load.
+
+use big_bass::biquad::INPUT_LIMIT;
+use bigsound_qa::{Chain, bundled_profiles, limiter_on, stimulus};
 use std::time::Instant;
 
 fn main() {
@@ -16,6 +24,9 @@ fn main() {
         for block in [64, 256, 1024] {
             let mut chain = Chain::new(rate as f32);
             chain.apply(&profiles[0].1);
+            // Full scale with the limiter on: a new ceiling ramps in.
+            let bound_of = |params| if limiter_on(params) { 1.0 } else { INPUT_LIMIT };
+            let mut bound = bound_of(&profiles[0].1);
             let blocks = (rate * seconds).div_ceil(block);
             let mut timings = Vec::with_capacity(blocks);
             let mut seed = 42;
@@ -24,7 +35,9 @@ fn main() {
             for b in 0..blocks {
                 // Include profile switching and state reset in the workload.
                 if b % 127 == 0 {
-                    chain.apply(&profiles[(b / 127) % profiles.len()].1);
+                    let params = &profiles[(b / 127) % profiles.len()].1;
+                    chain.apply(params);
+                    bound = bound_of(params);
                 }
                 if b % 509 == 0 {
                     chain.reset();
@@ -33,7 +46,7 @@ fn main() {
                 for _ in 0..block {
                     let frame = [stimulus(&mut seed) * 2.0, stimulus(&mut seed) * 2.0];
                     for out in chain.process(frame) {
-                        assert!(out.is_finite() && out.abs() <= 1.000002);
+                        assert!(out.is_finite() && out.abs() <= bound + 2e-6);
                         peak = peak.max(out.abs());
                     }
                 }

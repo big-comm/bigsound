@@ -1,0 +1,6 @@
+# Files with translatable strings (gettext).
+# Paths are relative to microphone/. The tray applet is the QML plasmoid under
+# applet/; the output filter sink is named in the language of the Rust backend
+# that renders it.
+applet/br.com.biglinux.micnoise/contents/ui/main.qml
+../crates/biglinux-microphone/src/pipeline/voice_filter.rs
