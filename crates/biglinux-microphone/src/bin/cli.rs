@@ -373,15 +373,19 @@ fn reported(code: ExitCode, publish: Result<(), bigsound_core::Error>) -> ExitCo
     }
 }
 
-/// A failure to take the settings' lock: [`EXIT_BUSY`] while another
-/// program holds it.
-fn lock_failed(error: &std::io::Error) -> ExitCode {
-    let code = if error.kind() == std::io::ErrorKind::WouldBlock {
+/// The exit code of `error`, which may be a lock's: [`EXIT_BUSY`] while
+/// another program holds the settings' lock or BigSound's, else 1.
+fn exit_code_of(error: &std::io::Error) -> u8 {
+    if error.kind() == std::io::ErrorKind::WouldBlock {
         EXIT_BUSY
     } else {
         1
-    };
-    exit_with(code, &error.to_string())
+    }
+}
+
+/// `error` on the error line, with its [`exit_code_of`].
+fn io_failed(error: &std::io::Error) -> ExitCode {
+    exit_with(exit_code_of(error), &error.to_string())
 }
 
 fn exit_with_error(message: &str) -> ExitCode {
@@ -441,18 +445,18 @@ fn profile(verb: Option<String>, name: Option<String>) -> ExitCode {
                 println!("{name}");
                 ExitCode::SUCCESS
             }
-            Err(error) => exit_with_error(&error),
+            Err(error) => io_failed(&error),
         }),
         ("apply", Some(name)) => published(match profiles::apply(&name) {
             Ok(applied) => {
                 println!("{}", serde_json::to_string(&applied).unwrap_or_default());
                 ExitCode::SUCCESS
             }
-            Err(error) => exit_with_error(&error),
+            Err(error) => io_failed(&error),
         }),
         ("delete", Some(name)) => published(match profiles::delete(&name) {
             Ok(()) => ExitCode::SUCCESS,
-            Err(error) => exit_with_error(&error),
+            Err(error) => io_failed(&error),
         }),
         ("save" | "apply" | "delete", None) => {
             exit_with_error(&format!("profile {verb}: needs a name"))
@@ -536,9 +540,12 @@ fn calibrate(pass: Option<String>, microphone: Option<String>) -> ExitCode {
     let (_lock, settings) = match save_calibration(pass == "position", outcome) {
         Ok(saved) => saved,
         Err(error) => {
-            return exit_with_error(&format!(
-                "calibration settings were not saved: {error}; microphone volume may already have changed"
-            ));
+            return exit_with(
+                exit_code_of(&error),
+                &format!(
+                    "calibration settings were not saved: {error}; microphone volume may already have changed"
+                ),
+            );
         }
     };
     // Success becomes visible only after persistence completed.
@@ -560,11 +567,10 @@ fn save_calibration(
         biglinux_microphone::config::storage::SettingsLock,
         AppSettings,
     ),
-    String,
+    std::io::Error,
 > {
-    let lock = biglinux_microphone::config::storage::SettingsLock::acquire()
-        .map_err(|error| error.to_string())?;
-    let mut settings = AppSettings::load_strict().map_err(|error| error.to_string())?;
+    let lock = biglinux_microphone::config::storage::SettingsLock::acquire()?;
+    let mut settings = AppSettings::load_strict()?;
     let device = settings
         .mic_calibration
         .devices
@@ -580,7 +586,7 @@ fn save_calibration(
     // playback that has nothing to do with the microphone: on this machine,
     // every pass stopped the route watcher and restarted output units
     // underneath whatever was playing.
-    settings.save().map_err(|error| error.to_string())?;
+    settings.save()?;
     Ok((lock, settings))
 }
 
@@ -637,7 +643,7 @@ fn level_range(args: &[String]) -> ExitCode {
     };
     let _lock = match biglinux_microphone::config::storage::SettingsLock::acquire() {
         Ok(lock) => lock,
-        Err(error) => return lock_failed(&error),
+        Err(error) => return io_failed(&error),
     };
     let mut settings = match AppSettings::load_strict() {
         Ok(settings) => settings,
@@ -693,7 +699,7 @@ fn set_settings(pairs: &[String]) -> ExitCode {
     };
     let _settings_lock = match biglinux_microphone::config::storage::SettingsLock::acquire() {
         Ok(lock) => lock,
-        Err(error) => return lock_failed(&error),
+        Err(error) => return io_failed(&error),
     };
     let mut settings = match AppSettings::load_strict() {
         Ok(settings) => settings,
@@ -871,7 +877,7 @@ fn reconcile_saved() -> ExitCode {
 fn reconcile_saved_locked() -> ExitCode {
     let _guard = match biglinux_microphone::config::storage::SettingsLock::acquire() {
         Ok(guard) => guard,
-        Err(error) => return lock_failed(&error),
+        Err(error) => return io_failed(&error),
     };
     let mut settings = match AppSettings::load_strict() {
         Ok(settings) => settings,

@@ -322,4 +322,32 @@ fn set_exit_statuses() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert_eq!(std::fs::read(&settings).unwrap(), before);
+
+    // Every command that writes the settings tells the held lock apart.
+    let program = cli_path();
+    let busy = |args: &[&str]| {
+        BigSubprocessSpec::builder()
+            .program(program.clone())
+            .args(args)
+            .env("XDG_CONFIG_HOME", dir.path())
+            .env("XDG_DATA_HOME", dir.path())
+            .env_inherit(false)
+            .allow_list([program.clone()])
+            .build()
+            .run()
+            .expect("failed to spawn cli")
+    };
+    for args in [
+        &["profile", "save", "Studio"][..],
+        &["voice-print", "delete"][..],
+    ] {
+        let out = busy(args);
+        assert_eq!(
+            out.status.code(),
+            Some(15),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    assert_eq!(std::fs::read(&settings).unwrap(), before);
 }

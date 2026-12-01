@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use biglinux_microphone::services::voice_print::{self, recording};
 use serde_json::{Value, json};
 
-use super::exit_with_error;
+use super::{exit_with, exit_with_error};
 
 /// `voice-print show|record <microphone>|delete`.
 pub(super) fn voice_print(verb: Option<&str>, args: &[String]) -> ExitCode {
@@ -16,7 +16,10 @@ pub(super) fn voice_print(verb: Option<&str>, args: &[String]) -> ExitCode {
         (Some("record"), [microphone]) => record(microphone),
         (Some("delete"), []) => match voice_print::delete() {
             Ok(()) => ExitCode::SUCCESS,
-            Err(error) => exit_with_error(&format!("voice-print delete: {error}")),
+            Err(error) => exit_with(
+                super::exit_code_of(&error),
+                &format!("voice-print delete: {error}"),
+            ),
         },
         _ => exit_with_error("voice-print: use show, record <microphone> or delete"),
     }
