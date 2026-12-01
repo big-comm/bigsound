@@ -147,6 +147,14 @@ impl LevelChange<'_> {
             Self::Channels(channels) => volume.with_channels(channels),
         }
     }
+
+    /// The part of the level this change writes.
+    fn carried(&self) -> route::Carried {
+        match self {
+            Self::Percent(_) | Self::Channels(_) => route::Carried::Volumes,
+            Self::Muted(_) => route::Carried::Mute,
+        }
+    }
 }
 
 /// The level `command` changes and how, or `None` for a command about
@@ -204,7 +212,7 @@ fn change_level(building: &Rc<Building>, level: Level, change: &LevelChange) {
                 .volume_of(node)
                 .map(|volume| change.applied_to(volume));
             match (changed, change) {
-                (Some(changed), _) => write_level(building, node, &changed),
+                (Some(changed), _) => write_level(building, node, &changed, change.carried()),
                 (None, LevelChange::Muted(_)) => log::info!("audio: node {node} cannot be muted"),
                 (None, _) => log::info!("audio: node {node} has no level to set"),
             }
@@ -215,7 +223,7 @@ fn change_level(building: &Rc<Building>, level: Level, change: &LevelChange) {
                 .borrow()
                 .monitor_volume_of(node)
                 .map(|volume| change.applied_to(volume));
-            write_monitor(building, node, changed);
+            write_monitor(building, node, changed, change.carried());
         }
         Level::SystemSounds => {
             let kept = building.graph.borrow().system_sounds();
@@ -379,7 +387,12 @@ fn test_tone(building: &Building, device: GlobalId, reach: Reach) {
 
 /// Put a level on a node's monitor ports, which every node keeps in its own
 /// `Props`, a card's included.
-fn write_monitor(building: &Building, node: GlobalId, level: Option<Volume>) {
+fn write_monitor(
+    building: &Building,
+    node: GlobalId,
+    level: Option<Volume>,
+    carried: route::Carried,
+) {
     let Some(level) = level else {
         log::info!("audio: node {node} has no monitor level to set");
         return;
@@ -389,7 +402,7 @@ fn write_monitor(building: &Building, node: GlobalId, level: Option<Volume>) {
         log::info!("audio: node {node} is not one we follow");
         return;
     };
-    match route::monitor_props_pod(&level) {
+    match route::monitor_props_pod(&level, carried) {
         Ok(bytes) => match pw::spa::pod::Pod::from_bytes(&bytes) {
             Some(pod) => proxy.set_param(ParamType::Props, 0, pod),
             None => log::warn!("audio: the monitor level we built is not a pod"),
@@ -404,7 +417,7 @@ fn write_monitor(building: &Building, node: GlobalId, level: Option<Volume>) {
 /// Writing `Props` to an ALSA sink is accepted by the server and applies a
 /// software gain on top of a mixer control nobody moved, which is a slider that
 /// works once and then disagrees with everything else on the machine.
-fn write_level(building: &Rc<Building>, node: GlobalId, level: &Volume) {
+fn write_level(building: &Rc<Building>, node: GlobalId, level: &Volume, carried: route::Carried) {
     let route = building.graph.borrow().route_of(node).cloned();
     let watched = building.watched.borrow();
     if let Some(route) = route {
@@ -418,7 +431,7 @@ fn write_level(building: &Rc<Building>, node: GlobalId, level: &Volume) {
             log::info!("audio: node {node} has a route but its card is gone");
             return;
         };
-        match route::route_pod(&route, level) {
+        match route::route_pod(&route, level, carried) {
             Ok(bytes) => match pw::spa::pod::Pod::from_bytes(&bytes) {
                 Some(pod) => device.set_param(ParamType::Route, 0, pod),
                 None => log::warn!("audio: the route we built is not a pod"),
@@ -431,7 +444,7 @@ fn write_level(building: &Rc<Building>, node: GlobalId, level: &Volume) {
         log::info!("audio: node {node} is not one we follow");
         return;
     };
-    match route::props_pod(level) {
+    match route::props_pod(level, carried) {
         Ok(bytes) => match pw::spa::pod::Pod::from_bytes(&bytes) {
             Some(pod) => proxy.set_param(ParamType::Props, 0, pod),
             None => log::warn!("audio: the level we built is not a pod"),

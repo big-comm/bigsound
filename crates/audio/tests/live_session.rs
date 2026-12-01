@@ -559,6 +559,26 @@ fn level_and_mute_land(audio: &AudioConnection, speakers: u32) {
         (graph.volume_of(speakers).expect("a level").percent() - 50.0).abs() < 1.0,
         "muting is not turning down"
     );
+
+    // An unmute and a level sent before the server answers either: each
+    // write carries its own part, so the level does not mute it again.
+    audio.send(AudioCommand::SetMuted {
+        node: speakers,
+        muted: false,
+    });
+    audio.send(AudioCommand::SetVolume {
+        node: speakers,
+        percent: 40.0,
+    });
+    wait_for_graph(audio, "the level after the unmute", |graph| {
+        graph
+            .volume_of(speakers)
+            .is_some_and(|level| (level.percent() - 40.0).abs() < 1.0)
+    });
+    assert_eq!(
+        witness(&["pactl", "get-sink-mute", "test_speakers"]),
+        "Mute: no"
+    );
 }
 
 /// The default output moved to the HDMI sink, and a player that follows it sent

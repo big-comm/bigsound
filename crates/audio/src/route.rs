@@ -552,18 +552,13 @@ pub(crate) fn monitor_volume_from_pod(pod: &Pod) -> Option<Volume> {
 ///
 /// # Errors
 /// As [`props_pod`].
-pub(crate) fn monitor_props_pod(volume: &Volume) -> Result<Vec<u8>, String> {
-    serialize(&Value::Object(Object {
-        type_: spa::sys::SPA_TYPE_OBJECT_Props,
-        id: spa::sys::SPA_PARAM_Props,
-        properties: vec![
-            property(
-                spa::sys::SPA_PROP_monitorVolumes,
-                Value::ValueArray(ValueArray::Float(volume.channels.clone())),
-            ),
-            property(spa::sys::SPA_PROP_monitorMute, Value::Bool(volume.muted)),
-        ],
-    }))
+pub(crate) fn monitor_props_pod(volume: &Volume, carried: Carried) -> Result<Vec<u8>, String> {
+    serialize(&level_object(
+        volume,
+        carried,
+        spa::sys::SPA_PROP_monitorVolumes,
+        spa::sys::SPA_PROP_monitorMute,
+    ))
 }
 
 /// The level in a node's own `Props` param, `None` when it carries no
@@ -580,18 +575,39 @@ pub(crate) fn volume_from_pod(pod: &Pod) -> Option<Volume> {
 }
 
 /// A `Props` object carrying a level, for writing to a node or inside a route.
-fn props_object(volume: &Volume) -> Value {
+/// The part of a level a write carries; the other part stays as the server
+/// has it. A mute and a volume change sent before either is read back would
+/// otherwise each put back the other's old value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Carried {
+    Volumes,
+    Mute,
+}
+
+/// `Props` holding the `carried` part of `volume`, under `volumes_key` or
+/// `mute_key`.
+fn level_object(volume: &Volume, carried: Carried, volumes_key: u32, mute_key: u32) -> Value {
+    let field = match carried {
+        Carried::Volumes => property(
+            volumes_key,
+            Value::ValueArray(ValueArray::Float(volume.channels.clone())),
+        ),
+        Carried::Mute => property(mute_key, Value::Bool(volume.muted)),
+    };
     Value::Object(Object {
         type_: spa::sys::SPA_TYPE_OBJECT_Props,
         id: spa::sys::SPA_PARAM_Props,
-        properties: vec![
-            property(
-                spa::sys::SPA_PROP_channelVolumes,
-                Value::ValueArray(ValueArray::Float(volume.channels.clone())),
-            ),
-            property(spa::sys::SPA_PROP_mute, Value::Bool(volume.muted)),
-        ],
+        properties: vec![field],
     })
+}
+
+fn props_object(volume: &Volume, carried: Carried) -> Value {
+    level_object(
+        volume,
+        carried,
+        spa::sys::SPA_PROP_channelVolumes,
+        spa::sys::SPA_PROP_mute,
+    )
 }
 
 /// The bytes that set a node's own level: streams, loopbacks, filter outputs.
@@ -599,8 +615,8 @@ fn props_object(volume: &Volume) -> Value {
 /// # Errors
 /// Only if the level cannot be serialized, which would be a bug here rather
 /// than anything the server did.
-pub fn props_pod(volume: &Volume) -> Result<Vec<u8>, String> {
-    serialize(&props_object(volume))
+pub fn props_pod(volume: &Volume, carried: Carried) -> Result<Vec<u8>, String> {
+    serialize(&props_object(volume, carried))
 }
 
 /// The bytes that put `volume` on `route`.
@@ -616,8 +632,12 @@ pub fn props_pod(volume: &Volume) -> Result<Vec<u8>, String> {
 ///
 /// # Errors
 /// As [`props_pod`].
-pub(crate) fn route_pod(route: &Route, volume: &Volume) -> Result<Vec<u8>, String> {
-    route_with_props(route, props_object(volume))
+pub(crate) fn route_pod(
+    route: &Route,
+    volume: &Volume,
+    carried: Carried,
+) -> Result<Vec<u8>, String> {
+    route_with_props(route, props_object(volume, carried))
 }
 
 /// The bytes that set the delay `route` adds, leaving its level alone.

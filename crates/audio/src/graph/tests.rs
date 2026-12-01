@@ -486,7 +486,11 @@ mod outputs {
         set_profiles(
             &mut graph,
             60,
-            vec![opening(1, vec![4]), opening(4, vec![5]), opening(5, vec![6])],
+            vec![
+                opening(1, vec![4]),
+                opening(4, vec![5]),
+                opening(5, vec![6]),
+            ],
         );
         graph.set_active_profile(60, 4);
         let hdmi = socket(2, "HDMI 2", Availability::Yes, vec![1, 4, 5], vec![4, 5, 6]);
