@@ -306,6 +306,45 @@ impl LookaheadLimiter {
 mod tests {
     use super::*;
 
+    /// The ceiling holds for the output's own true peak, read by a second
+    /// interpolator after the gain moved: noise with spikes and bursts, at
+    /// both ends of the release range, the detector's history flushed after
+    /// the input ends.
+    #[test]
+    fn output_true_peak_holds_ceiling() {
+        let ceiling = 10.0_f32.powf(-1.0 / 20.0);
+        for release_ms in [5.0, 200.0] {
+            let mut limiter = LookaheadLimiter::new(48_000.0, -1.0, release_ms);
+            let mut emitted = TruePeak::default();
+            let mut seed = 0x1357_9bdf_u32;
+            let mut noise = || {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                seed as f32 / u32::MAX as f32 * 2.0 - 1.0
+            };
+            let mut worst = 0.0_f32;
+            for i in 0..100_000 {
+                let (l, r) = if i < 99_000 {
+                    let spike = match i % 997 {
+                        0 => 8.0,
+                        1..=40 if i % 3 == 0 => 3.0,
+                        _ => 1.0,
+                    };
+                    (noise() * spike, noise() * 0.5)
+                } else {
+                    (0.0, 0.0)
+                };
+                let (l, r) = limiter.process_unclamped(l, r, ceiling);
+                worst = worst.max(emitted.process(l, r));
+            }
+            assert!(
+                worst <= ceiling,
+                "{release_ms} ms: true peak {worst} over {ceiling}"
+            );
+        }
+    }
+
     /// The peak is the largest of `|x[t-6]|` and of each phase of the
     /// Recommendation's interpolator, summed tap by tap, on either channel.
     #[test]
