@@ -155,9 +155,10 @@ fn corrupt_settings_reported_and_kept() {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, "{broken").unwrap();
     let damaged = format!("error: {} cannot be read (", path.display());
-    for args in [&["settings"][..], &["profile", "list"][..]] {
+    for args in [&["settings"][..], &["profile", "list"][..], &["apply"][..]] {
         let out = run(args, dir.path());
-        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        // The status the reconcile unit does not restart on.
+        assert_eq!(out.status.code(), Some(17), "{args:?}");
         assert!(out.stdout.is_empty(), "{args:?}");
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(stderr.starts_with(&damaged), "{args:?}: {stderr}");

@@ -4,12 +4,9 @@ Documentation=https://github.com/big-comm/bigsound
 ConditionUser=!@system
 After=pipewire.service wireplumber.service
 Wants=pipewire.service wireplumber.service
-# A reconcile can fail while the graph is still coming up (PipeWire not yet
-# accepting clients, the echo canceler's source not visible within its
-# deadline), so it is tried again; one that keeps failing, such as on a
-# settings file that cannot be read, stops until WirePlumber starts again.
-StartLimitIntervalSec=10min
-StartLimitBurst=5
+# No start limit: each start of WirePlumber pulls this unit in, and a failing
+# reconcile is bounded by RestartSec below.
+StartLimitIntervalSec=0
 
 [Service]
 # Reconcile at each start of WirePlumber, then leave. Later changes are applied
@@ -18,8 +15,13 @@ StartLimitBurst=5
 # it is on; with every filter off, nothing of ours stays resident.
 Type=oneshot
 ExecStart=/usr/bin/biglinux-microphone-cli autostart
+# A reconcile can fail while the graph is still coming up (PipeWire not yet
+# accepting clients, the echo canceler's source not visible within its
+# deadline), so it is tried again; a settings file that cannot be read (17)
+# stays so until somebody mends it, and the command that saves it applies it.
 Restart=on-failure
 RestartSec=30s
+RestartPreventExitStatus=17
 SuccessExitStatus=0
 TimeoutStartSec=30s
 StandardOutput=journal

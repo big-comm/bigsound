@@ -390,7 +390,7 @@ fn parse_silence_curve(name: &str, value: &str) -> Result<Option<[f32; 10]>, Exi
 
 fn set_echo(key: Key, name: &str, value: &str, settings: &mut AppSettings) -> Set {
     match key {
-        // §78: three answers, not two. `auto` records the rule: WirePlumber, which sees
+        // Three answers, not two. `auto` records the rule: WirePlumber, which sees
         // which device the sound is going to, decides by it.
         Key::Echo => match biglinux_microphone::config::EchoMode::parse(value) {
             Some(mode) => {
@@ -465,7 +465,7 @@ fn set_output_filter(key: Key, name: &str, value: &str, settings: &mut AppSettin
             Some(on) => settings.output_filter.equalizer.enabled = on,
             None => return Set::Rejected(not_a_switch(name, value)),
         },
-        // §77. The bands are the preset's, and the preset's name is kept beside them so
+        // The bands are the preset's, and the preset's name is kept beside them so
         // a screen can say which one is in force. The two are written together because
         // bands without a name read as "custom" and a name without its bands is a label
         // over somebody else's curve.
@@ -478,8 +478,8 @@ fn set_output_filter(key: Key, name: &str, value: &str, settings: &mut AppSettin
             };
             settings.output_filter.equalizer.bands = bands.to_vec();
             value.clone_into(&mut settings.output_filter.equalizer.preset);
-            // Choosing a curve is asking to hear it (§37's own screen puts the preset
-            // under the switch), and a preset that changed nothing audible would read as
+            // Choosing a curve is asking to hear it (the screen puts the preset under
+            // the switch), and a preset that changed nothing audible would read as
             // a control that does not work.
             settings.output_filter.equalizer.enabled = true;
         }

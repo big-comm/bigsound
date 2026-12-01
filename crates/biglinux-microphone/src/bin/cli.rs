@@ -328,7 +328,9 @@ EXIT STATUS:
     15              Another program is changing the settings: nothing
                     changed, try again
     16              The settings are saved, but the microphones do not
-                    follow them yet; apply publishes them again",
+                    follow them yet; apply publishes them again
+    17              The settings file cannot be read: nothing changed;
+                    mend the file or move it away",
         version = env!("CARGO_PKG_VERSION"),
     );
 }
@@ -336,7 +338,7 @@ EXIT STATUS:
 fn dump_settings() -> ExitCode {
     let s = match AppSettings::load_strict() {
         Ok(settings) => settings,
-        Err(error) => return exit_with_error(&error.to_string()),
+        Err(error) => return settings_unreadable(&error),
     };
     match serde_json::to_string_pretty(&s) {
         Ok(json) => {
@@ -388,6 +390,20 @@ fn io_failed(error: &std::io::Error) -> ExitCode {
     exit_with(exit_code_of(error), &error.to_string())
 }
 
+/// Exit status of a settings file that cannot be read: no retry mends it, so
+/// the reconcile unit lists it in `RestartPreventExitStatus=`.
+const EXIT_SETTINGS_UNREADABLE: u8 = 17;
+
+/// `error` from [`AppSettings::load_strict`], with
+/// [`EXIT_SETTINGS_UNREADABLE`] when the file is damaged.
+fn settings_unreadable(error: &std::io::Error) -> ExitCode {
+    if error.kind() == std::io::ErrorKind::InvalidData {
+        exit_with(EXIT_SETTINGS_UNREADABLE, &error.to_string())
+    } else {
+        exit_with_error(&error.to_string())
+    }
+}
+
 fn exit_with_error(message: &str) -> ExitCode {
     exit_with(1, message)
 }
@@ -433,7 +449,7 @@ fn profile(verb: Option<String>, name: Option<String>) -> ExitCode {
         ("list", _) => {
             let settings = match AppSettings::load_strict() {
                 Ok(settings) => settings,
-                Err(error) => return exit_with_error(&error.to_string()),
+                Err(error) => return settings_unreadable(&error),
             };
             match serde_json::to_string(&profiles::list(&settings)) {
                 Ok(json) => {
@@ -655,7 +671,7 @@ fn level_range(args: &[String]) -> ExitCode {
     };
     let mut settings = match AppSettings::load_strict() {
         Ok(settings) => settings,
-        Err(error) => return exit_with_error(&error.to_string()),
+        Err(error) => return settings_unreadable(&error),
     };
     let entry = settings.mic_calibration.devices.entry(device).or_default();
     if let Some((low, high)) = bounds {
@@ -717,7 +733,7 @@ fn set_settings(pairs: &[String]) -> ExitCode {
     };
     let mut settings = match AppSettings::load_strict() {
         Ok(settings) => settings,
-        Err(error) => return exit_with_error(&error.to_string()),
+        Err(error) => return settings_unreadable(&error),
     };
     for (key, name, value) in &sets {
         if let Err(code) = set_key(*key, name, value, &mut settings) {
@@ -737,7 +753,7 @@ fn set_settings(pairs: &[String]) -> ExitCode {
 fn show_shared() -> ExitCode {
     let settings = match AppSettings::load_strict() {
         Ok(settings) => settings,
-        Err(error) => return exit_with_error(&error.to_string()),
+        Err(error) => return settings_unreadable(&error),
     };
     match serde_json::to_string(&shared_view(&settings)) {
         Ok(json) => {
@@ -757,7 +773,7 @@ fn render_shared(pairs: &[String]) -> ExitCode {
     };
     let mut settings = match AppSettings::load_strict() {
         Ok(settings) => settings,
-        Err(error) => return exit_with_error(&error.to_string()),
+        Err(error) => return settings_unreadable(&error),
     };
     for (key, name, value) in &sets {
         if let Err(code) = set_key(*key, name, value, &mut settings) {
@@ -839,7 +855,7 @@ fn chain_sets(pairs: &[String]) -> Result<Vec<(Key, &str, &str)>, ExitCode> {
 fn show_chains(keys: &[String]) -> ExitCode {
     let settings = match AppSettings::load_strict() {
         Ok(settings) => settings,
-        Err(error) => return exit_with_error(&error.to_string()),
+        Err(error) => return settings_unreadable(&error),
     };
     let chains = match bigsound_core::state_files::microphone_chains_strict() {
         Ok(chains) => chains,
@@ -869,7 +885,7 @@ fn show_chains(keys: &[String]) -> ExitCode {
 fn print_status() -> ExitCode {
     let settings = match AppSettings::load_strict() {
         Ok(settings) => settings,
-        Err(error) => return exit_with_error(&error.to_string()),
+        Err(error) => return settings_unreadable(&error),
     };
     let result = biglinux_microphone::services::reconcile::status(&settings);
     println!("{result}");
@@ -895,7 +911,7 @@ fn reconcile_saved_locked() -> ExitCode {
     };
     let mut settings = match AppSettings::load_strict() {
         Ok(settings) => settings,
-        Err(error) => return exit_with_error(&error.to_string()),
+        Err(error) => return settings_unreadable(&error),
     };
     match apply_settings(&mut settings) {
         Ok(()) => {

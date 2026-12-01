@@ -53,6 +53,7 @@ BigSound's mirror, which WirePlumber's script plays.
 | 14 | `voice-print record` was cancelled; the earlier voice stays |
 | 15 | Another program holds the lock of the settings: nothing changed, try again |
 | 16 | The settings are saved, but the microphones do not follow them yet; `apply` publishes them again |
+| 17 | The settings file cannot be read: nothing changed; mend the file or move it away |
 
 ## The keys `set` writes
 

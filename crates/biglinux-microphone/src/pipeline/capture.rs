@@ -197,7 +197,7 @@ fn voxlock_controls(nr: &NoiseReductionConfig, gate: bool, lead: u32) -> [(&'sta
 /// while the settings ask for nothing, else the voice graph of the chosen
 /// model, with VoxLock after it for Only my voice or alone while the noise
 /// filter is off, with every control of [`params`] the graph has and
-/// VoxLock's, and in `canceler` the controls that take other values while
+/// VoxLock's, and in `canceller` the controls that take other values while
 /// the graph runs after the echo canceler. Only my voice while VoxLock lacks
 /// `missing` plays without it, and the entry's [`FALLBACK`] tells which (see
 /// [`Missing::word`]).

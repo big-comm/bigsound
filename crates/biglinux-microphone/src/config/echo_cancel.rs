@@ -8,18 +8,18 @@
 //! The mode is user-facing; the experimental GTCRN controls are explicit CLI
 //! options.
 //!
-//! §78 asks for the choice to be contextual rather than a switch: cancellation is
+//! The choice is contextual rather than a switch: cancellation is
 //! worth its cost when the microphone can hear the speakers, and worth nothing when
 //! the sound is going to headphones. So the mode, automatic by default, is a rule
 //! about which state to be in; the script, which sees the output in use, applies
-//! it, and tells whether the canceler runs in the `canceler` runtime entry. A
+//! it, and tells whether the canceler runs in the `canceller` runtime entry. A
 //! settings file of an older release holds an `enabled` flag that whoever applied
 //! the rule wrote; it is read only to keep an explicit off (see
 //! `AppSettings::load_from_strict`).
 
 use serde::{Deserialize, Serialize};
 
-/// What somebody asked for (§78).
+/// What somebody asked for.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EchoMode {
     /// Cancel when the microphone can hear the speakers, and not otherwise.
@@ -58,7 +58,7 @@ impl EchoMode {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EchoCancelConfig {
-    /// What was asked for (§78). Defaulted, so a settings file written before this
+    /// What was asked for. Defaulted, so a settings file written before this
     /// existed loads as automatic rather than failing and taking the rest with it.
     pub mode: EchoMode,
     /// Experimental worker; disabled until callback/corpus acceptance.
