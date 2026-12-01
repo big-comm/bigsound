@@ -200,6 +200,9 @@
 -- while it is marked. A crash in the Voz filter's chain takes WirePlumber
 -- down too: its loads and starts count as VOICE_CANARY, two left when it
 -- loads mark its noise model, and no chain holding a marked plugin loads.
+-- VoxLock is judged first, once a run before any graph loads: two of its
+-- starts left mark it, and every other count goes with its mark (see
+-- blame_voxlock).
 --
 -- Everything is tracked by object.serial, which PipeWire never reuses, and
 -- the node id is read when the node is added: a removed node no longer
@@ -346,6 +349,8 @@ if not same_pipewire or last_run.graph ~= GRAPH_KEY then
 end
 -- labels whose start this run counted
 local armed = {}
+-- Whether this run judged VoxLock's starts (see blame_voxlock).
+local voxlock_judged = false
 
 local ECHO_CANCEL = "echo-cancel"
 local CANCELER = "canceller"
@@ -760,23 +765,33 @@ local function save_canary ()
   end
 end
 
--- Mark failed the first plugin of `labels` whose last two starts did not
--- run cleanly (see the top), unless this run counted one; its label.
--- VOXLOCK comes first wherever the graph holds it: the optional plugin,
--- and the heaviest, whose crash most likely means a processor short of
--- what it needs, where the denoiser before it runs on every microphone.
--- The crashes are blamed on that plugin alone, so the starts they counted
--- for the graph's other plugins go with its mark.
-local function canary_fault (labels)
-  local suspects = {}
-  for _, label in ipairs (labels) do
-    if label == VOXLOCK then
-      table.insert (suspects, 1, label)
-    else
-      table.insert (suspects, label)
-    end
+-- Mark VoxLock failed when its last two starts did not run cleanly (see
+-- the top), once a run and before any graph loads, so a graph without it
+-- that holds the denoiser it follows is not blamed in its place. It goes
+-- first: the optional plugin, and the heaviest, whose crash most likely
+-- means a processor short of what it needs, where the denoiser runs on
+-- every microphone. The crashes are blamed on it alone, so every start
+-- they counted goes with its mark.
+local function blame_voxlock ()
+  if voxlock_judged then
+    return
   end
-  for _, label in ipairs (suspects) do
+  voxlock_judged = true
+  if (tonumber (starts [VOXLOCK]) or 0) < 2 then
+    return
+  end
+  log:warning ("plugin " .. VOXLOCK .. " stopped twice before running cleanly: marked failed")
+  devices:set (FAULT .. VOXLOCK, "1")
+  starts = {}
+  save_canary ()
+end
+
+-- Mark failed the first plugin of `labels` whose last two starts did not
+-- run cleanly (see the top), unless this run counted one; its label. The
+-- crashes are blamed on that plugin alone, so the starts they counted for
+-- the graph's other plugins go with its mark.
+local function canary_fault (labels)
+  for _, label in ipairs (labels) do
     if not armed [label] and (tonumber (starts [label]) or 0) >= 2 then
       log:warning ("plugin " .. label .. " stopped twice before running cleanly: marked failed")
       devices:set (FAULT .. label, "1")
@@ -1346,6 +1361,7 @@ end
 
 local function sync (source)
   if devices ~= nil then
+    blame_voxlock ()
     local on = devices:get ("enabled") == "true"
     for key, node in pairs (nodes) do
       if node.microphone then
