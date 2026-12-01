@@ -582,7 +582,9 @@ writes both outputs to `device-controls.json` and links the player that
 follows the output in use to both in `pw-dump`. The card then says "Playing
 on 2 places", with a volume for each and Fix the sync, whose +40 ms
 reaches the file, and the sidebar says "2 places"; Back to one place only
-plays on the speakers alone again and keeps the sync.
+plays on the speakers alone again and keeps the sync. With the check boxes
+open, the output in use changing outside the window keeps the speakers
+checked beside the new one, and nothing plays until asked.
 
 On the mixer pages it acts through AT-SPI, as a screen reader does, and
 checks each effect in `pw-dump`: the volume of a socket at 120 % and the

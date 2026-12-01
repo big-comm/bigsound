@@ -614,16 +614,31 @@ impl DeviceHead {
         button
     }
 
-    /// The check boxes of the outputs.
+    /// The check boxes of the outputs. The list comes anew as outputs come,
+    /// go or change places, the page open or not: an output checked before
+    /// stays checked, as do the one in use and those playing together.
     fn list_several(self: &Rc<Self>, several: &Several, listed: &[Listed]) {
+        let kept: Vec<String> = several
+            .checks
+            .borrow()
+            .iter()
+            .filter(|(_, check)| check.is_active())
+            .map(|(listed, _)| listed.node_name.clone())
+            .collect();
         while let Some(child) = several.list.first_child() {
             several.list.remove(&child);
         }
+        let together = self.together.borrow();
         let mut checks = Vec::new();
         for each in listed {
             let check = gtk::CheckButton::builder()
                 .child(&choice_content(each, None))
                 .css_classes(["picker-check"])
+                .active(
+                    each.in_use
+                        || kept.contains(&each.node_name)
+                        || together.contains(&each.node_name),
+                )
                 .build();
             check.update_property(&[
                 gtk::accessible::Property::Label(&each.name),
