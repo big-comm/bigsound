@@ -965,10 +965,14 @@ def microphone_calibration(gui, work):
                              timeout=40)
     assert alone.returncode == 1, (alone.stdout, alone.stderr)
     # How the fake card's pass fails depends on how busy the session is, so
-    # the journey checks the dialog shows the command line's own cause.
-    causes = ('no speech was heard; nothing was saved', 'the microphone sent no audio',
-              'microphone or meter changed during calibration', 'microphone audio stalled for 3 seconds')
-    assert alone.stderr.strip().removeprefix('error: ') in causes, alone.stderr
+    # the journey checks the dialog shows the command line's own cause, in
+    # the person's words.
+    words = {'no speech was heard; nothing was saved': 'Nenhuma voz foi ouvida enquanto ele escutava',
+             'the microphone sent no audio': 'O microfone não enviou som',
+             'microphone or meter changed during calibration': 'O microfone mudou enquanto ele escutava',
+             'microphone audio stalled for 3 seconds': 'O som do microfone parou por 3 segundos'}
+    assert alone.stderr.strip().removeprefix('error: ') in words, alone.stderr
+    causes = tuple(words.values())
     gui.view('microphones-view')
     if not pressed('Mais configurações de Microfone interno', 'toggle button'):
         press('Mais configurações de Microfone interno', 'toggle button')

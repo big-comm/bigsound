@@ -1674,6 +1674,27 @@ msgstr "Confira se o microfone certo está escolhido e tente de novo, falando no
 msgid "The microphone app stopped without saying why"
 msgstr "O programa do microfone parou sem dizer por quê"
 
+msgid "The microphone sent no sound"
+msgstr "O microfone não enviou som"
+
+msgid "The microphone's sound stopped for 3 seconds"
+msgstr "O som do microfone parou por 3 segundos"
+
+msgid "The microphone changed while it listened"
+msgstr "O microfone mudou enquanto ele escutava"
+
+msgid "The microphone app could not adjust the volume"
+msgstr "O programa do microfone não conseguiu ajustar o volume"
+
+msgid "The microphone app refused the change."
+msgstr "O programa do microfone recusou a mudança."
+
+msgid "No voice is recorded"
+msgstr "Nenhuma voz gravada"
+
+msgid "{file} cannot be read, so nothing changed: fix the file or move it away."
+msgstr "Não é possível ler {file}, então nada mudou: corrija o arquivo ou tire-o do lugar."
+
 msgid "The microphone app printed no result"
 msgstr "O programa do microfone não deu resultado"
 

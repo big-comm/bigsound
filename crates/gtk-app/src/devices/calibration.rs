@@ -225,10 +225,22 @@ fn outcome(succeeded: bool, stdout: &str, stderr: &str) -> Result<(), String> {
         return Err(tr("No voice was heard while it listened"));
     }
     if !succeeded {
-        return Err(if said.is_empty() {
-            tr("The microphone app stopped without saying why")
-        } else {
-            said.to_owned()
+        // The causes biglinux-microphone's calibration words; its other
+        // words go to the log.
+        return Err(match said {
+            "" => tr("The microphone app stopped without saying why"),
+            "no speech was heard; nothing was saved" => tr("No voice was heard while it listened"),
+            "the microphone sent no audio" => tr("The microphone sent no sound"),
+            "microphone audio stalled for 3 seconds" => {
+                tr("The microphone's sound stopped for 3 seconds")
+            }
+            "microphone or meter changed during calibration" => {
+                tr("The microphone changed while it listened")
+            }
+            _ => {
+                eprintln!("bigsound-app: adjusting the volume: {said}");
+                tr("The microphone app could not adjust the volume")
+            }
         });
     }
     if printed["heard_speech"] == true {
@@ -495,10 +507,30 @@ mod tests {
             ),
             Err("No voice was heard while it listened".to_owned())
         );
-        assert_eq!(
-            outcome(false, "", "error: microphone audio stalled for 3 seconds\n"),
-            Err("microphone audio stalled for 3 seconds".to_owned())
-        );
+        // biglinux-microphone's agc/calibration.rs words these causes.
+        for (said, shown) in [
+            (
+                "microphone audio stalled for 3 seconds",
+                "The microphone's sound stopped for 3 seconds",
+            ),
+            (
+                "the microphone sent no audio",
+                "The microphone sent no sound",
+            ),
+            (
+                "microphone or meter changed during calibration",
+                "The microphone changed while it listened",
+            ),
+            (
+                "settings lock: Resource busy",
+                "The microphone app could not adjust the volume",
+            ),
+        ] {
+            assert_eq!(
+                outcome(false, "", &format!("error: {said}\n")),
+                Err(shown.to_owned())
+            );
+        }
         assert_eq!(
             outcome(false, "", ""),
             Err("The microphone app stopped without saying why".to_owned())
