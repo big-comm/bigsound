@@ -202,6 +202,10 @@ fn core_survives_pipewire_restart() {
     // Scenario J: the server goes away and comes back. The old ids are handed
     // out again to different objects, so the reading has to be rebuilt and not
     // merged.
+    let (_, signal) = bigsound_audio::stopper();
+    let watching =
+        std::thread::spawn(move || bigsound_audio::watch_health(Duration::from_secs(60), signal));
+    std::thread::sleep(Duration::from_millis(200));
     assert_eq!(private_pipewire(), daemon_pid);
     let killed = Command::new("kill")
         .arg(daemon_pid.to_string())
@@ -215,6 +219,11 @@ fn core_survives_pipewire_restart() {
     wait_for(&audio, "the outage to be reported", |event| {
         matches!(event, AudioEvent::Unavailable { .. }).then_some(())
     });
+    let measured = watching.join().expect("the watch does not panic");
+    assert!(
+        measured.is_err(),
+        "a window the server left is no measurement: {measured:?}"
+    );
 
     let _daemon = pipewire_again();
 

@@ -356,7 +356,7 @@ pub enum AudioCommand {
 /// Spelled out rather than pulled from `libc`, which this crate does not depend
 /// on and would not gain anything else from. The value is the same everywhere
 /// Linux runs.
-const NO_SUCH_OBJECT: i32 = 2;
+pub(crate) const NO_SUCH_OBJECT: i32 = 2;
 
 /// How long to wait before dialing a server that is not there, the first time.
 ///
