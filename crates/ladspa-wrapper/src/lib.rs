@@ -47,6 +47,9 @@ use std::path::PathBuf;
 
 // LADSPA flag constants
 
+// Kept though a panic writes the fault file once, on the audio thread: that
+// is the instance failing, and every run after it only copies, which is what
+// a host schedules by.
 const LADSPA_PROPERTY_HARD_RT_CAPABLE: i32 = 0x4;
 
 const LADSPA_PORT_INPUT: i32 = 0x1;
