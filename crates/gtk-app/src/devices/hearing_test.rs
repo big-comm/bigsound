@@ -14,6 +14,7 @@ use big_gtk_kit::dialog::Dialog;
 use bigsound_audio::{AudioCommand, GlobalId, Graph, Node, Volume, channel_abbreviation};
 use bigsound_core::correction::{HEARING_HZ, Hearing, THRESHOLD_DB};
 use bigsound_core::state::State;
+use gtk::glib;
 use gtk::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
@@ -461,7 +462,7 @@ impl HearingTest {
 
     /// The person hears the tone: keep its level, and go to the next tone,
     /// or apply what the test found.
-    fn heard(&self, run: &Run) {
+    fn heard(self: &Rc<Self>, run: &Run) {
         let step = run.step.get();
         run.thresholds.borrow_mut()[step / HEARING_HZ.len()][step % HEARING_HZ.len()] =
             run.level_db.get();
@@ -473,12 +474,32 @@ impl HearingTest {
         let [left_db, right_db] = *run.thresholds.borrow();
         let hearing = Hearing { left_db, right_db };
         run.over.set(true);
-        // The write publishes the output's entry from the files, the new
-        // correction in it, which ends the neutral chain.
-        let command = Command::Correct(Correction::Hearing(Some(hearing)));
-        crate::client::send(&self.client, &self.row, command);
         run.dialog.close();
-        crate::announce(&self.start, &tr("Adjusted to your hearing"));
+        let Some(client) = self.client.upgrade() else {
+            return;
+        };
+        let test = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            // The write publishes the output's entry from the files, the new
+            // correction in it, which ends the neutral chain; a refused one
+            // leaves it, so the files' entry plays again.
+            let command = Command::Correct(Correction::Hearing(Some(hearing)));
+            let done = client.call(vec![command]).await;
+            let Some(test) = test.upgrade() else {
+                return;
+            };
+            match done {
+                Ok(()) => crate::announce(&test.start, &tr("Adjusted to your hearing")),
+                Err(error) => {
+                    test.restore();
+                    crate::show_error(
+                        &test.start,
+                        &tr("Could not apply the change"),
+                        &crate::cause(&error),
+                    );
+                }
+            }
+        });
     }
 
     /// Stop the test, saying why.

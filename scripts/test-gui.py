@@ -1706,6 +1706,22 @@ def hearing_test(gui, work):
     gui.view('output-view')
     press('Mais configurações de Alto-falantes', 'toggle button')
     wait_for(lambda: accessible('Ajustar à minha audição', 'label'), 'Adjust to my hearing in More settings')
+    # Another program holds the files' lock as the last tone is heard: the
+    # write is refused and the output plays as its files hold it again.
+    press('Testar minha audição com Alto-falantes', 'button')
+    press('Começar o teste', 'button')
+    wait_for(lambda: entry()['params']['hrtf_l:Gain 1'] == 1.0, 'the neutral chain during the test')
+    for number in range(2, 13):
+        press('Estou ouvindo', 'button')
+        wait_for(lambda number=number: accessible(f'Tom {number} de 12', 'label'), f'tone {number}')
+    with (work / 'config/bigsound/.lock').open('a', encoding='utf-8') as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        press('Estou ouvindo', 'button')
+        said = 'Outro programa está alterando as configurações do BigSound há 5 segundos, então nada mudou. Tente de novo.'
+        wait_for(lambda: accessible(said, 'label'), 'the refused write said')
+    wait_for(lambda: entry()['params']['hrtf_l:Gain 1'] == played, 'the chain as the files hold it after a refusal')
+    assert kept() is None, kept()
+    press('Fechar', 'button')
     press('Testar minha audição com Alto-falantes', 'button')
     wait_for(lambda: accessible('Começar o teste', 'button'), 'the test dialog')
     assert accessible('Isto não é um exame médico: equilibra o que cada ouvido escuta com estes fones '
