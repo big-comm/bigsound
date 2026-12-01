@@ -318,7 +318,10 @@ fn set_setting(building: &Building, key: &str, value: bool) {
 /// Take stream `node` off the server; any other node stays.
 fn end(building: &Building, node: GlobalId) {
     let stream = building.graph.borrow().node(node).is_some_and(|node| {
-        matches!(node.kind, NodeKind::PlaybackStream | NodeKind::CaptureStream)
+        matches!(
+            node.kind,
+            NodeKind::PlaybackStream | NodeKind::CaptureStream
+        )
     });
     if !stream {
         log::warn!("audio: {node} is no stream, left as it is");
