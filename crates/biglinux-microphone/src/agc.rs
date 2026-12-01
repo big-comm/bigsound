@@ -257,6 +257,7 @@ fn watch_settings(wake: mpsc::Sender<Wake>) -> std::io::Result<()> {
     };
     std::fs::create_dir_all(dir)?;
     let name = name.as_bytes().to_vec();
+    let folder = dir.to_path_buf();
     let dir = std::ffi::CString::new(dir.as_os_str().as_bytes())?;
     // SAFETY: inotify_init1 takes only flags; a non-negative result is a new
     // descriptor this function owns.
@@ -266,11 +267,12 @@ fn watch_settings(wake: mpsc::Sender<Wake>) -> std::io::Result<()> {
     }
     // SAFETY: `fd` was just opened and is owned by nothing else.
     let mut events = unsafe { std::fs::File::from_raw_fd(fd) };
-    // SAFETY: `fd` is a live inotify descriptor and `dir` a NUL-terminated path.
-    if unsafe {
-        libc::inotify_add_watch(fd, dir.as_ptr(), libc::IN_CLOSE_WRITE | libc::IN_MOVED_TO)
-    } < 0
-    {
+    // SAFETY: `fd` is a live inotify descriptor for the thread's life and
+    // `dir` a NUL-terminated path.
+    let add_watch = move || unsafe {
+        libc::inotify_add_watch(fd, dir.as_ptr(), libc::IN_CLOSE_WRITE | libc::IN_MOVED_TO) >= 0
+    };
+    if !add_watch() {
         return Err(std::io::Error::last_os_error());
     }
     std::thread::Builder::new()
@@ -279,9 +281,21 @@ fn watch_settings(wake: mpsc::Sender<Wake>) -> std::io::Result<()> {
             // Room for several events; each is a 16-byte header and its name.
             let mut buffer = [0_u8; 4096];
             while let Ok(read) = events.read(&mut buffer) {
-                if names_in(&buffer[..read]).any(|changed| changed == name.as_slice())
-                    && wake.send(Wake::Settings).is_err()
-                {
+                let mut changed = false;
+                let mut gone = false;
+                for (mask, file) in events_in(&buffer[..read]) {
+                    changed |= file == name.as_slice();
+                    gone |= mask & libc::IN_IGNORED != 0;
+                }
+                // The folder went, and its watch with it: watch the one made
+                // in its place, whose settings are new.
+                if gone {
+                    while std::fs::create_dir_all(&folder).is_err() || !add_watch() {
+                        std::thread::sleep(Duration::from_secs(1));
+                    }
+                    changed = true;
+                }
+                if changed && wake.send(Wake::Settings).is_err() {
                     return;
                 }
             }
@@ -289,15 +303,19 @@ fn watch_settings(wake: mpsc::Sender<Wake>) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The file names in a buffer of `struct inotify_event` records.
-fn names_in(buffer: &[u8]) -> impl Iterator<Item = &[u8]> {
+/// The mask and file name of each `struct inotify_event` record in a buffer.
+fn events_in(buffer: &[u8]) -> impl Iterator<Item = (u32, &[u8])> {
     let mut rest = buffer;
     std::iter::from_fn(move || {
         let header = rest.get(..16)?;
+        let mask = u32::from_ne_bytes(header[4..8].try_into().ok()?);
         let len = u32::from_ne_bytes(header[12..16].try_into().ok()?) as usize;
         let name = rest.get(16..16 + len)?;
         rest = &rest[16 + len..];
-        Some(name.split(|byte| *byte == 0).next().unwrap_or_default())
+        Some((
+            mask,
+            name.split(|byte| *byte == 0).next().unwrap_or_default(),
+        ))
     })
 }
 
@@ -748,6 +766,9 @@ fn drive(
     let settings = AppSettings::load_strict().map_err(|e| e.to_string())?;
     let Some(window) = calibration_for(&settings, &source.node_name).and_then(|d| d.window())
     else {
+        // Another microphone has a window, this one none: nothing to do
+        // until the default or the settings change.
+        let _ = wakes.recv();
         return Ok(());
     };
     let meter = watch
@@ -805,9 +826,9 @@ mod tests {
             field.resize(padded, 0);
             buffer.extend(field);
         }
-        let names: Vec<&[u8]> = names_in(&buffer).collect();
+        let names: Vec<&[u8]> = events_in(&buffer).map(|(_, name)| name).collect();
         assert_eq!(names, [&b"settings.json.tmp"[..], b"settings.json"]);
-        assert_eq!(names_in(&buffer[..20]).count(), 0);
+        assert_eq!(events_in(&buffer[..20]).count(), 0);
     }
 
     /// The journey a pass exists for: a webcam left at 30% whose voice arrives at -45 dBFS when the
