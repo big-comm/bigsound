@@ -61,8 +61,8 @@ pub(crate) struct Meter {
     // rather than the borrowed box, because a tap outlives the call that
     // started it and shares the connection's core.
     _listener: pw::stream::StreamListener<Tap>,
-    // A listener of its own, so the main thread's format callback never
-    // touches what the realtime thread holds.
+    // A listener of its own for the format, which hands the rate to the
+    // tap through an atomic.
     #[cfg(feature = "spectrum")]
     _format: pw::stream::StreamListener<()>,
     _stream: pw::stream::StreamRc,
@@ -124,9 +124,10 @@ impl Meter {
         stream.connect(
             spa::utils::Direction::Input,
             None,
-            pw::stream::StreamFlags::AUTOCONNECT
-                | pw::stream::StreamFlags::MAP_BUFFERS
-                | pw::stream::StreamFlags::RT_PROCESS,
+            // Not RT_PROCESS: each quantum is handed to this connection's
+            // thread, so sending a level never takes a lock on the audio
+            // thread, and a late reader costs only its own meter.
+            pw::stream::StreamFlags::AUTOCONNECT | pw::stream::StreamFlags::MAP_BUFFERS,
             &mut [pod],
         )?;
 
@@ -141,7 +142,7 @@ impl Meter {
 }
 
 impl Tap {
-    /// One quantum, on the realtime thread: track the peak and feed the
+    /// One quantum, on the connection's thread: track the peak and feed the
     /// spectrum, and send them up at most every [`AT_MOST`].
     fn take_level(&mut self, stream: &pw::stream::Stream) {
         let Some(mut buffer) = stream.dequeue_buffer() else {
@@ -166,8 +167,7 @@ impl Tap {
         }
         self.sent_at = Instant::now();
         let peak = std::mem::take(&mut self.peak);
-        // Never block the audio thread on a reader that is behind: a
-        // level is worth nothing a moment later anyway.
+        // Fails only once nobody reads: a level is worth nothing then.
         let _ = self.levels.try_send(crate::AudioEvent::Level {
             node: self.node,
             peak,
@@ -302,7 +302,7 @@ pub fn peak_dbfs(peak: f32) -> f32 {
 /// mark latches once a [`crate::AudioEvent::Level`] reports a peak at
 /// [`CLIP_LEVEL`] or above, and stays until the reader resets it.
 ///
-/// Nothing on the realtime path changes for it: each level carries the
+/// Nothing on the metering path changes for it: each level carries the
 /// loudest sample since the last one, so no full-scale sample escapes the
 /// mark, and no timer runs for it.
 #[derive(Debug, Default)]
