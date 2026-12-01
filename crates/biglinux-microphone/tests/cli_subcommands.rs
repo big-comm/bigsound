@@ -52,6 +52,25 @@ fn help_subcommand_lists_known_commands() {
 }
 
 #[test]
+fn help_names_every_set_key() {
+    let dir = tempdir().unwrap();
+    let refused = run(&["set"], dir.path());
+    let stderr = String::from_utf8_lossy(&refused.stderr);
+    let (_, keys) = stderr.split_once("Keys: ").expect("set lists its keys");
+    let help = String::from_utf8_lossy(&run(&["help"], dir.path()).stdout).into_owned();
+    let (_, entry) = help.split_once("\n    set <key>").expect("help has set");
+    let (entry, _) = entry
+        .split_once("\n    status")
+        .expect("status follows set");
+    let named: Vec<&str> = entry
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+        .collect();
+    for key in keys.trim().split(", ") {
+        assert!(named.contains(&key), "set's help misses `{key}`:\n{entry}");
+    }
+}
+
+#[test]
 fn unknown_subcommand_exits_with_failure() {
     let dir = tempdir().unwrap();
     let out = run(&["does-not-exist"], dir.path());

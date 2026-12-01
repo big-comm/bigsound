@@ -302,9 +302,16 @@ COMMANDS:
                     recorded, see voice-print. voice-gate is on/off for the chosen model and
                     voice-gate-depth takes 1 to 60 dB, voice-sensitivity
                     1 (keeps quiet voices) to 5 (mutes more noise).
-                    On/off keys: compressor, deesser, mic-equalizer.
+                    silence-curve takes 10 dB values separated by commas,
+                    or off. DFN3's tuning: dfn-post-filter 0 to 1,
+                    dfn-snr-gate -40 to 0 dB or auto, dfn-startup-mute
+                    0 to 1000 ms. On/off keys: compressor, deesser,
+                    mic-equalizer, the echo canceler's experimental
+                    echo-async-delay, echo-track-delay, echo-hb-guard and
+                    echo-reference-bypass, and output-filter-notice.
                     mic-eq-preset (mic) and eq-preset (output) take a
                     preset's name; another word is refused with the names.
+                    mic-eq-bands takes 10 dB values separated by commas.
                     BigSound's voice filter keeps its own output-model,
                     output-intensity (0 to 100) and output-channels
                     (stereo or mono); they apply without disconnecting
