@@ -273,7 +273,7 @@ pub fn load_profiles() -> HashMap<String, Profile> {
             };
             if !listable_name(&p.name) {
                 warn(&format!(
-                    "ignoring {}: its name is empty, longer than {NAME_BYTES_LIMIT} bytes \
+                    "ignoring {}: its name is empty or only spaces, longer than {NAME_BYTES_LIMIT} bytes \
                      or has control characters",
                     path.display()
                 ));

@@ -205,7 +205,7 @@ bigsound profile delete "Filmes"
 Os perfis ficam em `/usr/share/bigsound/profiles/` e em
 `~/.config/bigsound/profiles/` (ou `$XDG_CONFIG_HOME/bigsound/profiles/`).
 Um perfil seu com o mesmo nome de um incluído toma o lugar dele.
-Um arquivo cujo `name` é vazio, tem um caractere de controle ou passa de
+Um arquivo cujo `name` é vazio ou só espaços, tem um caractere de controle ou passa de
 256 bytes fica de fora, com um aviso; a janela e o `profile save` aceitam
 nomes de até 64 caracteres sem espaços nas pontas.
 
