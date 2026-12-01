@@ -103,6 +103,30 @@ fn doctor_exits_one_on_failures() {
     assert_eq!(out.status.code(), Some(1), "{stdout}");
 }
 
+/// The routing script WirePlumber would take from the user's data folder,
+/// wherever XDG_DATA_HOME puts it, is named.
+#[test]
+fn doctor_finds_script_override() {
+    let dir = tempdir().unwrap();
+    let scripts = dir.path().join("data/wireplumber/scripts/biglinux");
+    std::fs::create_dir_all(&scripts).unwrap();
+    let copy = scripts.join("echo-cancel-routing.lua");
+    std::fs::write(&copy, "-- a stale copy\n").unwrap();
+    let program = cli_path();
+    let out = BigSubprocessSpec::builder()
+        .program(program.clone())
+        .arg("doctor")
+        .env("XDG_CONFIG_HOME", dir.path())
+        .env("XDG_DATA_HOME", dir.path().join("data"))
+        .env_inherit(false)
+        .allow_list([program])
+        .build()
+        .run()
+        .expect("failed to spawn cli");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains(&copy.display().to_string()), "{stdout}");
+}
+
 /// A watch of no time would disarm the probe's timer and run until a
 /// signal: it is refused before PipeWire is reached.
 #[test]

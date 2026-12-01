@@ -23,8 +23,8 @@ use bigsound_core::metadata::{CANCELER, CLEANING, ECHO_CANCEL, Hosted, VOICE_FIL
 
 const EC_NODE_TAG: &str = "\"echo-cancel-source\"";
 const WP_PACKAGED_LUA: &str = "/usr/share/wireplumber/scripts/biglinux/echo-cancel-routing.lua";
-const WP_USER_LUA_RELATIVE: &str =
-    ".local/share/wireplumber/scripts/biglinux/echo-cancel-routing.lua";
+/// Under the user's data folder, which WirePlumber searches before the system's.
+const WP_USER_LUA_RELATIVE: &str = "wireplumber/scripts/biglinux/echo-cancel-routing.lua";
 
 /// Where WirePlumber loads a user-local override of the AEC routing
 /// script from. Anything in this path silently shadows the packaged
@@ -32,8 +32,7 @@ const WP_USER_LUA_RELATIVE: &str =
 /// nothing on a developer's machine.
 #[must_use]
 pub fn user_local_wp_script_override() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")?;
-    let path = PathBuf::from(home).join(WP_USER_LUA_RELATIVE);
+    let path = big_os_kit::settings::data_home_checked()?.join(WP_USER_LUA_RELATIVE);
     if path.is_file() { Some(path) } else { None }
 }
 
@@ -269,7 +268,7 @@ fn aec_reference_state(link_dump: &str) -> AecReference {
     AecReference::Missing
 }
 
-/// Detect a stale `~/.local/share/wireplumber/scripts/biglinux/` copy
+/// Detect a stale `$XDG_DATA_HOME/wireplumber/scripts/biglinux/` copy
 /// that masks the packaged routing hook. WirePlumber's base-dirs
 /// lookup picks the user copy first, so a stale copy here prevents the
 /// packaged script installed by pacman from running.
