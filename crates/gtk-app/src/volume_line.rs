@@ -193,6 +193,7 @@ impl VolumeLine {
         self.node.set(node);
         self.mute.set_sensitive(volume.is_some());
         self.scale.set_sensitive(volume.is_some());
+        self.percent.set_sensitive(volume.is_some());
         self.muted.set(volume.is_some_and(|volume| volume.muted));
         self.updating.set(true);
         if let Some(volume) = volume {

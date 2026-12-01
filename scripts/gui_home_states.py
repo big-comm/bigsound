@@ -306,6 +306,8 @@ def pipewire_stopped(gui, systemd, work):
     # No output to change the volume of: none kept from the last one.
     volume = wait_for(lambda: accessible('Volume', 'slider'), "Listen's volume named without an output")
     assert volume.get_value_iface().get_current_value() == 0, volume.get_value_iface().get_current_value()
+    # A number typed with no output would move the resting slider.
+    assert not sensitive('Volume, em porcentagem', 'text'), 'the volume number rests with the slider'
     captures.append(gui.shot('listen-service-stopped'))
     gui.view('home-view')
     systemd.fail = True
