@@ -146,6 +146,9 @@ pub struct GainPolicy {
     speech_time: f64,
     /// Seconds since the last frame of trusted speech; infinite until the first.
     since_trusted: f64,
+    /// The gain the last trusted frame asked for, which the frames between
+    /// syllables keep walking toward.
+    trusted_request: Option<f64>,
     manual_hold: bool,
     settle_until: f64,
 }
@@ -171,6 +174,7 @@ impl GainPolicy {
             time: 0.0,
             speech_time: 0.0,
             since_trusted: f64::INFINITY,
+            trusted_request: None,
             manual_hold: false,
             settle_until: 0.0,
         })
@@ -187,6 +191,7 @@ impl GainPolicy {
     pub fn interrupt_tracking(&mut self) {
         self.speech_time = 0.0;
         self.since_trusted = f64::INFINITY;
+        self.trusted_request = None;
     }
 
     /// Bind the software integrator to the actual external actuator window.
@@ -325,19 +330,8 @@ impl GainPolicy {
 
     /// Walk the gain toward the level the target asks for, at a rate that grows
     /// with how far outside the comfort zone the error sits.
-    fn track(&mut self, features: &Features, dt: f64) -> Decision {
+    fn track(&mut self, requested: f64, dt: f64) -> Decision {
         let c = self.config;
-        // The adapter defines its speech-level statistic and matching target. Do
-        // not add another averaging stage here. The source AGC supplies a robust
-        // primary peak reference; the optional current-peak guard handles
-        // outliers.
-        let mut requested = c.target_speech_dbfs - features.speech_dbfs;
-        // Only refuse to amplify noise somebody will actually hear. With a
-        // denoiser downstream the raw floor is not what leaves the chain, and
-        // judging it there blocks every microphone whose own converter hisses.
-        if let Some(ceiling) = c.noise_ceiling_dbfs {
-            requested = requested.min(ceiling - features.noise_dbfs);
-        }
         let desired = requested.clamp(c.min_digital_db, c.max_boost_db);
         let delta = desired - self.gain_db;
         // Non-linear rate law: the further the level sits outside the comfort
@@ -396,7 +390,36 @@ impl GainPolicy {
         if self.since_trusted > self.config.track_release_s {
             return Ok(self.steady("frozen_no_trusted_speech"));
         }
-        Ok(self.track(features, dt))
+        // A frame between syllables is no evidence of its own: its floor or
+        // level must not turn the walk around.
+        let requested = if let (false, Some(request)) = (trusted_speech, self.trusted_request) {
+            request
+        } else {
+            let request = self.requested(features);
+            if trusted_speech {
+                self.trusted_request = Some(request);
+            }
+            request
+        };
+        Ok(self.track(requested, dt))
+    }
+
+    /// The gain that brings `features`' speech to the target, short of
+    /// amplifying a noise floor past the ceiling.
+    fn requested(&self, features: &Features) -> f64 {
+        let c = self.config;
+        // The adapter defines its speech-level statistic and matching target. Do
+        // not add another averaging stage here. The source AGC supplies a robust
+        // primary peak reference; the optional current-peak guard handles
+        // outliers.
+        let requested = c.target_speech_dbfs - features.speech_dbfs;
+        // Only refuse to amplify noise somebody will actually hear. With a
+        // denoiser downstream the raw floor is not what leaves the chain, and
+        // judging it there blocks every microphone whose own converter hisses.
+        match c.noise_ceiling_dbfs {
+            Some(ceiling) => requested.min(ceiling - features.noise_dbfs),
+            None => requested,
+        }
     }
 
     /// Whether this frame is a voice the controller may follow.

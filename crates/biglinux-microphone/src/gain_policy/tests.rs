@@ -320,3 +320,26 @@ fn external_window_bounds_the_integrator_itself() {
     p.set_external_gain_bounds(-2.0, 1.0).unwrap();
     assert!(p.current_gain_db() <= 1.0);
 }
+
+/// A frame between syllables whose floor would cap the gain does not turn a
+/// rise into a cut: the walk keeps the last trusted frame's request.
+#[test]
+fn gap_keeps_trusted_request() {
+    // The default target asks +12 dB of the voice; its noise ceiling, -50
+    // dBFS, would ask -10 dB of the gap's -40 dBFS floor.
+    let mut policy = policy();
+    run(&mut policy, &voice(), 100);
+    let rising = policy.current_gain_db();
+    assert!(rising > 0.0, "{rising}");
+    let gap = Features {
+        noise_dbfs: -40.0,
+        speech_probability: 0.3,
+        ..voice()
+    };
+    run(&mut policy, &gap, 5);
+    assert!(
+        policy.current_gain_db() >= rising,
+        "{} < {rising}",
+        policy.current_gain_db()
+    );
+}
