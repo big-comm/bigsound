@@ -185,6 +185,13 @@ pub fn device_fault(label: &str) -> String {
 /// What the failed plugin `label` leaves undone while its mark keeps a
 /// microphone's filters out, until Try again resets it.
 pub fn microphone_fault(label: &str) -> String {
+    // BigSound's script marks VoxLock first when its graph crashed twice:
+    // most likely a processor that cannot run it in real time.
+    if Part::of(label) == Some(Part::OnlyMyVoice) {
+        return tr(
+            "Only my voice stopped working, perhaps because this computer lacks the processing power for it, so the microphone records without its filters until you try again.",
+        );
+    }
     tr("{module} stopped working, so the microphone records without its filters until you try again.")
         .replace("{module}", &module_name(label))
 }
@@ -350,6 +357,12 @@ mod tests {
         assert!(
             microphone_fault("biglinux_lookahead_limiter_mono")
                 .starts_with("Microphone's clipping protection ")
+        );
+        assert_eq!(
+            microphone_fault("voxlock_native_raw"),
+            "Only my voice stopped working, perhaps because this computer lacks the \
+             processing power for it, so the microphone records without its filters \
+             until you try again."
         );
     }
 
