@@ -143,6 +143,7 @@ PlasmoidItem {
             Accessible.name: text
         }
         PlasmaComponents.Switch {
+            id: micSwitch
             text: i18nd("biglinux-microphone", "Microphone filter")
             Accessible.name: text
             Accessible.description: i18nd("biglinux-microphone", "Turning this off pauses the effects without erasing your preferences.")
@@ -150,6 +151,15 @@ PlasmoidItem {
             enabled: !root.busy && root.audioAvailable
             Layout.fillWidth: true
             onToggled: root.change("mic", checked)
+            // The toggle sets `checked` itself, ending its binding: once the
+            // action ends, the switch follows the status again, a refused
+            // change included.
+            Connections {
+                target: root
+                function onBusyChanged() {
+                    if (!root.busy) micSwitch.checked = Qt.binding(function() { return root.micEnabled })
+                }
+            }
         }
         PlasmaComponents.Label {
             text: i18nd("biglinux-microphone", "Cleans your voice for calls and recordings")
