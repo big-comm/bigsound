@@ -9,6 +9,7 @@ Inputs/outputs: float32 mono PCM. Sample rate flows through unchanged.
 
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,7 +17,6 @@ import numpy as np
 from scipy.signal import sosfilt
 
 from . import denoisers
-
 
 # ── Biquad math (RBJ cookbook, matches PipeWire builtins) ────────────
 
@@ -89,6 +89,10 @@ def apply_eq(
     for freq, gain in zip(EQ_BANDS_HZ, gains_db):
         if abs(gain) < 1e-3:
             continue  # 0 dB peaking is a no-op; skip for speed
+        if freq >= sr / 2:
+            # Nothing of the input lies there, and a peaking section at or
+            # past Nyquist has a pole outside the unit circle.
+            continue
         sections.append(_peaking_sos(float(freq), q, float(gain), sr))
     return _apply_sos(x, sections)
 
@@ -113,13 +117,20 @@ class ChainSettings:
     eq_gains_db: tuple[float, ...] = (0.0,) * len(EQ_BANDS_HZ)
 
 
+@functools.lru_cache(maxsize=4)
+def _gtcrn(model: Path):
+    """One runner per model for a whole sweep; each `run` starts from fresh
+    caches, so clips stay apart."""
+    return denoisers.load("gtcrn", model)
+
+
 def apply_chain(x: np.ndarray, sr: int, s: ChainSettings) -> np.ndarray:
     """Run `x` through the calibrated production stages: HPF → GTCRN → EQ."""
     y = x
     if s.hpf_enabled:
         y = apply_hpf(y, sr, s.hpf_freq_hz, cascaded=s.hpf_cascaded)
     if s.gtcrn_enabled and s.gtcrn_model is not None:
-        enhanced, _ = denoisers.load("gtcrn", s.gtcrn_model).run(y, sr)
+        enhanced, _ = _gtcrn(s.gtcrn_model).run(y, sr)
         n = min(len(enhanced), len(y))
         wet = float(np.clip(s.gtcrn_strength, 0.0, 1.0))
         y = ((1.0 - wet) * y[:n] + wet * enhanced[:n]).astype(np.float32)

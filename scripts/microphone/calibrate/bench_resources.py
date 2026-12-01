@@ -29,7 +29,7 @@ import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from lib import cache_root
+from lib import cache_root, onnx_path
 
 HERE = Path(__file__).resolve().parent
 CACHE = cache_root()
@@ -79,7 +79,7 @@ def onnx_argv(system: dict, clip: Path) -> list[str]:
         f"import sys;sys.path.insert(0,{str(HERE)!r});"
         f"from lib import denoisers;import soundfile as sf;"
         f"x,sr=sf.read({str(clip)!r},dtype='float32');"
-        f"denoisers.load({system['onnx_name']!r},__import__('pathlib').Path({system['onnx']!r})).run(x,sr)"
+        f"denoisers.load({system['onnx_name']!r},__import__('pathlib').Path({str(onnx_path(system))!r})).run(x,sr)"
     )
     return [sys.executable, "-c", script]
 
@@ -103,7 +103,7 @@ def main() -> int:
             host = "ffmpeg+plugin"
         else:
             argv = onnx_argv(s, clip)
-            core = Path(s["onnx"]).stat().st_size
+            core = onnx_path(s).stat().st_size
             runtime = ort_bytes
             host = "python+onnxruntime"
         # Only peak RSS is kept: a one-clip CPU time is startup-dominated

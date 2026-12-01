@@ -48,6 +48,9 @@ def log_sweep(spec: SignalSpec, f0_hz: float, f1_hz: float, amp: float) -> np.nd
     """Exponential (log) frequency sweep from `f0_hz` to `f1_hz`, peak `amp`."""
     if f0_hz <= 0.0 or f1_hz <= 0.0:
         raise ValueError("sweep endpoints must be positive")
+    if f0_hz == f1_hz:
+        # No sweep: the phase below would divide by a zero log ratio.
+        return sine(spec, f0_hz, amp)
     duration = max(spec.duration_s, 1.0 / spec.sample_rate)
     k = np.log(f1_hz / f0_hz)
     t = spec._t()
