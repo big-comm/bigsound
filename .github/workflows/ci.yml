@@ -47,6 +47,8 @@ jobs:
         # its packages are signed by this key.
         run: |
           key=0AA022108998AA79A5C4997C45EC44879815E2A6
+          # The image carries no local key to sign another with.
+          pacman-key --init
           pacman-key --keyserver hkps://keyserver.ubuntu.com --recv-keys "$key"
           pacman-key --lsign-key "$key"
           cat >> /etc/pacman.conf <<'EOF'
