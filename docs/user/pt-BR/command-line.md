@@ -69,7 +69,7 @@ mostra 45. Mudar o ângulo ou a altura carrega o grafo de novo, e o som pausa
 por um instante, como ao trocar o modelo de cabeça. `depth 1` (Suave) põe
 a voz natural a 30°, `depth 2` (Natural) a voz separada a 47° e `depth 3`
 (Intensa) a voz intensa a 47°; os três mantêm a altura e, se a quantidade
-estava em 0, a põem em 1.
+estava em 0, a põem em 0,5 (50 %).
 
 ```sh
 bigsound set bighrtf:amount 0.5
