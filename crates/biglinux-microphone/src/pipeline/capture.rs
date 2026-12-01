@@ -141,6 +141,17 @@ pub fn ai_node_in_mic_chain(settings: &AppSettings) -> bool {
     !settings.mic_bypass && settings.noise_reduction.enabled
 }
 
+/// Whether the graph [`every_microphone`] loads for `settings`, VoxLock
+/// lacking `missing`, holds the denoiser: every graph but Only my voice
+/// alone, and it attenuates by 0 dB while noise reduction is off.
+#[must_use]
+pub fn denoiser_in_graph(settings: &AppSettings, missing: Option<Missing>) -> bool {
+    filter_wanted(settings)
+        && (ai_node_in_mic_chain(settings)
+            || !settings.noise_reduction.only_my_voice
+            || missing.is_some())
+}
+
 /// Voice gate depth while noise reduction is off: the plugin builds its gate
 /// only when the depth is above 0 as it starts, so a gate the person switched
 /// on stays built at a depth nobody hears.
