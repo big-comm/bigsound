@@ -249,6 +249,13 @@ pub(crate) fn point(check: &Check) -> (String, Option<Fix>) {
             crate::running::microphone_fault(fault_label(check, "fault")),
             Some(Fix::TryAgain),
         ),
+        "microphone.echo-canceler" => match fault_label(check, "fault") {
+            "" => (
+                tr("Echo removal could not start."),
+                Some(Fix::RestartWirePlumber),
+            ),
+            label => (crate::running::microphone_fault(label), Some(Fix::TryAgain)),
+        },
         "daemon.fault" | "daemon.failed-modules" => (
             tr("One of the enhancements stopped working, and the sound plays without it."),
             Some(Fix::Reload),
@@ -525,6 +532,18 @@ mod tests {
                 json!({"microphone": "alsa_input.card", "graph": "original", "model": null, "fault": "dpdfnet_native_48hr"}),
                 "Noise filter stopped working, so the microphone records without its filters until you try again.",
                 Some(Fix::TryAgain),
+            ),
+            (
+                "microphone.echo-canceler",
+                json!({"loaded": false, "reason": "fault", "fault": "spa_aec_gtcrn"}),
+                "Echo removal stopped working, so the microphone records with its echo until you try again.",
+                Some(Fix::TryAgain),
+            ),
+            (
+                "microphone.echo-canceler",
+                json!({"loaded": false, "reason": "failed", "fault": null}),
+                "Echo removal could not start.",
+                Some(Fix::RestartWirePlumber),
             ),
             (
                 "wireplumber.configuration",

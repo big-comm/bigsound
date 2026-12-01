@@ -75,7 +75,8 @@ pub enum Fault {
     /// A failed plugin, by its label, keeps BigSound's graph out of the
     /// device in use.
     Device(String),
-    /// A failed plugin, by its label, keeps a microphone's filters out.
+    /// A failed plugin, by its label, keeps a microphone's filters or the
+    /// echo canceler out.
     Microphone(String),
     /// These modules failed on a device, which plays without them.
     Modules(Vec<String>),
@@ -96,7 +97,8 @@ impl Fault {
         let microphone = state
             .microphones
             .values()
-            .find_map(|microphone| microphone.fault.clone());
+            .find_map(|microphone| microphone.fault.clone())
+            .or_else(|| state.canceler.as_ref()?.fault.clone());
         if let Some(label) = microphone {
             return Some(Fault::Microphone(label));
         }
@@ -202,15 +204,21 @@ pub fn device_fault(label: &str) -> String {
 /// What the failed plugin `label` leaves undone while its mark keeps a
 /// microphone's filters out, until Try again resets it.
 pub fn microphone_fault(label: &str) -> String {
-    // BigSound's script marks VoxLock first when its graph crashed twice:
-    // most likely a processor that cannot run it in real time.
-    if Part::of(label) == Some(Part::OnlyMyVoice) {
-        return tr(
+    match Part::of(label) {
+        // BigSound's script marks VoxLock first when its graph crashed
+        // twice: most likely a processor that cannot run it in real time.
+        Some(Part::OnlyMyVoice) => tr(
             "Only my voice stopped working, perhaps because this computer lacks the processing power for it, so the microphone records without its filters until you try again.",
-        );
+        ),
+        // The canceler's mark leaves the microphone its own graph.
+        Some(Part::EchoCanceler) => tr(
+            "Echo removal stopped working, so the microphone records with its echo until you try again.",
+        ),
+        _ => tr(
+            "{module} stopped working, so the microphone records without its filters until you try again.",
+        )
+        .replace("{module}", &module_name(label)),
     }
-    tr("{module} stopped working, so the microphone records without its filters until you try again.")
-        .replace("{module}", &module_name(label))
 }
 
 /// A module, or the plugin `label` of one, as the controls name it.
@@ -237,6 +245,7 @@ fn module_name(label: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bigsound_core::metadata::Hosted;
 
     /// Processing on, WirePlumber running BigSound's configuration, and the
     /// graph of a sound card playing.
@@ -328,6 +337,31 @@ mod tests {
             assert_eq!(Fault::of(state, true), Some(Fault::Stopped));
         }
         assert_eq!(Fault::Stopped.fix(), Fix::RestartSoundService);
+    }
+
+    /// A mark that keeps the echo canceler out, as `processing.lua` tells
+    /// it in `canceler`, keeps a microphone filter out until Try again.
+    #[test]
+    fn canceler_mark_is_microphone_fault() {
+        let canceler = |reason: &str, fault: Option<&str>| State {
+            canceler: Some(Hosted {
+                loaded: false,
+                reason: reason.into(),
+                fault: fault.map(str::to_owned),
+            }),
+            ..live()
+        };
+        let marked = Fault::of(&canceler("fault", Some("spa_aec_gtcrn")), false);
+        assert_eq!(marked, Some(Fault::Microphone("spa_aec_gtcrn".into())));
+        assert_eq!(marked.map(|fault| fault.fix()), Some(Fix::TryAgain));
+        assert_eq!(
+            microphone_fault("spa_aec_gtcrn"),
+            "Echo removal stopped working, so the microphone records with its echo \
+             until you try again."
+        );
+        for reason in ["off", "headphones", "no-microphone", "failed"] {
+            assert_eq!(Fault::of(&canceler(reason, None), false), None, "{reason}");
+        }
     }
 
     /// A recorder hears an output before its graph: unprocessed while

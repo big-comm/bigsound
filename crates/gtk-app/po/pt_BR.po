@@ -381,6 +381,9 @@ msgstr "{module} parou de funcionar, então o aparelho em uso toca sem as melhor
 msgid "Only my voice stopped working, perhaps because this computer lacks the processing power for it, so the microphone records without its filters until you try again."
 msgstr "Só a minha voz parou de funcionar, talvez porque este computador não tenha processamento suficiente para ela, então o microfone grava sem os filtros até você tentar de novo."
 
+msgid "Echo removal stopped working, so the microphone records with its echo until you try again."
+msgstr "A remoção de eco parou de funcionar, então o microfone grava com o eco até você tentar de novo."
+
 msgid "{module} stopped working, so the microphone records without its filters until you try again."
 msgstr "{module} parou de funcionar, então o microfone grava sem os filtros até você tentar de novo."
 
@@ -2446,8 +2449,11 @@ msgstr "Volume de cada lado, conector, sincronia com a imagem, formatos e as cor
 msgid "More options"
 msgstr "Mais opções"
 
-msgid "Failed: try again on Listen"
-msgstr "Falhou: tente de novo em Ouvir"
+msgid "Echo removal could not start."
+msgstr "Não foi possível iniciar a remoção de eco."
+
+msgid "Stopped working: use Try again above"
+msgstr "Parou de funcionar: use Tentar de novo acima"
 
 msgid "Choose the type: speakers, headphones, TV…"
 msgstr "Escolher o tipo: caixas de som, fones, TV…"
