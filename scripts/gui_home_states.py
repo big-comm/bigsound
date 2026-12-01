@@ -27,6 +27,9 @@ NOT_LOADED = 'As melhorias não foram carregadas'
 LOOPING = 'O serviço de som está reiniciando sem parar'
 STILL_LOOPING = 'Reiniciar não resolveu'
 STOPPED = 'O serviço de som parou'
+# What Listen said of a stopped PipeWire before it told stopped apart.
+NOT_LOADED_BANNER = 'O serviço de som não carregou a configuração do BigSound, então nenhum aparelho é processado.'
+RESTART_WIREPLUMBER = 'systemctl --user restart wireplumber.service'
 RESTART = 'Reiniciar o serviço de som'
 RESTARTING = 'Reiniciando o serviço de som…'
 NO_SERVICE = 'Sem serviço de som'
@@ -284,9 +287,9 @@ def restart_loop(gui, app, systemd):
 
 def pipewire_stopped(gui, systemd, work):
     """PipeWire stopped with the window open: "The sound service stopped",
-    the meters "No sound service", the other pages "—"; a failed restart is
-    said with systemd's word; Restart brings the window back, and so does
-    PipeWire coming back by itself."""
+    on Listen too, the meters "No sound service", the other pages "—"; a
+    failed restart is said with systemd's word; Restart brings the window
+    back, and so does PipeWire coming back by itself."""
     session = gui.session
     stop_pipewire(session, work)
     wait_for(lambda: accessible(STOPPED, 'label'), STOPPED)
@@ -296,6 +299,12 @@ def pipewire_stopped(gui, systemd, work):
     assert accessible('—', 'label'), 'the dash under the pages'
     wait_for(lambda: meters_say(NO_SERVICE), 'both meters say No sound service')
     captures = [gui.shot('home-service-stopped')]
+    gui.view('listen-view')
+    wait_for(lambda: accessible(STOPPED, 'label'), 'Listen saying the service stopped')
+    assert accessible(NOT_LOADED_BANNER, 'label') is None, 'Listen blaming WirePlumber'
+    assert accessible(RESTART_WIREPLUMBER, 'label') is None, 'Listen restarting WirePlumber alone'
+    captures.append(gui.shot('listen-service-stopped'))
+    gui.view('home-view')
     systemd.fail = True
     press(RESTART, 'button')
     button_beside(RESTART_FAILED, 'Fechar')

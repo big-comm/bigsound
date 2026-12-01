@@ -52,6 +52,77 @@ fn help_subcommand_lists_known_commands() {
 }
 
 #[test]
+fn help_names_every_set_key() {
+    let dir = tempdir().unwrap();
+    let refused = run(&["set"], dir.path());
+    let stderr = String::from_utf8_lossy(&refused.stderr);
+    let (_, keys) = stderr.split_once("Keys: ").expect("set lists its keys");
+    let help = String::from_utf8_lossy(&run(&["help"], dir.path()).stdout).into_owned();
+    let (_, entry) = help.split_once("\n    set <key>").expect("help has set");
+    let (entry, _) = entry
+        .split_once("\n    status")
+        .expect("status follows set");
+    let named: Vec<&str> = entry
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+        .collect();
+    for key in keys.trim().split(", ") {
+        assert!(named.contains(&key), "set's help misses `{key}`:\n{entry}");
+    }
+}
+
+/// voice-gate sets the gate of the model the change chooses, whichever
+/// order the pairs come in.
+#[test]
+fn voice_gate_follows_model_in_any_order() {
+    let dir = tempdir().unwrap();
+    let render = |args: &[&str]| {
+        let out = run(&[&["render"], args].concat(), dir.path());
+        assert!(out.status.success(), "{args:?}");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let model_first = render(&["model", "dpdfnet", "voice-gate", "on"]);
+    assert!(
+        model_first.contains("\"voice:Voice gate depth (dB)\":40"),
+        "{model_first}"
+    );
+    assert_eq!(
+        render(&["voice-gate", "on", "model", "dpdfnet"]),
+        model_first
+    );
+}
+
+/// Without PipeWire several checks fail; the doctor exits 1, as the
+/// command's other failures do, never with their count, which could read as
+/// one of the statuses 10 to 16.
+#[test]
+fn doctor_exits_one_on_failures() {
+    let dir = tempdir().unwrap();
+    let out = run(&["doctor"], dir.path());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("check(s) failed"), "{stdout}");
+    assert_eq!(out.status.code(), Some(1), "{stdout}");
+}
+
+/// A watch of no time would disarm the probe's timer and run until a
+/// signal: it is refused before PipeWire is reached.
+#[test]
+fn probe_refuses_zero_duration() {
+    let program = env!("CARGO_BIN_EXE_biglinux-microphone-probe");
+    let out = BigSubprocessSpec::builder()
+        .program(program)
+        .args(["--duration-ms", "0"])
+        .env_inherit(false)
+        .allow_list([program])
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .run()
+        .expect("failed to spawn the probe");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("--duration-ms"), "{stderr}");
+}
+
+#[test]
 fn unknown_subcommand_exits_with_failure() {
     let dir = tempdir().unwrap();
     let out = run(&["does-not-exist"], dir.path());
@@ -81,10 +152,19 @@ fn corrupt_settings_reported_and_kept() {
     let path = dir.path().join("biglinux-microphone/settings.json");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, "{broken").unwrap();
-    let out = run(&["settings"], dir.path());
-    assert!(!out.status.success());
-    assert!(out.stdout.is_empty());
-    assert!(!out.stderr.is_empty());
+    for args in [&["settings"][..], &["profile", "list"][..]] {
+        let out = run(args, dir.path());
+        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        assert!(out.stdout.is_empty(), "{args:?}");
+        assert!(!out.stderr.is_empty(), "{args:?}");
+    }
+    // The doctor names the file it cannot read rather than judge defaults.
+    let doctor = run(&["doctor"], dir.path());
+    let stdout = String::from_utf8_lossy(&doctor.stdout);
+    assert!(
+        stdout.contains(&format!("[FAIL] settings readable: {}", path.display())),
+        "{stdout}"
+    );
     assert_eq!(std::fs::read_to_string(path).unwrap(), "{broken");
 }
 
@@ -204,7 +284,9 @@ fn eq_refuses_non_finite_gains() {
 #[test]
 fn level_range_words_refused() {
     let dir = tempdir().unwrap();
-    let cases: [(&[&str], &str); 3] = [
+    // The words are judged before the microphone is looked for; a value
+    // may carry the percent sign the usage shows.
+    let cases: [(&[&str], &str); 5] = [
         (&["level-range"], "give a low and a high percentage"),
         (
             &["level-range", "90", "210", "mic", "more"],
@@ -212,6 +294,14 @@ fn level_range_words_refused() {
         ),
         (
             &["level-range", "off", "qa-nobody"],
+            "qa-nobody is no real microphone",
+        ),
+        (
+            &["level-range", "150x", "210", "qa-nobody"],
+            "two percentages",
+        ),
+        (
+            &["level-range", "150%", "210%", "qa-nobody"],
             "qa-nobody is no real microphone",
         ),
     ];
@@ -281,5 +371,33 @@ fn set_exit_statuses() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
+    assert_eq!(std::fs::read(&settings).unwrap(), before);
+
+    // Every command that writes the settings tells the held lock apart.
+    let program = cli_path();
+    let busy = |args: &[&str]| {
+        BigSubprocessSpec::builder()
+            .program(program.clone())
+            .args(args)
+            .env("XDG_CONFIG_HOME", dir.path())
+            .env("XDG_DATA_HOME", dir.path())
+            .env_inherit(false)
+            .allow_list([program.clone()])
+            .build()
+            .run()
+            .expect("failed to spawn cli")
+    };
+    for args in [
+        &["profile", "save", "Studio"][..],
+        &["voice-print", "delete"][..],
+    ] {
+        let out = busy(args);
+        assert_eq!(
+            out.status.code(),
+            Some(15),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
     assert_eq!(std::fs::read(&settings).unwrap(), before);
 }

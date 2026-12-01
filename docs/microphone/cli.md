@@ -33,7 +33,7 @@ BigSound's mirror, which WirePlumber's script plays.
 | `profile list\|save\|apply\|delete [<name>]` | Scenarios: the filter preferences under a name |
 | `voice-print show\|record <microphone>\|delete` | VoxLock's recorded voice and whether VoxLock runs here |
 | `models` | Prints each noise model's plugin, label and whether it is installed |
-| `doctor` | Checks the installation end to end |
+| `doctor` | Checks the installation end to end; exits 1 when a check fails |
 | `agc` | Internal: the level daemon `biglinux-microphone-agc.service` runs |
 
 `<key>` of a microphone is the one BigSound's WirePlumber script gives it:

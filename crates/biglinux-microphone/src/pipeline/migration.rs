@@ -8,16 +8,21 @@ use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
+pub(super) fn archive(path: &Path) -> io::Result<()> {
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) => archive_as_seen(path, &metadata),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+/// Archive `path` as `metadata` saw it; a file that has replaced it since
+/// stays where it is.
 #[expect(
     clippy::disallowed_methods,
     reason = "kept: the directory just written into, opened to flush it"
 )]
-pub(super) fn archive(path: &Path) -> io::Result<()> {
-    let metadata = match std::fs::symlink_metadata(path) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error),
-    };
+fn archive_as_seen(path: &Path, metadata: &std::fs::Metadata) -> io::Result<()> {
     if !metadata.file_type().is_file() {
         return Err(io::Error::other(
             "legacy path is not a regular file; left unchanged",
@@ -38,7 +43,7 @@ pub(super) fn archive(path: &Path) -> io::Result<()> {
         Ok(()) => {}
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
             let saved = std::fs::symlink_metadata(&backup)?;
-            if !same_regular_file(&metadata, &saved) {
+            if !same_regular_file(metadata, &saved) {
                 return Err(io::Error::new(
                     io::ErrorKind::AlreadyExists,
                     "a different legacy backup exists; both files were left unchanged",
@@ -48,7 +53,7 @@ pub(super) fn archive(path: &Path) -> io::Result<()> {
         }
         Err(error) => return Err(error),
     }
-    if !same_regular_file(&metadata, &std::fs::symlink_metadata(path)?) {
+    if !same_regular_file(metadata, &std::fs::symlink_metadata(path)?) {
         return Err(io::Error::other(
             "legacy configuration changed during migration",
         ));
@@ -117,6 +122,23 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&backup).unwrap(), "original edits");
     }
 
+    /// A crash left the backup linked; the person then wrote a new file in
+    /// its place before the migration ran again, which keeps the new file.
+    #[test]
+    fn file_replaced_during_migration_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("biglinux.conf");
+        let backup = dir.path().join("biglinux.conf.biglinux-backup");
+        std::fs::write(&path, "original edits").unwrap();
+        std::fs::hard_link(&path, &backup).unwrap();
+        let seen = std::fs::symlink_metadata(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        std::fs::write(&path, "newer edits").unwrap();
+        assert!(archive_as_seen(&path, &seen).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "newer edits");
+        assert_eq!(std::fs::read_to_string(&backup).unwrap(), "original edits");
+    }
+
     #[test]
     fn backup_symlink_is_no_migration() {
         let dir = tempfile::tempdir().unwrap();
@@ -138,6 +160,10 @@ mod tests {
         std::os::unix::fs::symlink(&target, &link).unwrap();
         assert!(archive(&link).is_err());
         assert!(link.is_symlink());
+        assert!(
+            std::fs::symlink_metadata(dir.path().join("biglinux.conf.biglinux-backup")).is_err(),
+            "a link was archived"
+        );
         assert_eq!(
             std::fs::read_to_string(target).unwrap(),
             "personal configuration"

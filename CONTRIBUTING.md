@@ -85,14 +85,19 @@ To install your copy for your user only, without sudo:
 ```
 
 The installer builds the workspace and puts the plugins in
-`~/.local/lib/ladspa`, the WirePlumber script in
-`~/.local/share/wireplumber/scripts/bigsound/` and the configuration in
-`~/.config/wireplumber/wireplumber.conf.d/80-bigsound.conf`.
+`~/.local/lib/ladspa`, the WirePlumber scripts in
+`~/.local/share/wireplumber/scripts/bigsound/` and, for the microphone
+filter, `~/.local/share/wireplumber/scripts/biglinux/`, and the
+configuration in `~/.config/wireplumber/wireplumber.conf.d/`. The commands
+go to `~/.local/bin`: `bigsound`, `bigsound-app` and the microphone filter's
+`biglinux-microphone-cli` and `biglinux-microphone-probe`.
 
 PipeWire loads the plugins of a device graph only from its LADSPA path. So
 the installer adds `~/.local/lib/ladspa` to that path in
 `~/.config/environment.d/60-bigsound-ladspa.conf`. It installs and enables
-the `bigsound-sync.service` and `bigsound-faults.path` units in
+the `bigsound-sync.service`, `bigsound-faults.path` and
+`biglinux-microphone.service` units (with the level daemon's, which the
+microphone filter starts) in
 `~/.config/systemd/user` and shows how to restart PipeWire and
 WirePlumber, without restarting them.
 

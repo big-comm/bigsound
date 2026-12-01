@@ -124,7 +124,7 @@ impl Situation {
         if !silence::described(graph) {
             return Situation::Checking;
         }
-        if let Some(fault) = Fault::of(state) {
+        if let Some(fault) = Fault::of(state, false) {
             return Situation::Fault(fault);
         }
         silence::silence(graph).map_or(Situation::Good, Situation::Silent)
@@ -179,8 +179,8 @@ impl Situation {
 
 /// What "Improve the sound" says under it: off, stopped, or what it is tuned
 /// for.
-fn improvement(state: &State) -> String {
-    match Running::of(state) {
+fn improvement(state: &State, away: bool) -> String {
+    match Running::of(state, away) {
         Running::Off => gettextrs::pgettext("processing", "Off"),
         Running::NotLoaded | Running::Faulted => tr("Stopped"),
         _ => crate::processing::kind_note(state),
@@ -598,7 +598,8 @@ impl Home {
         self.input
             .outline(matches!(fault, Some(Fault::Microphone(_))).then_some("tone-error"));
         self.output.set_switch(state.enabled);
-        let note = improvement(&state);
+        let away = matches!(situation, Situation::ServiceStopped);
+        let note = improvement(&state, away);
         self.output.note.set_text(&note);
         self.output
             .switch
@@ -606,7 +607,7 @@ impl Home {
         set_class(
             &self.output.feature,
             "dimmed",
-            Running::of(&state).blocked(),
+            Running::of(&state, away).blocked(),
         );
         let noise = self
             .input_name()
@@ -879,11 +880,11 @@ mod tests {
             ..loaded()
         };
         assert_eq!(
-            Fault::of(&microphone),
+            Fault::of(&microphone, false),
             Some(Fault::Modules(vec!["bigeq".into()]))
         );
-        assert_eq!(Fault::of(&not_loaded), Some(Fault::NotLoaded));
-        assert_eq!(Fault::of(&loaded()), None);
+        assert_eq!(Fault::of(&not_loaded, false), Some(Fault::NotLoaded));
+        assert_eq!(Fault::of(&loaded(), false), None);
     }
 
     #[test]

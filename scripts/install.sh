@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Install BigSound for the current user: builds the LADSPA plugins and
 # installs them with the WirePlumber script and configuration that run the
-# BigSound chain inside the output devices, the command with its user units
-# and the app. Nothing
-# needs sudo.
+# BigSound chain inside the output devices, the command with its user units,
+# the microphone filter's command line, units and WirePlumber policy, and the
+# app. Nothing needs sudo.
 #
 # PipeWire loads the plugins of a converter graph only from its LADSPA
 # search path, so ~/.local/lib/ladspa is added to it through
@@ -21,6 +21,8 @@ TARGET_DIR="${CARGO_TARGET_DIR:-$BIGSOUND_DIR/target}"
 LADSPA_DIR="$HOME/.local/lib/ladspa"
 WP_CONF_DIR="$HOME/.config/wireplumber/wireplumber.conf.d"
 WP_SCRIPT_DIR="$HOME/.local/share/wireplumber/scripts/bigsound"
+WP_MIC_SCRIPT_DIR="$HOME/.local/share/wireplumber/scripts/biglinux"
+MIC_DATA="$BIGSOUND_DIR/crates/biglinux-microphone/data"
 ENVIRONMENT_DIR="$HOME/.config/environment.d"
 PW_CONF_DIR="$HOME/.config/pipewire"
 BIN_DIR="$HOME/.local/bin"
@@ -89,6 +91,11 @@ install -m 644 "$BIGSOUND_DIR/configs/wireplumber/scripts/bigsound/processing.lu
     "$BIGSOUND_DIR/configs/wireplumber/scripts/bigsound/voice-cleanup.lua" \
     "$BIGSOUND_DIR/configs/wireplumber/scripts/bigsound/reopen-chosen.lua" \
     "$BIGSOUND_DIR/configs/wireplumber/scripts/bigsound/multi-output.lua" "$WP_SCRIPT_DIR/"
+# The microphone filter's policy: the echo canceler's links, and its output
+# filter sink never made the default.
+install -d -m 755 "$WP_MIC_SCRIPT_DIR"
+install -m 644 "$MIC_DATA"/wireplumber/scripts/biglinux/*.lua "$WP_MIC_SCRIPT_DIR/"
+install -m 644 "$MIC_DATA"/wireplumber/wireplumber.conf.d/*.conf "$WP_CONF_DIR/"
 # The microphones' own data loop, read by PipeWire when it starts.
 install -Dm 644 "$BIGSOUND_DIR/configs/pipewire/60-bigsound-capture-loop.conf" \
     "$PW_CONF_DIR/pipewire.conf.d/60-bigsound-capture-loop.conf"
@@ -97,7 +104,7 @@ printf 'LADSPA_PATH=%s:/usr/lib64/ladspa:/usr/lib/ladspa:/usr/lib\n' "$LADSPA_DI
     > "$ENVIRONMENT_DIR/60-bigsound-ladspa.conf"
 ok "plugins in $LADSPA_DIR/, configuration in $WP_CONF_DIR/80-bigsound.conf"
 
-# 4. Install binaries (CLI, GTK app)
+# 4. Install binaries (CLI, GTK app, the microphone filter's command line)
 # `install` does an atomic unlink+copy so a currently-running program
 # doesn't trigger ETXTBSY ("Text file busy") on subsequent runs.
 mkdir -p "$BIN_DIR"
@@ -107,7 +114,10 @@ APP_BUILT="$TARGET_DIR/release/bigsound-app"
 [[ -f "$APP_BUILT" ]]    || { err "bigsound-app (GTK) was not built"; exit 1; }
 install -m 755 "$CLI_BUILT"    "$BIN_DIR/bigsound"
 install -m 755 "$APP_BUILT"    "$BIN_DIR/bigsound-app"
-ok "binaries installed in $BIN_DIR/ (bigsound, bigsound-app)"
+# bigsound and the window run the microphone filter's command beside them.
+install -m 755 "$TARGET_DIR/release/biglinux-microphone-cli" \
+    "$TARGET_DIR/release/biglinux-microphone-probe" "$BIN_DIR/"
+ok "binaries installed in $BIN_DIR/ (bigsound, bigsound-app, biglinux-microphone-cli, biglinux-microphone-probe)"
 
 # 4a. Install .desktop entry so GNOME activities lists "BigSound"
 mkdir -p "$APPS_DIR"
@@ -164,18 +174,20 @@ for src in "$BIGSOUND_DIR/crates/core/data/profiles/"*.json; do
 done
 ok "$PROFILE_COUNT bundled profile(s) updated in $PROFILES_DIR/ (user 99-user-*.json kept)"
 
-# 5. Install the systemd user units, pointed at the copy in ~/.local/bin
-# instead of the packaged /usr/bin/bigsound.
+# 5. Install the systemd user units, pointed at the copies in ~/.local/bin
+# instead of the packaged ones in /usr/bin.
 mkdir -p "$SYSTEMD_DIR"
-for unit in bigsound-sync.service bigsound-faults.path bigsound-faults.service; do
-    sed 's|^ExecStart=/usr/bin/bigsound |ExecStart="%h/.local/bin/bigsound" |' \
-        "$BIGSOUND_DIR/crates/cli/data/$unit" > "$SYSTEMD_DIR/$unit"
-    chmod 644 "$SYSTEMD_DIR/$unit"
+for unit in "$BIGSOUND_DIR"/crates/cli/data/bigsound-{sync.service,faults.path,faults.service} \
+    "$MIC_DATA"/systemd/biglinux-microphone{,-agc}.service; do
+    sed -e 's|^ExecStart=/usr/bin/bigsound |ExecStart="%h/.local/bin/bigsound" |' \
+        -e 's|^ExecStart=/usr/bin/biglinux-microphone-cli |ExecStart="%h/.local/bin/biglinux-microphone-cli" |' \
+        "$unit" > "$SYSTEMD_DIR/${unit##*/}"
+    chmod 644 "$SYSTEMD_DIR/${unit##*/}"
 done
 systemctl --user daemon-reload
-systemctl --user enable bigsound-sync.service >/dev/null 2>&1
+systemctl --user enable bigsound-sync.service biglinux-microphone.service >/dev/null 2>&1
 systemctl --user enable --now bigsound-faults.path >/dev/null 2>&1
-ok "units installed in $SYSTEMD_DIR/ (bigsound-sync.service, bigsound-faults.path)"
+ok "units installed in $SYSTEMD_DIR/ (bigsound-sync.service, bigsound-faults.path, biglinux-microphone.service)"
 
 # 6. Next steps
 echo
@@ -194,13 +206,16 @@ echo -e "  ${C_DIM}bigsound set bigloud:amount 0.5${C_RST}        # example"
 echo -e "  ${C_DIM}bigsound set bigbass:loudness_db 8${C_RST}     # example (sync L+R)"
 echo
 echo -e "To uninstall everything:"
-echo -e "  ${C_DIM}systemctl --user disable --now bigsound-sync.service bigsound-faults.path${C_RST}"
+echo -e "  ${C_DIM}systemctl --user disable --now bigsound-sync.service bigsound-faults.path biglinux-microphone.service${C_RST}"
 echo -e "  ${C_DIM}rm \"$WP_CONF_DIR/80-bigsound.conf\" \"$ENVIRONMENT_DIR/60-bigsound-ladspa.conf\"${C_RST}"
+echo -e "  ${C_DIM}rm \"$WP_CONF_DIR\"/60-biglinux-{echo-cancel-routing,output-filter-not-default}.conf${C_RST}"
+echo -e "  ${C_DIM}rm -r \"$WP_MIC_SCRIPT_DIR\"${C_RST}"
 echo -e "  ${C_DIM}rm \"$PW_CONF_DIR/pipewire.conf.d/60-bigsound-capture-loop.conf\"${C_RST}"
 echo -e "  ${C_DIM}rm -r \"$WP_SCRIPT_DIR\"${C_RST}"
 echo -e "  ${C_DIM}rm \"$LADSPA_DIR\"/big_{bass,clarity,space,cross,eq,loud,deesser}.so${C_RST}"
 echo -e "  ${C_DIM}rm -r \"$HRIR_DIR\"${C_RST}"
-echo -e "  ${C_DIM}rm \"$BIN_DIR/bigsound\" \"$BIN_DIR/bigsound-app\"${C_RST}"
-echo -e "  ${C_DIM}rm \"$SYSTEMD_DIR\"/bigsound-{sync.service,faults.path,faults.service}${C_RST}"
+echo -e "  ${C_DIM}rm \"$BIN_DIR\"/{bigsound,bigsound-app,biglinux-microphone-cli,biglinux-microphone-probe}${C_RST}"
+echo -e "  ${C_DIM}rm \"$SYSTEMD_DIR\"/{bigsound-sync.service,bigsound-faults.path,bigsound-faults.service}${C_RST}"
+echo -e "  ${C_DIM}rm \"$SYSTEMD_DIR\"/biglinux-microphone{,-agc}.service${C_RST}"
 echo -e "  ${C_DIM}rm \"$APPS_DIR/com.bigcommunity.BigSound.desktop\"${C_RST}"
 echo -e "  ${C_DIM}rm \"$METAINFO_DIR/com.bigcommunity.BigSound.metainfo.xml\"${C_RST}"

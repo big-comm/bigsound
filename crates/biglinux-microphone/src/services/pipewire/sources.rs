@@ -120,7 +120,7 @@ pub fn default_source_name() -> Option<String> {
     if !output.status.success() || output.stdout_truncated {
         return None;
     }
-    parse_default_source(&output.stdout_lossy())
+    bigsound_audio::metadata_name(&output.stdout_lossy())
 }
 
 /// Promote `node_id` to the system default source. WirePlumber rules
@@ -278,19 +278,6 @@ fn property_value(line: &str, key: &str) -> Option<String> {
     inside.strip_suffix('"').map(str::to_owned)
 }
 
-/// `pw-metadata 0 default.audio.source` prints lines like
-/// `update: id:0 key:'default.audio.source' value:'{ "name": "alsa_input.…" }' type:'Spa:String:JSON'`.
-/// Pull the JSON `name` field out without dragging in a json crate.
-fn parse_default_source(stdout: &str) -> Option<String> {
-    let needle = "\"name\":";
-    let pos = stdout.find(needle)?;
-    let after = &stdout[pos + needle.len()..];
-    let after = after.trim_start();
-    let after = after.strip_prefix('"')?;
-    let end = after.find('"')?;
-    Some(after[..end].to_owned())
-}
-
 /// Convenience wrapper for the UI: read sources + the current default
 /// id in one pass, logging any errors instead of bubbling them up.
 #[must_use]
@@ -439,14 +426,21 @@ mod tests {
                       key:'default.audio.source' value:'{ \"name\": \
                       \"alsa_input.usb-AKG\" }' type:'Spa:String:JSON'\n";
         assert_eq!(
-            parse_default_source(stdout),
+            bigsound_audio::metadata_name(stdout),
+            Some("alsa_input.usb-AKG".into())
+        );
+        // A choice WirePlumber restored at boot, in SPA JSON without a colon.
+        let restored = "update: id:0 key:'default.audio.source' \
+                        value:'{ \"name\"\"alsa_input.usb-AKG\" }' type:'Spa:String:JSON'\n";
+        assert_eq!(
+            bigsound_audio::metadata_name(restored),
             Some("alsa_input.usb-AKG".into())
         );
     }
 
     #[test]
     fn default_source_absent_without_value() {
-        assert_eq!(parse_default_source("nothing here"), None);
+        assert_eq!(bigsound_audio::metadata_name("nothing here"), None);
     }
 
     #[test]

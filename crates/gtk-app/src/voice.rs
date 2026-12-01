@@ -170,7 +170,7 @@ impl VoiceLink {
                         Ok(()) => {}
                         // Nobody asked for it, and the window may be gone.
                         Err(error) if removal => {
-                            eprintln!("bigsound-app: removing the Voz choices: {error}");
+                            eprintln!("bigsound-app: removing the Voice filter choices: {error}");
                         }
                         Err(error) => {
                             if let Some(serial) = stream {

@@ -1169,6 +1169,30 @@ pub fn drag_chain(client: &Weak<Client>, owner: &Owner, word: &'static str, valu
     }
 }
 
+/// Restart PipeWire, pipewire-pulse and WirePlumber through `client`
+/// (see [`Client::restart_sound_service`]); a failure shows over `widget`.
+pub fn restart_sound_service(client: &Weak<Client>, widget: &impl IsA<gtk::Widget>) {
+    let Some(client) = client.upgrade() else {
+        return;
+    };
+    let widget = widget.clone().upcast::<gtk::Widget>();
+    glib::spawn_future_local(async move {
+        if let Err(error) = client.restart_sound_service().await {
+            show_error(
+                &widget,
+                &tr("Could not restart the sound service"),
+                &crate::cause(&error),
+            );
+        }
+    });
+}
+
+/// Whether the window's connection says PipeWire is away (see
+/// [`Running::of`](crate::running::Running::of)).
+pub fn away(client: &Weak<Client>) -> bool {
+    client.upgrade().is_some_and(|client| client.away())
+}
+
 /// Restart WirePlumber, which loads BigSound's configuration; a failure
 /// shows over `widget`.
 pub fn restart_wireplumber(widget: &impl IsA<gtk::Widget>) {

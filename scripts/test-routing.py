@@ -82,6 +82,8 @@ FILTER_CAPTURE, FILTER_PLAYBACK = 'output-biglinux-capture', 'output-biglinux-ou
 DFN3_LABEL, DPDFNET_LABEL = 'deep_filter_net3_rs_mono', 'dpdfnet_native_48hr'
 # processing.lua's count of the Voice filter's starts in its canary.
 VOICE_CANARY = 'voice-filter'
+# The entry of bigsound-devices the Voice filter plays.
+VOICE_FILTER_ENTRY = 'voice-filter'
 REFERENCE = 'echo-cancel-sink'
 # The converter slots of processing.lua's graph (GRAPH_KEY) and of
 # multi-output.lua's delay (SLOT).
@@ -927,6 +929,21 @@ def check_remembered_browser(m, a, b):
     print('ok - WirePlumber linked the new tab to the filter only')
 
 
+def check_chain_stream_stays(m):
+    """A filter chain's own playback stream, which carries node.link-group,
+    keeps its way out even from the remembered browser: moved into the
+    filter, a chain would feed itself."""
+    chain = m.start(['pw-cat', '--playback', '--properties',
+                     '{ node.name = chain-out application.name = Browser application.process.binary = browser '
+                     'node.link-group = test-chain }', str(m.tone)], 'chain-out')
+    wait_for(lambda: m.targets('chain-out'), 'the chain stream plays')
+    assert holds_for(lambda: m.targets('chain-out') == {LAPTOP}, 1, seconds=5), m.targets('chain-out')
+    chain.terminate()
+    chain.wait(timeout=5)
+    wait_for(lambda: 'chain-out' not in m.nodes(), 'the chain stream gone')
+    print('ok - a filter chain\'s stream of the remembered browser stays out of the filter')
+
+
 def links_into(m, sink):
     """The ids of the links into `sink` and the states of the streams they come from, by node name."""
     dump = json.loads(m.run('pw-dump'))
@@ -970,6 +987,27 @@ def check_filter_settings(m):
     for bad in (('set', 'intensity', '101'), ('set', 'model', 'rnnoise'), ('remember', ''), ('on', '1')):
         assert m.call(str(m.target / 'bigsound'), 'voice', *bad).returncode != 0, bad
     print('ok - invalid voice cleanup requests are refused')
+
+
+def check_filter_finite_controls(m):
+    """The Voice filter takes a control from its entry only as a finite
+    number: an infinite one leaves the graph's value (Gain 0 dB), while a
+    finite one beside it reloads the chain with it."""
+    written = m.metadata('bigsound-devices')[VOICE_FILTER_ENTRY]
+    entry = json.loads(written) if isinstance(written, str) else written
+    before = m.graph_controls(FILTER_CAPTURE)
+    assert before and before.get('eq4:Gain') != 1.5, before
+    params = dict(entry.get('params', {}), **{'eq4:Gain': 1.5, 'eq3:Gain': 'infinite'})
+    # JSON has no infinity; SPA JSON reads a number past the double's range as one.
+    text = json.dumps(dict(entry, params=params)).replace('"infinite"', '1e999')
+    m.run('pw-metadata', '-n', 'bigsound-devices', '0', VOICE_FILTER_ENTRY, text, 'Spa:String:JSON')
+    wait_for(lambda: (m.graph_controls(FILTER_CAPTURE) or {}).get('eq4:Gain') == 1.5, 'the finite control applied')
+    controls = m.graph_controls(FILTER_CAPTURE)
+    assert controls.get('eq3:Gain') == 0.0, controls
+    # bigsound writes its entry again: pw-dump rounds the numbers it shows.
+    m.cli('sync')
+    wait_for(lambda: m.graph_controls(FILTER_CAPTURE) == before, 'the chain back on its entry')
+    print('ok - the filter keeps the graph\'s value for an infinite control in its entry')
 
 
 def check_filter_default(m):
@@ -1044,11 +1082,25 @@ def voice_scenario(m):
     check_voice_filter(m)
     a, b, c = check_tab_choice(m)
     check_remembered_browser(m, a, b)
+    check_chain_stream_stays(m)
     check_filter_settings(m)
     check_filter_default(m)
     check_filter_fault(m)
     check_voice_canary(m)
+    # After the canary: the entry it writes, read back through pw-dump's rounding,
+    # never matches WirePlumber's saved copy the canary waits for.
+    check_filter_finite_controls(m)
     check_voice_restarts(m, c)
+
+
+def broken_policy_scenario(m):
+    """A script of the microphone's policy that fails to load costs its own
+    work only: WirePlumber keeps running and the output plays processed."""
+    for script in ('echo-cancel-routing.lua', 'output-filter-not-default.lua'):
+        (m.tmp / 'data/wireplumber/scripts/biglinux' / script).write_text('this is not Lua (\n')
+    m.boot([LAPTOP])
+    m.expect(LAPTOP, 'a broken microphone policy script leaves WirePlumber running')
+    assert all(p.poll() is None for p in m.children if p.args == ['wireplumber'])
 
 
 SYNC_DELAY = 'sync:Delay (s)'
@@ -1141,6 +1193,12 @@ def multi_scenario(m):
     loads = converter_graph_loads(m)
     m.cli('outputs', 'sync', '20')
     wait_for(lambda: delays(0, wanted + .020), 'the fine-tune delays the extra output 20 ms more')
+    # The entry is text a file holds: multi-output.lua takes at most 200 ms from it.
+    written = m.metadata('bigsound-devices')['multi-output']
+    entry = json.loads(written) if isinstance(written, str) else written
+    m.run('pw-metadata', '-n', 'bigsound-devices', '0', 'multi-output', json.dumps(dict(entry, sync_ms=5000)),
+          'Spa:String:JSON')
+    wait_for(lambda: delays(0, wanted + .200), 'a fine-tune of 5 s held at 200 ms')
     m.cli('outputs', 'sync', '-20')
     wait_for(lambda: delays(.020 - wanted, 0), 'a negative fine-tune delays the output in use instead')
     assert converter_graph_loads(m) == loads, (loads, converter_graph_loads(m))
@@ -1166,13 +1224,14 @@ def multi_scenario(m):
 
 def main(target):
     root = Path(__file__).resolve().parents[1]
-    for run, voice in ((scenario, False), (voice_scenario, True), (multi_scenario, False)):
+    for run, voice in ((scenario, False), (voice_scenario, True), (multi_scenario, False),
+                       (broken_policy_scenario, True)):
         with tempfile.TemporaryDirectory(prefix='bigsound-routing-') as temporary:
             machine = Machine(target, root, Path(temporary), voice)
             try:
                 run(machine)
                 wireplumber = (machine.tmp / 'wireplumber.log').read_text(errors='replace')
-                assert 'wplua' not in wireplumber, wireplumber
+                assert run is broken_policy_scenario or 'wplua' not in wireplumber, wireplumber
             except Exception:
                 machine.dump_logs()
                 raise
@@ -1180,7 +1239,8 @@ def main(target):
                 machine.close()
     print('Routing: the default device processed; sound-menu choices, Bluetooth and USB devices, '
           'live on/off, per-device profiles and adjusted controls, the echo '
-          'canceler reference, voice cleanup per tab and per program, several outputs at once OK')
+          'canceler reference, voice cleanup per tab and per program, several outputs at once, a broken '
+          'microphone policy script OK')
 
 
 if __name__ == '__main__':

@@ -582,7 +582,9 @@ writes both outputs to `device-controls.json` and links the player that
 follows the output in use to both in `pw-dump`. The card then says "Playing
 on 2 places", with a volume for each and Fix the sync, whose +40 ms
 reaches the file, and the sidebar says "2 places"; Back to one place only
-plays on the speakers alone again and keeps the sync.
+plays on the speakers alone again and keeps the sync. With the check boxes
+open, the output in use changing outside the window keeps the speakers
+checked beside the new one, and nothing plays until asked.
 
 On the mixer pages it acts through AT-SPI, as a screen reader does, and
 checks each effect in `pw-dump`: the volume of a socket at 120 % and the
@@ -672,7 +674,8 @@ insensitive; the button reads "Restarting the sound service…" and waits
 while the restart runs; one more kill shows "Restarting did not help", whose
 Ask an AI for help opens the text that counts WirePlumber's departures;
 the state ends once WirePlumber has run for a minute. PipeWire stopped
-shows "The sound service stopped", both meters "No sound service" and a
+shows "The sound service stopped" on Home and in Listen's banner, never that
+WirePlumber lacks BigSound's configuration, both meters "No sound service" and a
 dash under the other pages (read as "No sound service"); a failed restart
 shows systemd's results; the window recovers after Restart and after
 PipeWire comes back by itself, and opened with PipeWire stopped it says so

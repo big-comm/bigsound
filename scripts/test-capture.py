@@ -571,21 +571,24 @@ def check_canceler(s):
 
 def check_reference_physical(s):
     """A virtual sink made the default output, as the Voz filter's
-    output-biglinux could be: the canceler's reference stays on a
-    physical output's monitor, the one the automatic mode judges."""
-    s.create(**{'factory.name': 'support.null-audio-sink', 'node.name': VOICE_SINK, 'media.class': 'Audio/Sink',
-                'node.virtual': True, 'audio.position': '[ FL FR ]', 'priority.session': 3000})
-    s.run('pactl', 'set-default-sink', CARD_SINK)
+    output-biglinux could be, or an effects sink that is no ALSA or
+    Bluetooth output and does not say it is virtual: the canceler's
+    reference stays on a physical output's monitor, the one the automatic
+    mode judges."""
     assert microphone_cli(s, 'set', 'echo', 'on').returncode == 0
-    told_canceler(s, True, 'on', 'the canceler loaded')
-    wait_for(lambda: links_into(s, CANCELER_REFERENCE) == {CARD_SINK}, 'the reference on the card')
-    s.run('pactl', 'set-default-sink', VOICE_SINK)
-    time.sleep(2)
-    told_canceler(s, True, 'on', 'the canceler loaded with a virtual default')
-    reference = wait_for(lambda: (now := links_into(s, CANCELER_REFERENCE)) and now, 'the reference linked')
-    print(f'Reference: {sorted(reference)} with {VOICE_SINK} as the default output')
-    assert reference in ({CARD_SINK}, {OUTPUT}), reference
-    s.run('pw-cli', 'destroy', str(s.props_of(VOICE_SINK)['object.id']))
+    for name, virtual in ((VOICE_SINK, {'node.virtual': True}), ('qa-effects', {})):
+        s.create(**{'factory.name': 'support.null-audio-sink', 'node.name': name, 'media.class': 'Audio/Sink',
+                    'audio.position': '[ FL FR ]', 'priority.session': 3000} | virtual)
+        s.run('pactl', 'set-default-sink', CARD_SINK)
+        told_canceler(s, True, 'on', 'the canceler loaded')
+        wait_for(lambda: links_into(s, CANCELER_REFERENCE) == {CARD_SINK}, 'the reference on the card')
+        s.run('pactl', 'set-default-sink', name)
+        time.sleep(2)
+        told_canceler(s, True, 'on', f'the canceler loaded with {name} the default')
+        reference = wait_for(lambda: (now := links_into(s, CANCELER_REFERENCE)) and now, 'the reference linked')
+        print(f'Reference: {sorted(reference)} with {name} as the default output')
+        assert reference in ({CARD_SINK}, {OUTPUT}), reference
+        s.run('pw-cli', 'destroy', str(s.props_of(name)['object.id']))
     s.run('pactl', 'set-default-sink', CARD_SINK)
 
 
@@ -1009,7 +1012,7 @@ def check_voxlock(s):
     in every chain and removes the file."""
     if not VOXLOCK_PLUGIN.exists():
         print(f'VoxLock: skipped, {VOXLOCK_PLUGIN} is not installed (the optional package voxlock-native)')
-        return
+        return None
     echo = shown_every(s)['echo']
     assert microphone_cli(s, 'set', 'echo', 'off', 'mic', 'on', 'denoiser', 'on', 'model', 'dfn3').returncode == 0
     dfn3 = {'graph': 'voice', 'model': 'dfn3'}
@@ -1019,7 +1022,7 @@ def check_voxlock(s):
     if not standing['realtime']:
         microphone_cli(s, 'set', 'echo', echo)
         print(f'VoxLock: skipped, this computer does not run it in real time: {standing}')
-        return
+        return None
     refused = microphone_cli(s, 'set', 'only-my-voice', 'on')
     assert refused.returncode == 12 and 'voxlock-no-voice' in refused.stderr, (refused.returncode, refused.stderr)
     assert shown_every(s)['chain']['only-my-voice'] is False
@@ -1053,6 +1056,8 @@ def check_voxlock(s):
     voxlock_refused_then_back(s, voice)
     wait_for(lambda: (s.capturing() or {}).get(PIPE_MIC) == voxlock, 'VoxLock again with the voice back')
 
+    kept = s.tmp / 'voice.kept'
+    shutil.copy2(voice, kept)
     voxlock_voice_deleted(s, voice)
     for recorder in recorders:
         recorder.terminate()
@@ -1062,6 +1067,7 @@ def check_voxlock(s):
     print(f'VoxLock: {seconds:.1f} s of voice recorded unfiltered and kept private, a cancelled recording left it; '
           'it loaded VoxLock after DFN3 and alone in mono and stereo, a mark refused it, a missing voice played '
           'DFN3 alone with its reason, delete turned it off in every chain')
+    return kept
 
 
 def calibrations(s):
@@ -1248,6 +1254,23 @@ def check_fault_blocks_microphones(s):
     print('Faults: a fault file marks the noise filter, which no microphone loads until reset-faults clears it')
 
 
+def check_entry_words(s):
+    """A microphone's entry is text a file holds: a model no graph has loads
+    the default one, and only a short word is taken as its fallback."""
+    key = f'capture.{MONO_MIC}'
+    s.set_entry(key, {'graph': 'voice', 'model': 'rnnoise', 'params': {ATTENUATION: 20}})
+    wait_for(lambda: (s.capturing() or {}).get(MONO_MIC) == {'graph': 'voice', 'model': 'dfn3'},
+             'an unknown model told as the default')
+    wait_for(lambda: s.controls(MONO_MIC).get(ATTENUATION) == 20, 'the default graph in the microphone')
+    # Each word tells otherwise than the one before it, so each wait sees its own.
+    for word, taken in ((VOICE_MISSING, True), ('x' * 65, False), (VOICE_MISSING, True), (7, False)):
+        s.set_entry(key, {'graph': 'voice', 'model': 'dfn3', 'params': {ATTENUATION: 30}, 'fallback': word})
+        told = {'graph': 'voice', 'model': 'dfn3'} | ({'fallback': word} if taken else {})
+        wait_for(lambda told=told: (s.capturing() or {}).get(MONO_MIC) == told, f'the fallback {word!r} told')
+    s.set_entry(key, {'graph': 'voice', 'params': {ATTENUATION: 30}})
+    print('Entries: an unknown model loads the default graph; a fallback past 64 bytes or not a word is dropped')
+
+
 def check_fault_blocks_output(s):
     """A mark of BigLoud: the output in use plays Som original and says
     why; reset-faults brings the chain back."""
@@ -1357,6 +1380,33 @@ def check_canary(s):
           'reset-faults brings the whole graph back')
 
 
+def check_voxlock_canary(s, kept):
+    """Two crashes of a graph that holds VoxLock after DFN3 mark VoxLock,
+    the optional plugin, and not the noise filter every microphone plays;
+    the voice `kept` from check_voxlock goes back in its place for it."""
+    if kept is None:
+        print('Canary: VoxLock skipped with check_voxlock')
+        return
+    kept.rename(s.tmp / 'data/voxlock-native/voice.f32')
+    s.set_entry(f'capture.{MONO_MIC}', {'graph': 'voice', 'model': 'dfn3-voxlock',
+                                         'params': {ATTENUATION: 30, RAW_LEAD: 1919}})
+    wait_for(lambda: s.controls(MONO_MIC).get(RAW_LEAD) == 1919, 'VoxLock after DFN3 in the mono microphone')
+    wait_for(lambda: VOXLOCK_LABEL not in s.canary_counts(), 'a start that ran cleanly uncounted')
+    wait_for(lambda: mirror_saved(s), 'the mirror saved')
+    for count in (1, 2):
+        crash_and_restart(s)
+        wait_for(lambda count=count: s.canary_counts().get(VOXLOCK_LABEL) == count, f'start {count} counted')
+    crash_and_restart(s)
+    wait_for(lambda: str(s.metadata(DEVICES).get(VOXLOCK_MARK)) == '1', 'the canary marks VoxLock')
+    assert MARK not in s.metadata(DEVICES), s.metadata(DEVICES)
+    refused = {'graph': 'original', 'fault': VOXLOCK_LABEL}
+    wait_for(lambda: (s.capturing() or {}).get(MONO_MIC) == refused, 'capturing tells the VoxLock fault')
+    assert s.cli('reset-faults') == VOXLOCK_LABEL
+    wait_for(lambda: s.controls(MONO_MIC).get(RAW_LEAD) == 1919, 'VoxLock back after reset-faults')
+    s.set_entry(f'capture.{MONO_MIC}', None)
+    print('Canary: two crashes of a graph holding VoxLock after DFN3 mark VoxLock, not the noise filter')
+
+
 def silence_wav(seconds):
     """A stereo 16-bit WAV of `seconds` of silence."""
     data = bytes(4 * RATE * seconds)
@@ -1376,6 +1426,7 @@ def scenario(s):
     check_route_rekeys(s)
     check_noise_floor(s)
     check_fault_blocks_microphones(s)
+    check_entry_words(s)
     check_fault_blocks_output(s)
     check_switch_off(s)
     check_default_user(s)
@@ -1397,10 +1448,11 @@ def scenario(s):
     check_calibration_named(s)
     check_level_range_named(s)
     check_listen_back(s)
-    check_voxlock(s)
-    # Last: it restarts the session.
+    kept = check_voxlock(s)
+    # Last: they restart the session.
     check_sync_renders_chains(s)
     check_canary(s)
+    check_voxlock_canary(s, kept)
     s.assert_no_alsa_path()
 
 

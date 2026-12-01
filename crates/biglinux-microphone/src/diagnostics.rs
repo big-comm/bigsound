@@ -37,10 +37,10 @@ pub fn user_local_wp_script_override() -> Option<PathBuf> {
     if path.is_file() { Some(path) } else { None }
 }
 
-/// Run every probe and return an [`ExitCode`] equal to the failure count.
+/// Run every probe; failure when any check failed.
 pub fn doctor() -> ExitCode {
     let mut report = Report::default();
-    let settings = AppSettings::load();
+    let settings = AppSettings::load_strict();
     println!(
         "biglinux-microphone-cli doctor {}\n",
         env!("CARGO_PKG_VERSION")
@@ -48,7 +48,14 @@ pub fn doctor() -> ExitCode {
 
     check_ladspa_plugins(&mut report);
     check_runtime_daemons(&mut report);
-    check_microphone(&mut report, &settings);
+    match &settings {
+        Ok(settings) => check_microphone(&mut report, settings),
+        Err(error) => report.check(
+            "settings readable",
+            false,
+            &format!("{}: {error}", crate::config::settings_file().display()),
+        ),
+    }
     check_echo_cancel(&mut report);
     check_voice_filter(&mut report);
     check_wireplumber_script(&mut report);
@@ -59,11 +66,11 @@ pub fn doctor() -> ExitCode {
         ExitCode::SUCCESS
     } else {
         println!(
-            "doctor: {} check(s) failed — fix the FAIL lines above before \
+            "doctor: {} check(s) failed: fix the FAIL lines above before \
              toggling from the GUI",
             report.failed,
         );
-        ExitCode::from(report.failed)
+        ExitCode::FAILURE
     }
 }
 
@@ -160,7 +167,7 @@ fn check_echo_cancel(report: &mut Report) {
 /// `cleaning`: nothing chosen or the switch off is no failure.
 fn check_voice_filter(report: &mut Report) {
     let module = (
-        "Voz filter",
+        "Voice filter",
         VOICE_FILTER,
         "libpipewire-module-filter-chain",
     );
@@ -272,14 +279,24 @@ fn aec_reference_state(link_dump: &str) -> AecReference {
 /// lookup picks the user copy first, so a stale copy here prevents the
 /// packaged script installed by pacman from running.
 fn check_wireplumber_script(report: &mut Report) {
-    let installed = Path::new(WP_PACKAGED_LUA);
+    let packaged = Path::new(WP_PACKAGED_LUA).exists();
+    let user_copy = user_local_wp_script_override();
+    // scripts/install.sh puts the only copy in the user's folder.
+    if !packaged && let Some(path) = &user_copy {
+        report.check(
+            "AEC routing script installed",
+            true,
+            &path.display().to_string(),
+        );
+        return;
+    }
     report.check(
         "packaged AEC routing script installed",
-        installed.exists(),
+        packaged,
         WP_PACKAGED_LUA,
     );
 
-    if let Some(override_path) = user_local_wp_script_override() {
+    if let Some(override_path) = user_copy {
         let read = |path: &Path| big_os_kit::file_io::read_bounded(path, 512 * 1024);
         let same = match (read(Path::new(WP_PACKAGED_LUA)), read(&override_path)) {
             (Ok(a), Ok(b)) => a == b,
@@ -287,7 +304,7 @@ fn check_wireplumber_script(report: &mut Report) {
         };
         if same {
             println!(
-                "[warn] WirePlumber script override at {} matches the packaged copy — \
+                "[warn] WirePlumber script override at {} matches the packaged copy, \
                  harmless but redundant; consider removing it",
                 override_path.display(),
             );
@@ -296,7 +313,7 @@ fn check_wireplumber_script(report: &mut Report) {
                 "no stale WirePlumber script override",
                 false,
                 &format!(
-                    "{} shadows {} — delete the override so package updates apply",
+                    "{} shadows {}: delete the override so package updates apply",
                     override_path.display(),
                     WP_PACKAGED_LUA,
                 ),

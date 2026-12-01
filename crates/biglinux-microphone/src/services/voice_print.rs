@@ -87,21 +87,33 @@ fn remove_voice(path: &Path) -> std::io::Result<()> {
 ///
 /// # Errors
 ///
-/// When the settings cannot be changed or published: the voice is kept.
-/// When the file cannot be removed.
-pub fn delete() -> Result<(), String> {
-    let path = voice_file().ok_or("no data directory holds a voice")?;
+/// When the settings cannot be changed or published: the voice is kept,
+/// and [`std::io::ErrorKind::WouldBlock`] says another program held their
+/// lock or BigSound's. When the file cannot be removed.
+pub fn delete() -> std::io::Result<()> {
+    let path =
+        voice_file().ok_or_else(|| std::io::Error::other("no data directory holds a voice"))?;
     {
         // Released before publishing: the settings' lock and BigSound's never nest.
-        let _lock = SettingsLock::acquire().map_err(|e| e.to_string())?;
-        let mut settings = AppSettings::load_strict().map_err(|e| e.to_string())?;
+        let _lock = SettingsLock::acquire()?;
+        let mut settings = AppSettings::load_strict()?;
         if forget_voxlock(&mut settings) {
-            settings.save().map_err(|e| e.to_string())?;
+            settings.save()?;
         }
     }
-    super::mirror::chains_without_voxlock()
-        .map_err(|e| format!("the voice is kept, as the microphones could not be told: {e}"))?;
-    remove_voice(&path).map_err(|e| format!("{}: {e}", path.display()))
+    super::mirror::chains_without_voxlock().map_err(|e| {
+        let kind = if matches!(e, bigsound_core::Error::Busy { .. }) {
+            std::io::ErrorKind::WouldBlock
+        } else {
+            std::io::ErrorKind::Other
+        };
+        std::io::Error::new(
+            kind,
+            format!("the voice is kept, as the microphones could not be told: {e}"),
+        )
+    })?;
+    remove_voice(&path)
+        .map_err(|e| std::io::Error::new(e.kind(), format!("{}: {e}", path.display())))
 }
 
 /// Whether Only my voice can be turned on here, as `voice-print show`

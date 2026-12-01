@@ -314,6 +314,8 @@ local GTCRN = "spa_aec_gtcrn"
 -- The canary's count of the Voz filter's starts, apart from the labels of
 -- the microphones' plugins, which run in PipeWire.
 local VOICE_CANARY = "voice-filter"
+-- The label of VoxLock, Only my voice's plugin.
+local VOXLOCK = "voxlock_native_raw"
 -- plugin label → the starts of graphs holding it not yet counted clean,
 -- as text, the one of this run included
 local starts = {}
@@ -757,11 +759,22 @@ local function save_canary ()
 end
 
 -- Mark failed the first plugin of `labels` whose last two starts did not
--- run cleanly (see the top), unless this run counted one; its label. The
--- crashes are blamed on that plugin alone, so the starts they counted for
--- the graph's other plugins go with its mark.
+-- run cleanly (see the top), unless this run counted one; its label.
+-- VOXLOCK comes first wherever the graph holds it: the optional plugin,
+-- and the heaviest, whose crash most likely means a processor short of
+-- what it needs, where the denoiser before it runs on every microphone.
+-- The crashes are blamed on that plugin alone, so the starts they counted
+-- for the graph's other plugins go with its mark.
 local function canary_fault (labels)
+  local suspects = {}
   for _, label in ipairs (labels) do
+    if label == VOXLOCK then
+      table.insert (suspects, 1, label)
+    else
+      table.insert (suspects, label)
+    end
+  end
+  for _, label in ipairs (suspects) do
     if not armed [label] and (tonumber (starts [label]) or 0) >= 2 then
       log:warning ("plugin " .. label .. " stopped twice before running cleanly: marked failed")
       devices:set (FAULT .. label, "1")

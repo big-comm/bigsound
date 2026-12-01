@@ -10,6 +10,8 @@
 //! reconciles nothing, because remembering what you already have changes no
 //! audio at all.
 
+use std::io;
+
 use serde::Serialize;
 
 use crate::config::storage::SettingsLock;
@@ -74,9 +76,14 @@ pub fn list(settings: &AppSettings) -> Vec<Listed> {
 }
 
 /// Remember the current preferences under a name. Writes settings, nothing else.
-pub fn save(label: &str) -> Result<String, String> {
-    let _lock = SettingsLock::acquire().map_err(|error| error.to_string())?;
-    let mut settings = AppSettings::load_strict().map_err(|error| error.to_string())?;
+///
+/// # Errors
+///
+/// [`io::ErrorKind::WouldBlock`] while another program holds the settings'
+/// lock; the error of reading or saving the settings.
+pub fn save(label: &str) -> io::Result<String> {
+    let _lock = SettingsLock::acquire()?;
+    let mut settings = AppSettings::load_strict()?;
     let name = ProfilesConfig::slug(label);
     let (sources, default_id) = snapshot_sources();
     let current = sources
@@ -101,21 +108,32 @@ pub fn save(label: &str) -> Result<String, String> {
     };
     settings.profiles.profiles.insert(name.clone(), profile);
     settings.profiles.active = Some(name.clone());
-    settings.save().map_err(|error| error.to_string())?;
+    settings.save()?;
     Ok(name)
 }
 
 /// Forget a scenario. Writes settings, nothing else.
-pub fn delete(name: &str) -> Result<(), String> {
-    let _lock = SettingsLock::acquire().map_err(|error| error.to_string())?;
-    let mut settings = AppSettings::load_strict().map_err(|error| error.to_string())?;
+///
+/// # Errors
+///
+/// Those of [`save`], and when no scenario has that name.
+pub fn delete(name: &str) -> io::Result<()> {
+    let _lock = SettingsLock::acquire()?;
+    let mut settings = AppSettings::load_strict()?;
     if settings.profiles.profiles.remove(name).is_none() {
-        return Err(format!("there is no scenario called `{name}`"));
+        return Err(no_scenario(name));
     }
     if settings.profiles.active.as_deref() == Some(name) {
         settings.profiles.active = None;
     }
-    settings.save().map_err(|error| error.to_string())
+    settings.save()
+}
+
+fn no_scenario(name: &str) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::NotFound,
+        format!("there is no scenario called `{name}`"),
+    )
 }
 
 /// Switch to a scenario: resolve its microphone, copy its preferences, and
@@ -124,15 +142,19 @@ pub fn delete(name: &str) -> Result<(), String> {
 /// A scenario whose microphone is unplugged is not a failure. Everything else
 /// is applied and the missing device is named in the result, because somebody
 /// whose interface is switched off still wants their filter settings back.
-pub fn apply(name: &str) -> Result<Applied, String> {
-    let _lock = SettingsLock::acquire().map_err(|error| error.to_string())?;
-    let mut settings = AppSettings::load_strict().map_err(|error| error.to_string())?;
+///
+/// # Errors
+///
+/// Those of [`delete`].
+pub fn apply(name: &str) -> io::Result<Applied> {
+    let _lock = SettingsLock::acquire()?;
+    let mut settings = AppSettings::load_strict()?;
     let profile = settings
         .profiles
         .profiles
         .get(name)
         .cloned()
-        .ok_or_else(|| format!("there is no scenario called `{name}`"))?;
+        .ok_or_else(|| no_scenario(name))?;
 
     let microphone = switch_microphone(&profile);
 
@@ -147,7 +169,7 @@ pub fn apply(name: &str) -> Result<Applied, String> {
     settings.gain_safety = audio.gain_safety;
     settings.profiles.active = Some(name.to_owned());
 
-    settings.save().map_err(|error| error.to_string())?;
+    settings.save()?;
     reconcile::apply(&settings);
 
     Ok(Applied {

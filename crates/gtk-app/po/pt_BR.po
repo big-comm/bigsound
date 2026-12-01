@@ -378,6 +378,9 @@ msgstr "Uma das melhorias"
 msgid "{module} stopped working, so the device in use plays without BigSound's enhancements until you try again."
 msgstr "{module} parou de funcionar, então o aparelho em uso toca sem as melhorias do BigSound até você tentar de novo."
 
+msgid "Only my voice stopped working, perhaps because this computer lacks the processing power for it, so the microphone records without its filters until you try again."
+msgstr "Só a minha voz parou de funcionar, talvez porque este computador não tenha processamento suficiente para ela, então o microfone grava sem os filtros até você tentar de novo."
+
 msgid "{module} stopped working, so the microphone records without its filters until you try again."
 msgstr "{module} parou de funcionar, então o microfone grava sem os filtros até você tentar de novo."
 

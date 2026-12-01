@@ -70,7 +70,7 @@ fn enhance_note(running: Running) -> String {
             "The system output is not a sound card or Bluetooth device. Choose one in the system sound menu.",
         ),
         Running::Original => tr("No enhancements on this device, by your choice."),
-        Running::NotLoaded | Running::Faulted => tr("Stopped"),
+        Running::NotLoaded | Running::Faulted | Running::Stopped => tr("Stopped"),
     }
 }
 
@@ -516,6 +516,9 @@ impl Processing {
             };
             match page.banner_fix.get() {
                 Some(Fix::RestartWirePlumber) => crate::client::restart_wireplumber(banner),
+                Some(Fix::RestartSoundService) => {
+                    crate::client::restart_sound_service(&page.client, banner);
+                }
                 Some(Fix::TryAgain) => send(&page.client, banner, Command::ResetFaults),
                 Some(Fix::Reload) => {
                     let enabled = page.state.borrow().enabled;
@@ -725,7 +728,8 @@ impl Processing {
     /// microphone, else the modules that failed, and the action that fixes
     /// it.
     fn show_banner(&self, state: &State) {
-        let problem = Fault::of(state).map(|fault| (fault.sentence(), fault.fix()));
+        let away = crate::client::away(&self.client);
+        let problem = Fault::of(state, away).map(|fault| (fault.sentence(), fault.fix()));
         self.banner.set_revealed(problem.is_some());
         self.banner_fix.set(problem.as_ref().map(|(_, fix)| *fix));
         if let Some((title, fix)) = problem {
@@ -739,7 +743,7 @@ impl Processing {
     /// that brings it back, what Type of sound plays, and whether the
     /// settings are the optimization's.
     fn show_enhance(&self, state: &State) {
-        let running = Running::of(state);
+        let running = Running::of(state, crate::client::away(&self.client));
         self.show_banner(state);
         big_gtk_kit::switch::set_active(&self.enhance.switch, state.enabled);
         self.enhance.say(&enhance_note(running));

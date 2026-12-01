@@ -217,6 +217,26 @@ mod tests {
         assert_eq!(mode & 0o777, 0o600);
     }
 
+    /// A save replaces a settings link with a file of its own even when the
+    /// file it points at holds the same settings, and leaves that file alone.
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test reads only files it made"
+    )]
+    fn save_replaces_a_settings_link() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let elsewhere = dir.path().join("elsewhere.json");
+        AppSettings::default().save_to(&elsewhere).unwrap();
+        let before = std::fs::read(&elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &path).unwrap();
+        AppSettings::default().save_to(&path).unwrap();
+        assert!(!path.is_symlink());
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert_eq!(std::fs::read(&elsewhere).unwrap(), before);
+    }
+
     /// What a save killed before its rename left goes with the next save; a
     /// live writer's stays. 4194304 is past the largest pid Linux hands out,
     /// and the writer leaves a temporary untouched for a minute alone.

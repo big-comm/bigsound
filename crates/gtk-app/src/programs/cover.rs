@@ -239,9 +239,8 @@ mod tests {
     /// The pixel cap is read from the header, before any pixel is decoded.
     #[test]
     fn cover_pixels_capped() {
-        let dir =
-            std::env::temp_dir().join(format!("bigsound-cover-pixels-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("a scratch folder");
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let dir = scratch.path();
         let past = dir.join("past.png");
         png_header(&past, 4097, 4096);
         let at_cap = dir.join("cap.png");
@@ -250,13 +249,12 @@ mod tests {
         let refused = decoded(&past).err().map(|e| e.to_string());
         assert_eq!(refused.as_deref(), Some("4097x4096 pixels, over 16777216"));
         assert!(!matches!(decoded(&at_cap), Err(Refusal::TooManyPixels(..))));
-        std::fs::remove_dir_all(dir).expect("the scratch folder goes");
     }
 
     #[test]
     fn covers_refused() {
-        let dir = std::env::temp_dir().join(format!("bigsound-covers-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("a scratch folder");
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let dir = scratch.path();
         let cover = dir.join("capa de teste.png");
         std::fs::write(&cover, b"not decoded here").expect("a small file");
         let oversize = dir.join("big.png");
@@ -290,13 +288,12 @@ mod tests {
             ("capa.png".to_owned(), "not local"),
             ("file:capa.png".to_owned(), "not local"),
             ("file://other-host/tmp/capa.png".to_owned(), "not local"),
-            (uri(&dir), "not regular"),
+            (uri(dir), "not regular"),
             (uri(&fifo), "not regular"),
             (uri(&oversize), "too large"),
             (uri(&dir.join("missing.png")), "missing"),
         ] {
             assert_eq!(opened(&url), expected, "{url}");
         }
-        std::fs::remove_dir_all(&dir).expect("the scratch folder removed");
     }
 }

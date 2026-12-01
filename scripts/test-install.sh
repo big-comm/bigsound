@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # The package's install script against a scratch root: on an upgrade, the
 # links older packages left in /etc/systemd/user for units no package ships
-# any more go, the others stay, and a second run changes nothing. systemctl
-# is a stub that logs what it is asked; nothing outside the scratch root is
-# touched.
+# any more go, the others stay, and a second run changes nothing. Then
+# scripts/install.sh into a scratch home, over stand-in builds: the
+# microphone filter comes along. systemctl and cargo are stubs that log what
+# they are asked; nothing outside the scratch root is touched.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 root=$(mktemp -d)
@@ -20,6 +21,7 @@ retired=(
     default.target.wants/biglinux-microphone-route.service
     pipewire.service.wants/biglinux-microphone-output.service
     default.target.wants/biglinux-microphone-output.service
+    default.target.wants/bigsound-daemon.service
 )
 kept=(
     wireplumber.service.wants/biglinux-microphone.service
@@ -29,6 +31,9 @@ for link in "${retired[@]}" "${kept[@]}"; do
     mkdir -p "$etc/${link%/*}"
     ln -s "/usr/lib/systemd/user/${link##*/}" "$etc/$link"
 done
+# A file an administrator put at a retired unit's path is no link of ours.
+plain=pipewire.service.wants/biglinux-microphone-route.service
+printf '[Service]\n' >"$etc/$plain"
 upgrade() {
     (
         # shellcheck disable=SC2329 # called by the sourced install script
@@ -51,15 +56,57 @@ for link in "${kept[@]}"; do
         exit 1
     fi
 done
+if [[ -L $etc/$plain || ! -f $etc/$plain ]]; then
+    printf 'removed: %s\n' "$plain" >&2
+    exit 1
+fi
 before=$(find "$etc" | sort)
 upgrade
 if [[ $(find "$etc" | sort) != "$before" ]]; then
     echo 'a second upgrade changed the links' >&2
     exit 1
 fi
-if [[ -e $root/systemctl.log && $(<"$root/systemctl.log") == *biglinux-microphone-@(mic|call-source|aec|route|output)* ]]; then
+if [[ -e $root/systemctl.log && $(<"$root/systemctl.log") == *@(biglinux-microphone-@(mic|call-source|aec|route|output)|bigsound-daemon)* ]]; then
     echo 'systemctl was asked about a unit with no file' >&2
     exit 1
 fi
-printf 'Install: %d links of retired units removed, %d others kept, a second upgrade changes nothing\n' \
+printf 'Install: %d links of retired units removed, %d others and a plain file kept, a second upgrade changes nothing\n' \
     "${#retired[@]}" "${#kept[@]}"
+
+# scripts/install.sh for a person: the stand-ins take the place of the build,
+# which a stub cargo skips.
+home=$root/home stubs=$root/stubs built=$root/target/release
+mkdir -p "$home" "$stubs" "$built"
+for name in bass clarity space cross eq loud deesser; do
+    : >"$built/libbig_$name.so"
+done
+for program in bigsound bigsound-app biglinux-microphone-cli biglinux-microphone-probe; do
+    : >"$built/$program"
+done
+for stub in cargo systemctl; do
+    printf '#!/bin/sh\nprintf "%%s\\n" "%s $*" >>"%s/stubs.log"\n' "$stub" "$root" >"$stubs/$stub"
+    chmod 755 "$stubs/$stub"
+done
+HOME=$home CARGO_TARGET_DIR=$root/target PATH=$stubs:$PATH scripts/install.sh >"$root/install.log"
+units=$home/.config/systemd/user
+for file in .local/bin/biglinux-microphone-cli .local/bin/biglinux-microphone-probe \
+    .local/share/wireplumber/scripts/biglinux/echo-cancel-routing.lua \
+    .local/share/wireplumber/scripts/biglinux/output-filter-not-default.lua \
+    .config/wireplumber/wireplumber.conf.d/60-biglinux-echo-cancel-routing.conf \
+    .config/wireplumber/wireplumber.conf.d/60-biglinux-output-filter-not-default.conf; do
+    if [[ ! -f $home/$file ]]; then
+        printf 'install.sh left out %s\n' "$file" >&2
+        exit 1
+    fi
+done
+for unit in biglinux-microphone.service biglinux-microphone-agc.service; do
+    if [[ $(<"$units/$unit") != *'ExecStart="%h/.local/bin/biglinux-microphone-cli" '* ]]; then
+        printf '%s does not run the copy in ~/.local/bin\n' "$unit" >&2
+        exit 1
+    fi
+done
+if [[ $(<"$root/stubs.log") != *'systemctl --user enable bigsound-sync.service biglinux-microphone.service'* ]]; then
+    echo 'install.sh did not enable biglinux-microphone.service' >&2
+    exit 1
+fi
+echo 'Source install: the microphone filter installed with BigSound, its units on the copy in ~/.local/bin'

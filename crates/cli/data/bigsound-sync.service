@@ -20,11 +20,9 @@ Type=oneshot
 ExecStart=/usr/bin/bigsound sync
 
 # It talks to PipeWire over the session's unix socket, writes
-# ~/.config/bigsound and the head models in ~/.local/share/bigsound,
-# builds a head model's sets in a child of its own under memory and CPU
-# limits, and runs the microphone app's command line, which asks the user
-# manager over its unix socket to start that app's unit, outside this
-# sandbox.
+# ~/.config/bigsound and the head models in ~/.local/share/bigsound, and
+# builds the sets a head model lacks in a child of its own under memory and
+# CPU limits, which confines itself through Landlock and seccomp.
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 AmbientCapabilities=

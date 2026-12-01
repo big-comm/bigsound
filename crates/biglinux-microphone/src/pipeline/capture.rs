@@ -59,6 +59,25 @@ fn chained_graph(model: NoiseModel) -> &'static str {
     }
 }
 
+/// What the voice graph `graph`, an entry's `model`, runs: its noise model,
+/// none for VoxLock alone, and whether VoxLock runs. `None` for a name no
+/// voice graph has.
+#[must_use]
+pub fn graph_parts(graph: &str) -> Option<(Option<NoiseModel>, bool)> {
+    if graph == VOXLOCK_GRAPH {
+        return Some((None, true));
+    }
+    NoiseModel::ALL.into_iter().find_map(|model| {
+        if graph == model.word() {
+            Some((Some(model), false))
+        } else if graph == chained_graph(model) {
+            Some((Some(model), true))
+        } else {
+            None
+        }
+    })
+}
+
 /// What a microphone with Only my voice on lacks to play it (see
 /// [`crate::services::voice_print::missing`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

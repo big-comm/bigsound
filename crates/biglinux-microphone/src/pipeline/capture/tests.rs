@@ -393,6 +393,23 @@ fn graph_texts_start_at_rendered_defaults() {
             serde_json::from_value(json!({ "noise_reduction": noise })).unwrap();
         let rendered = every_microphone(&settings, None);
         assert_eq!(rendered["model"], model);
+        let nr = &settings.noise_reduction;
+        assert_eq!(
+            graph_parts(model),
+            Some((nr.enabled.then_some(nr.model), nr.only_my_voice))
+        );
+        // bigsound status and its doctor say the graph's parts as core reads them.
+        let described = bigsound_core::metadata::describe_model(model);
+        assert_eq!(
+            described.contains(nr.model.word()),
+            nr.enabled,
+            "{described}"
+        );
+        assert_eq!(
+            described.contains("only my voice"),
+            nr.only_my_voice,
+            "{described}"
+        );
         let mut wanted: BTreeMap<String, f64> = rendered["params"]
             .as_object()
             .unwrap()

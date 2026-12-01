@@ -1800,6 +1800,18 @@ def play_together(gui, work):
     wait_for(lambda: linked_to(gui.run, 'radio', SINK) and not linked_to(gui.run, 'radio', other),
              'the radio on the speakers alone')
     assert kept().get('sync_ms') == 40, 'the sync kept for the next time'
+    # The output in use changing outside the window, as a headset that
+    # connects does, keeps the boxes checked and checks the new one.
+    press('Trocar onde o som toca', 'toggle button')
+    press('Tocar em mais de um lugar ao mesmo tempo…', 'button')
+    wait_for(lambda: checked('Alto-falantes'), 'the speakers checked')
+    gui.run(['pactl', 'set-default-sink', other])
+    wait_for(lambda: checked('Alto-falantes') and sensitive('Tocar nos 2', 'button'),
+             'the speakers still checked beside the new output in use')
+    gui.run(['pactl', 'set-default-sink', SINK])
+    press('Trocar onde o som toca', 'toggle button')
+    wait_for(lambda: accessible('Tocar nos 2', 'button') is None, 'the list closed')
+    assert not kept().get('outputs'), 'checking places plays nothing until asked'
     return captures
 
 

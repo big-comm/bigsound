@@ -7,8 +7,9 @@ controls, these steps tell you where the problem is.
 
 If PipeWire, which carries the sound from programs to the speakers and
 headphones, is not running, Home says **The sound service stopped**, the
-cards are grayed out with "No sound service" and the other pages show only a
-dash in the list. **Restart the sound service** restarts PipeWire,
+cards are grayed out with "No sound service", the other pages show only a
+dash in the list and Listen says the same in its banner. **Restart the sound
+service** restarts PipeWire,
 pipewire-pulse and WirePlumber through your user's systemd, as
 `systemctl --user restart pipewire.service pipewire-pulse.service
 wireplumber.service` does; meanwhile the button says **Restarting the sound
