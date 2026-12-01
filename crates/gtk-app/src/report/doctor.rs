@@ -174,9 +174,9 @@ fn file_point(check: &Check) -> String {
         "files.drop-in" if missing => tr("BigSound's configuration is not installed."),
         "files.drop-in" => tr("An old copy of BigSound's configuration hides the current one."),
         "files.script" if missing => tr("BigSound's script {file} is not installed.")
-            .replace("{file}", fault_label(check, "file")),
+            .replace("{file}", text_value(check, "file")),
         "files.script" => tr("An old copy of BigSound's script {file} hides the current one.")
-            .replace("{file}", fault_label(check, "file")),
+            .replace("{file}", text_value(check, "file")),
         "files.voice-script" if missing => {
             tr("The script that highlights the voice is not installed.")
         }
@@ -219,7 +219,7 @@ fn graph_point(check: &Check) -> (String, Option<Fix>) {
 
 /// The text of value `name` of `check`, a plugin label or a file name, ""
 /// without one.
-fn fault_label<'a>(check: &'a Check, name: &str) -> &'a str {
+fn text_value<'a>(check: &'a Check, name: &str) -> &'a str {
     check
         .values
         .get(name)
@@ -244,14 +244,14 @@ pub(crate) fn point(check: &Check) -> (String, Option<Fix>) {
             None,
         ),
         "device.fault" => (
-            crate::running::device_fault(fault_label(check, "plugin")),
+            crate::running::device_fault(text_value(check, "plugin")),
             Some(Fix::TryAgain),
         ),
         "microphone.capturing" => (
-            crate::running::microphone_fault(fault_label(check, "fault")),
+            crate::running::microphone_fault(text_value(check, "fault")),
             Some(Fix::TryAgain),
         ),
-        "microphone.echo-canceler" => match fault_label(check, "fault") {
+        "microphone.echo-canceler" => match text_value(check, "fault") {
             "" => (
                 tr("Echo removal could not start."),
                 Some(Fix::RestartWirePlumber),
