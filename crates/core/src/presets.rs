@@ -488,9 +488,17 @@ mod tests {
             .remove("bigloud:release_ms");
         let mut unknown = missing.clone();
         unknown["params"]["bigloud:mystery"] = 1.0.into();
+        // Past the limit inside a string, so only the size check refuses it
+        // before the parser reads it.
+        let size_rule = preset_size_rule();
+        let padded = preset_json("Big", 5, Some("tv")).replacen(
+            "User-saved profile",
+            &"d".repeat(PRESET_FILE_LIMIT),
+            1,
+        );
         // Each row breaks one rule of a preset `preset_json` makes valid;
-        // a refusal over controls names the control.
-        for (json, control) in [
+        // a refusal over a control or the file's size names it.
+        for (json, named) in [
             ("[]".to_string(), None),
             (preset_json("Next", PROFILE_VERSION + 1, Some("tv")), None),
             (preset_json("No base", 5, None), None),
@@ -506,12 +514,12 @@ mod tests {
                 " ".repeat(PROFILE_FILE_LIMIT + 1) + &preset_json("Big", 5, Some("tv")),
                 None,
             ),
-            (" ".repeat(PRESET_FILE_LIMIT + 1), None),
+            (padded, Some(size_rule.as_str())),
         ] {
             let label = json.chars().take(80).collect::<String>();
             let error = parse_preset(&json).expect_err(&label);
-            if let Some(control) = control {
-                assert!(error.contains(control), "{error}");
+            if let Some(named) = named {
+                assert!(error.contains(named), "{error}");
             }
         }
     }
