@@ -37,7 +37,7 @@ pub fn user_local_wp_script_override() -> Option<PathBuf> {
     if path.is_file() { Some(path) } else { None }
 }
 
-/// Run every probe and return an [`ExitCode`] equal to the failure count.
+/// Run every probe; failure when any check failed.
 pub fn doctor() -> ExitCode {
     let mut report = Report::default();
     let settings = AppSettings::load();
@@ -63,7 +63,7 @@ pub fn doctor() -> ExitCode {
              toggling from the GUI",
             report.failed,
         );
-        ExitCode::from(report.failed)
+        ExitCode::FAILURE
     }
 }
 

@@ -91,6 +91,18 @@ fn voice_gate_follows_model_in_any_order() {
     );
 }
 
+/// Without PipeWire several checks fail; the doctor exits 1, as the
+/// command's other failures do, never with their count, which could read as
+/// one of the statuses 10 to 16.
+#[test]
+fn doctor_exits_one_on_failures() {
+    let dir = tempdir().unwrap();
+    let out = run(&["doctor"], dir.path());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("check(s) failed"), "{stdout}");
+    assert_eq!(out.status.code(), Some(1), "{stdout}");
+}
+
 #[test]
 fn unknown_subcommand_exits_with_failure() {
     let dir = tempdir().unwrap();
