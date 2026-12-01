@@ -482,8 +482,8 @@ pub struct Client {
     /// The watch on the plugins' fault files: a plugin failing or its
     /// graph going changes the state.
     faults: OnceCell<gio::FileMonitor>,
-    /// The entry key of the output the hearing test plays through its
-    /// neutral chain.
+    /// The key of the output the hearing test plays through its neutral
+    /// chain, as `listening` names it.
     hearing_tested: RefCell<Option<String>>,
     /// "Restart the sound service" under way: the tasks waiting for its end.
     restarting: RefCell<Option<Vec<Waker>>>,
@@ -865,14 +865,14 @@ impl Client {
         }
     }
 
-    /// The entry key of the output in use at the last reading.
+    /// The key of the output in use at the last reading, as `listening`
+    /// names it.
     pub fn output_key(&self) -> Option<String> {
         let reading = self.reading.borrow();
         Some(reading.as_ref()?.listening()?.key)
     }
 
-    /// The entry key of the output the hearing test made neutral, while it
-    /// is.
+    /// The key of the output the hearing test made neutral, while it is.
     pub fn hearing_tested(&self) -> Option<String> {
         self.hearing_tested.borrow().clone()
     }
@@ -887,24 +887,29 @@ impl Client {
     /// [`Error::NotLoaded`] before the first reading; those of
     /// [`Reading::hearing_test_entry`].
     pub fn hearing_test_chain(self: &Rc<Self>, testing: bool) -> Result<(), Error> {
-        let (key, entry) = {
+        let (key, entry, output) = {
             let reading = self.reading.borrow();
             let reading = reading.as_ref().ok_or(Error::NotLoaded)?;
-            if testing {
+            let (key, entry) = if testing {
                 reading.hearing_test_entry()?
             } else {
                 reading.tuned_entry(&[])?
-            }
+            };
+            (
+                key,
+                entry,
+                reading.listening().map(|listening| listening.key),
+            )
         };
         let tested = if testing {
-            self.hearing_tested.replace(Some(key.clone()));
+            self.hearing_tested.replace(output.clone());
             None
         } else {
             self.hearing_tested.take()
         };
         // The output tested is no longer the one in use: every entry goes
         // back to what the files hold, the tested one's included.
-        if tested.is_some_and(|tested| tested != key) {
+        if tested.is_some_and(|tested| Some(tested) != output) {
             let window = self.ui().window.clone();
             self.send(&window, Command::Publish);
         }
