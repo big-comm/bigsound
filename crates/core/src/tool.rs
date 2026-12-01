@@ -42,6 +42,11 @@ impl std::fmt::Display for ToolError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ToolError::Start(e) => write!(f, "{e}"),
+            // A program that fails without a word still says how it ended.
+            ToolError::Exit { status, said } if said.is_empty() => match status {
+                Some(code) => write!(f, "ended with status {code}"),
+                None => f.write_str("ended by a signal"),
+            },
             ToolError::Exit { said, .. } | ToolError::Bound(said) => f.write_str(said),
         }
     }
@@ -113,4 +118,24 @@ pub fn output(
         });
     }
     Ok(output.stdout)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WAIT: Duration = Duration::from_secs(10);
+
+    /// A program that fails without a word is told by how it ended.
+    #[test]
+    fn silent_failure_says_how_it_ended() {
+        for (script, told) in [
+            ("exit 3", "ended with status 3"),
+            ("kill -TERM $$", "ended by a signal"),
+            ("echo ' no such file ' >&2; exit 1", "no such file"),
+        ] {
+            let error = output("sh", &["-c", script], WAIT).expect_err(script);
+            assert_eq!(error.to_string(), told, "{script}");
+        }
+    }
 }
