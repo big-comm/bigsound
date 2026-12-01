@@ -1090,6 +1090,9 @@ const SYSTEMD_MANAGER: &str = "org.freedesktop.systemd1.Manager";
 /// Restart `units` and wait for systemd to finish; a unit that did not
 /// start again is the failure, with systemd's word for it.
 async fn restart_units(units: &[&str]) -> Result<(), Failure> {
+    if let Err(error) = off_main_loop(faults::forget_unclean_starts).await {
+        eprintln!("bigsound-app: {error}");
+    }
     match glib::future_with_timeout(RESTART_PATIENCE, systemd_restart(units)).await {
         Err(_) => Err(Failure::Restart(
             tr("systemd did not finish within {seconds} seconds")

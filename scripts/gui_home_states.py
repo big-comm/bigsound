@@ -388,6 +388,11 @@ def service_states(gui, app, work, launch):
         gui.idle_children = children(app)
         connections = app_connections(gui, app)
         captures += not_loaded(gui, systemd)
+        # The loop kills WirePlumber as a crash would, which a canceler loaded
+        # within its grace period answers for (processing.lua's canary).
+        gui.run([str(gui.session.target / 'biglinux-microphone-cli'), 'set', 'echo', 'off'])
+        wait_for(lambda: (gui.session.metadata().get('canceller') or {}).get('reason') == 'off',
+                 'the canceler unloaded')
         captures += restart_loop(gui, app, systemd)
         captures += pipewire_stopped(gui, systemd, work)
         captures += listen_restart(gui, systemd, work)

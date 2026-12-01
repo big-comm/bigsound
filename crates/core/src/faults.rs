@@ -64,6 +64,29 @@ pub fn reset(sound: &mut Sound) -> Result<Vec<String>, Error> {
     Ok(reset)
 }
 
+/// Forget the starts `processing.lua` counted in its `bigsound-canary` state
+/// before a restart the person asked for: stopping the sound service within
+/// its grace period of a start is no crash, and two such stops would mark the
+/// plugin failed.
+///
+/// # Errors
+///
+/// [`Error::Failed`] when the state exists and cannot be removed.
+pub fn forget_unclean_starts() -> Result<(), Error> {
+    let Some(state) = big_os_kit::settings::state_home_checked() else {
+        return Ok(());
+    };
+    let canary = state.join("wireplumber/bigsound-canary");
+    match std::fs::remove_file(&canary) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(Error::Failed(format!(
+            "removing {}: {error}",
+            canary.display()
+        ))),
+    }
+}
+
 /// One file per failed instance, `<pid>-<instance>`, holding the plugin
 /// label.
 pub fn dir() -> Option<PathBuf> {
