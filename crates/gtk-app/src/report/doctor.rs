@@ -265,7 +265,7 @@ pub(crate) fn point(check: &Check) -> (String, Option<Fix>) {
                 None => (check.text.clone(), None),
             }
         }
-        "state.read" => (tr("Could not read BigSound's settings"), None),
+        "state.read" => (tr("BigSound could not read its settings."), None),
         "daemon.fault" | "daemon.failed-modules" => (
             tr("One of the enhancements stopped working, and the sound plays without it."),
             Some(Fix::Reload),
@@ -602,7 +602,7 @@ mod tests {
             (
                 "state.read",
                 json!({"error": "bigsound-devices: no answer"}),
-                "Could not read BigSound's settings",
+                "BigSound could not read its settings.",
                 None,
             ),
             ("a.future-check", json!({}), "the doctor's own line", None),

@@ -285,6 +285,9 @@ msgstr "Lendo as configurações do BigSound"
 msgid "Could not read BigSound's settings"
 msgstr "Não foi possível ler as configurações do BigSound"
 
+msgid "BigSound could not read its settings."
+msgstr "O BigSound não conseguiu ler as configurações."
+
 msgid "BigSound reads its settings and the sound service to adjust the sound."
 msgstr "O BigSound lê suas configurações e o serviço de som para ajustar o som."
 
