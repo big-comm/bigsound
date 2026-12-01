@@ -129,7 +129,8 @@ impl VoiceLink {
     }
 
     fn queue_job(self: &Rc<Self>, widget: &impl IsA<gtk::Widget>, job: Job) {
-        if self.queue.borrow().len() >= QUEUE_LIMIT {
+        // A removal cleans up after streams and the window: never refused.
+        if !matches!(job, Job::Remove(_)) && self.queue.borrow().len() >= QUEUE_LIMIT {
             show_error(
                 widget,
                 &tr("Could not apply the change"),
@@ -159,7 +160,9 @@ impl VoiceLink {
             for (jobs, _) in coalesce(batch, Job::slider) {
                 for job in jobs {
                     let stream = match &job {
-                        Job::Command(VoiceCommand::Stream(serial, _)) => Some(*serial),
+                        Job::Command(VoiceCommand::Stream(serial, chosen)) => {
+                            Some((*serial, *chosen))
+                        }
                         _ => None,
                     };
                     let removal = matches!(job, Job::Remove(_));
@@ -173,8 +176,12 @@ impl VoiceLink {
                             eprintln!("bigsound-app: removing the Voice filter choices: {error}");
                         }
                         Err(error) => {
-                            if let Some(serial) = stream {
-                                self.choices.borrow_mut().remove(&serial);
+                            // A choice queued after the failed one stands.
+                            if let Some((serial, chosen)) = stream {
+                                let mut choices = self.choices.borrow_mut();
+                                if choices.get(&serial) == Some(&chosen) {
+                                    choices.remove(&serial);
+                                }
                             }
                             show_error(
                                 &widget,
