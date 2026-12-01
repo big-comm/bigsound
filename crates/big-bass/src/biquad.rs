@@ -47,84 +47,42 @@ impl BiquadCoeffs {
     };
 
     pub fn bandpass(sample_rate: f32, freq: f32, q: f32) -> Self {
-        if !sample_rate.is_finite() || sample_rate < 2.0 {
+        let Some((cos_o, alpha)) = Self::pass_terms(sample_rate, freq, q) else {
             return Self::PASSTHROUGH;
-        }
-        // RBJ coefficients require a positive cutoff strictly below Nyquist.
-        let freq = finite_clamp(freq, 100.0, 1.0, sample_rate * 0.49);
-        let q = finite_clamp(q, 0.707, 0.1, 100.0);
-        let omega = 2.0 * PI * freq / sample_rate;
-        let (sin_o, cos_o) = omega.sin_cos();
-        let alpha = sin_o / (2.0 * q);
-
-        let b0 = q * alpha;
-        let b1 = 0.0;
-        let b2 = -q * alpha;
-        let a0 = 1.0 + alpha;
-        let a1 = -2.0 * cos_o;
-        let a2 = 1.0 - alpha;
-
-        Self {
-            b0: b0 / a0,
-            b1: b1 / a0,
-            b2: b2 / a0,
-            a1: a1 / a0,
-            a2: a2 / a0,
-        }
+        };
+        let b0 = q_of(q) * alpha;
+        Self::normalized([b0, 0.0, -b0], [1.0 + alpha, -2.0 * cos_o, 1.0 - alpha])
     }
 
     pub fn highpass(sample_rate: f32, freq: f32, q: f32) -> Self {
-        if !sample_rate.is_finite() || sample_rate < 2.0 {
+        let Some((cos_o, alpha)) = Self::pass_terms(sample_rate, freq, q) else {
             return Self::PASSTHROUGH;
-        }
-        // RBJ coefficients require a positive cutoff strictly below Nyquist.
-        let freq = finite_clamp(freq, 100.0, 1.0, sample_rate * 0.49);
-        let q = finite_clamp(q, 0.707, 0.1, 100.0);
-        let omega = 2.0 * PI * freq / sample_rate;
-        let (sin_o, cos_o) = omega.sin_cos();
-        let alpha = sin_o / (2.0 * q);
-
-        let b0 = (1.0 + cos_o) / 2.0;
-        let b1 = -(1.0 + cos_o);
-        let b2 = (1.0 + cos_o) / 2.0;
-        let a0 = 1.0 + alpha;
-        let a1 = -2.0 * cos_o;
-        let a2 = 1.0 - alpha;
-
-        Self {
-            b0: b0 / a0,
-            b1: b1 / a0,
-            b2: b2 / a0,
-            a1: a1 / a0,
-            a2: a2 / a0,
-        }
+        };
+        Self::normalized(
+            [(1.0 + cos_o) / 2.0, -(1.0 + cos_o), (1.0 + cos_o) / 2.0],
+            [1.0 + alpha, -2.0 * cos_o, 1.0 - alpha],
+        )
     }
 
     pub fn lowpass(sample_rate: f32, freq: f32, q: f32) -> Self {
-        if !sample_rate.is_finite() || sample_rate < 2.0 {
+        let Some((cos_o, alpha)) = Self::pass_terms(sample_rate, freq, q) else {
             return Self::PASSTHROUGH;
+        };
+        Self::normalized(
+            [(1.0 - cos_o) / 2.0, 1.0 - cos_o, (1.0 - cos_o) / 2.0],
+            [1.0 + alpha, -2.0 * cos_o, 1.0 - alpha],
+        )
+    }
+
+    /// `cos ω0` and `α = sin ω0 / 2Q` of the cookbook's pass filters; `None`
+    /// for an unusable sample rate. The cutoff stays strictly below Nyquist.
+    fn pass_terms(sample_rate: f32, freq: f32, q: f32) -> Option<(f32, f32)> {
+        if !sample_rate.is_finite() || sample_rate < 2.0 {
+            return None;
         }
-        // RBJ coefficients require a positive cutoff strictly below Nyquist.
         let freq = finite_clamp(freq, 100.0, 1.0, sample_rate * 0.49);
-        let q = finite_clamp(q, 0.707, 0.1, 100.0);
-        let omega = 2.0 * PI * freq / sample_rate;
-        let (sin_o, cos_o) = omega.sin_cos();
-        let alpha = sin_o / (2.0 * q);
-
-        let b0 = (1.0 - cos_o) / 2.0;
-        let b1 = 1.0 - cos_o;
-        let b2 = (1.0 - cos_o) / 2.0;
-        let a0 = 1.0 + alpha;
-        let a1 = -2.0 * cos_o;
-        let a2 = 1.0 - alpha;
-
-        Self {
-            b0: b0 / a0,
-            b1: b1 / a0,
-            b2: b2 / a0,
-            a1: a1 / a0,
-            a2: a2 / a0,
-        }
+        let (sin_o, cos_o) = (2.0 * PI * freq / sample_rate).sin_cos();
+        Some((cos_o, sin_o / (2.0 * q_of(q))))
     }
 }
 
@@ -187,7 +145,7 @@ impl BiquadCoeffs {
             return None;
         }
         let freq = finite_clamp(freq, 1000.0, 1.0, sample_rate * 0.49);
-        let q = finite_clamp(q, 0.707, 0.1, 100.0);
+        let q = q_of(q);
         let gain_db = finite_clamp(gain_db, 0.0, -48.0, 48.0);
         let (sin_o, cos_o) = (2.0 * PI * freq / sample_rate).sin_cos();
         Some((10.0_f32.powf(gain_db / 40.0), cos_o, sin_o / (2.0 * q)))
@@ -251,6 +209,11 @@ impl BiquadCoeffs {
         let a = [1.0, f64::from(self.a1), f64::from(self.a2)];
         20.0 * (magnitude(b) / magnitude(a)).log10()
     }
+}
+
+/// The quality factor every section takes: finite, 0.1 to 100.
+fn q_of(q: f32) -> f32 {
+    finite_clamp(q, 0.707, 0.1, 100.0)
 }
 
 impl Default for BiquadCoeffs {
