@@ -514,31 +514,30 @@ impl Processing {
         });
     }
 
-    /// The banner's button: restart WirePlumber, reset the plugins' fault
-    /// marks, or turn processing off and on again, which loads every graph
-    /// anew.
+    /// The banner's button carries out the fix of the problem it shows; a
+    /// failure shows over the banner.
     fn connect_banner(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
         self.fix_action.connect_activate(move |_, _| {
             let Some(page) = weak.upgrade() else {
                 return;
             };
-            let banner = &page.banner;
-            match page.banner_fix.get() {
-                Some(Fix::RestartWirePlumber) => crate::client::restart_wireplumber(banner),
-                Some(Fix::RestartSoundService) => {
-                    crate::client::restart_sound_service(&page.client, banner);
+            let (Some(fix), Some(client)) = (page.banner_fix.get(), page.client.upgrade()) else {
+                return;
+            };
+            let enabled = page.state.borrow().enabled;
+            let banner = page.banner.clone();
+            glib::spawn_future_local(async move {
+                if let Err(error) = fix.apply(&client, enabled).await {
+                    let title = match fix {
+                        Fix::RestartWirePlumber | Fix::RestartSoundService => {
+                            tr("Could not restart the sound service")
+                        }
+                        Fix::Reload | Fix::TryAgain => tr("Could not apply the change"),
+                    };
+                    crate::show_error(&banner, &title, &crate::cause(&error));
                 }
-                Some(Fix::TryAgain) => send(&page.client, banner, Command::ResetFaults),
-                Some(Fix::Reload) => {
-                    let enabled = page.state.borrow().enabled;
-                    send(&page.client, banner, Command::Enabled(false));
-                    if enabled {
-                        send(&page.client, banner, Command::Enabled(true));
-                    }
-                }
-                None => {}
-            }
+            });
         });
     }
 
