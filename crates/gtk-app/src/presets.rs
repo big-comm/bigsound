@@ -1,10 +1,11 @@
 //! Presets: saving the settings in use under a name, renaming, deleting
 //! once the person confirms, and moving presets in and out of the computer
 //! as `*.bigsound.json` files.
-use crate::client::{Client, Command};
+use crate::client::{Client, Command, Failure};
 use crate::{announce, cause, refuse_file, show_error, targets, tr};
 use big_gtk_kit::alert::Alert;
 use big_gtk_kit::file_dialog::{self, FileRequest};
+use bigsound_core::Error;
 use bigsound_core::presets::check_preset_name;
 use bigsound_core::state::State;
 use gtk::prelude::*;
@@ -195,6 +196,21 @@ fn export_choices(names: &[String]) -> (gtk::Box, Vec<(Option<String>, gtk::Chec
     );
     field.append(&list);
     (field, choices)
+}
+
+/// Why a profile file was refused, `said` in English by BigSound's reader,
+/// in the person's words; the reader's own words go to the log.
+fn import_refusal(said: &str) -> String {
+    eprintln!("bigsound-app: profile file refused: {said}");
+    if said.starts_with("not a BigSound preset") {
+        tr("The file is damaged or is not a BigSound profile.")
+    } else if said.ends_with("from a newer BigSound") {
+        tr("The file was saved by a newer BigSound. Update BigSound to import it.")
+    } else if said.starts_with("a preset file holds at most") {
+        tr("The file is larger than a BigSound profile can be.")
+    } else {
+        tr("The file holds settings this BigSound cannot use.")
+    }
 }
 
 /// The first "My preset N" no profile takes.
@@ -447,10 +463,10 @@ impl Presets {
                 Ok(name) => opener
                     .activate_action("win.show-preset", Some(&name.to_variant()))
                     .expect("the window has the show-preset action"),
-                Err(error) if error.refused() => {
+                Err(Failure::State(Error::Refused(said))) => {
                     let body =
                         tr("“{file}” is not a profile BigSound can use.").replace("{file}", &shown);
-                    presets.refuse(&opener, &body, &cause(&error));
+                    presets.refuse(&opener, &body, &import_refusal(&said));
                 }
                 Err(error) => {
                     show_error(&opener, &tr("Could not import the profile"), &cause(&error))
@@ -593,5 +609,38 @@ mod tests {
             assert!(!refused(name), "{name:?}");
         }
         assert_eq!(name_problem(&state, "Rock", "Rock"), None);
+    }
+
+    /// Each kind of file core's preset reader refuses, said in the
+    /// window's words.
+    #[test]
+    fn import_refusals_worded() {
+        let refusal = |json: &str| match bigsound_core::change::imported_profile(json) {
+            Err(Error::Refused(said)) => import_refusal(&said),
+            other => panic!("{json:.40}: {other:?}"),
+        };
+        let too_large = " ".repeat(bigsound_core::presets::PRESET_FILE_LIMIT + 1);
+        let rows = [
+            (
+                r#"{"name": "x", "version": 99"#,
+                "The file is damaged or is not a BigSound profile.",
+            ),
+            ("[]", "The file is damaged or is not a BigSound profile."),
+            (
+                r#"{"version": 99, "name": "x", "params": {}}"#,
+                "The file was saved by a newer BigSound. Update BigSound to import it.",
+            ),
+            (
+                &too_large,
+                "The file is larger than a BigSound profile can be.",
+            ),
+            (
+                r#"{"version": 1, "name": "x\n", "params": {}}"#,
+                "The file holds settings this BigSound cannot use.",
+            ),
+        ];
+        for (json, said) in rows {
+            assert_eq!(refusal(json), said, "{json:.40}");
+        }
     }
 }

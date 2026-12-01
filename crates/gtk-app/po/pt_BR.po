@@ -647,6 +647,18 @@ msgstr "O nome não pode ter quebras de linha nem tabulações"
 msgid "“{file}” is not a profile BigSound can use."
 msgstr "“{file}” não é um perfil que o BigSound consiga usar."
 
+msgid "The file is damaged or is not a BigSound profile."
+msgstr "O arquivo está danificado ou não é um perfil do BigSound."
+
+msgid "The file was saved by a newer BigSound. Update BigSound to import it."
+msgstr "O arquivo foi salvo por um BigSound mais novo. Atualize o BigSound para importá-lo."
+
+msgid "The file is larger than a BigSound profile can be."
+msgstr "O arquivo é maior do que um perfil do BigSound pode ser."
+
+msgid "The file holds settings this BigSound cannot use."
+msgstr "O arquivo tem configurações que este BigSound não consegue usar."
+
 msgid "Could not import the profile"
 msgstr "Não foi possível importar o perfil"
 

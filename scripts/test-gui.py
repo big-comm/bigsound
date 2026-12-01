@@ -2869,6 +2869,24 @@ def preset_round_trip(gui, work):
     exported.unlink()
 
 
+def preset_damaged(gui, work):
+    """A damaged profile file is refused in the person's words. Returns
+    the capture of the alert."""
+    damaged = work / 'Downloads/estragado.bigsound.json'
+    damaged.write_text('{"name": "x", "version": 99', encoding='utf-8')
+    gui.view('listen-view')
+    press('Menu principal', 'toggle button')
+    press('Importar perfil…', 'button')
+    choose_in_dialog('Importar perfil', damaged.name)
+    wait_for(lambda: accessible('O arquivo está danificado ou não é um perfil do BigSound.', 'label'),
+             'the damaged file refused')
+    assert accessible('“estragado.bigsound.json” não é um perfil que o BigSound consiga usar.', 'label')
+    captures = [gui.shot('preset-refused')]
+    answer_alert('Não foi possível importar o perfil', 'Fechar')
+    damaged.unlink()
+    return captures
+
+
 def window_changes(gui, work):
     """The window changes BigSound as the
     command does: a slider drag reaches the speakers' entry in the mirror
@@ -3134,6 +3152,7 @@ def every_journey(gui, app, work):
     captures += window_changes(gui, work)
     preset_name_refused(gui)
     preset_round_trip(gui, work)
+    captures += preset_damaged(gui, work)
     captures += refusal(gui, work)
     virtual_default_output(gui)
     captures += plugin_faults(gui)
