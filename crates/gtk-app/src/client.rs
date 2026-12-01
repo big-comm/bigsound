@@ -728,9 +728,15 @@ impl Client {
         }
     }
 
-    /// Queue `command` after the writes before it; a failure shows over
-    /// the window.
+    /// Queue `command` after the writes before it, the slider values not
+    /// yet written included, so they reach the profile they were moved in;
+    /// a failure shows over the window.
     fn send(self: &Rc<Self>, widget: &impl IsA<gtk::Widget>, command: Command) {
+        if !matches!(command, Command::Set(..) | Command::Chain(..))
+            && (!self.dragged.borrow().is_empty() || self.chain_dragged.borrow().is_some())
+        {
+            self.rest();
+        }
         if self.queue.borrow().len() >= QUEUE_LIMIT {
             show_error(
                 widget,
