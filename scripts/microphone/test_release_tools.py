@@ -64,11 +64,16 @@ def test_guard_timeout_reaps_command(guard, tmp_path):
     # The command starts a descendant that ignores TERM: the timeout has to
     # end the whole group, the descendant by KILL.
     pidfile, childfile = tmp_path/'pid', tmp_path/'child'
+    # The pid goes in under a temporary name, renamed whole, so a file the
+    # test finds always holds one.
     descendant = ('import os,signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);'
-                  'open(%r,"w").write(str(os.getpid()));time.sleep(20)' % str(childfile))
+                  'open(%r,"w").write(str(os.getpid()));os.rename(%r,%r);time.sleep(20)'
+                  % (str(childfile) + '.tmp', str(childfile) + '.tmp', str(childfile)))
     code = ('import os,subprocess,sys,time;open(%r,"w").write(str(os.getpid()));'
             'subprocess.Popen([sys.executable,"-S","-c",%r]);time.sleep(20)' % (str(pidfile), descendant))
-    result = execute(guard, tmp_path, [sys.executable, '-S', '-c', code], 1.0)
+    # Three seconds for both interpreters to start on a loaded machine before
+    # the timeout ends the group.
+    result = execute(guard, tmp_path, [sys.executable, '-S', '-c', code], 3.0)
     assert result['rc'] == 124
     assert result['classification'] == 'UNKNOWN'
     for recorded in (pidfile, childfile):
