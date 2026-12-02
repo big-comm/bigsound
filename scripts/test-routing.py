@@ -159,10 +159,10 @@ def floor_and_voice(samples):
     """The floor (lower quartile) and the voice (90th percentile) of the levels
     of `samples` over 100 ms windows every 10 ms, in dBFS. Windows at every
     phase of the voice's 250 ms envelope keep the voice level from depending
-    on where the recording started; back to back, it moved by 2 dB."""
+    on where the recording started."""
     energy = list(itertools.accumulate((x * x for x in samples), initial=0.0))
     levels = sorted(10 * math.log10(max((energy[i + 4800] - energy[i]) / 4800, 1e-20))
-                    for i in range(0, len(samples) - 4800, 480))
+                    for i in range(0, len(samples) - 4800 + 1, 480))
     return levels[len(levels) // 4], levels[len(levels) * 9 // 10]
 
 
