@@ -98,7 +98,8 @@ pub fn play_back(microphone: &str, stop: &AtomicBool) -> Result<(), String> {
 /// The reading never waits for the playback: the recording's pipe holds a
 /// third of a second, and a recorder that cannot write stalls its stream.
 /// What waits is held here, and past [`HELD_AT_MOST`] seconds, when the
-/// microphone's clock runs ahead of the output's, the oldest is dropped.
+/// microphone's clock runs ahead of the output's, the oldest is dropped; a
+/// playback that stops taking audio leaves the newest dropped past twice that.
 fn join(streams: &mut [(&str, BigSubprocessChild)]) -> Result<(), String> {
     let [(_, player), (_, recorder)] = streams else {
         return Err("the streams did not start".into());
@@ -129,9 +130,14 @@ fn relay(
                 kept += read;
                 // Whole samples only, so dropping a chunk keeps the framing.
                 let whole = kept - kept % SAMPLE_BYTES;
-                counted.fetch_add(whole, Ordering::Relaxed);
-                if heard.send(buffer[..whole].to_vec()).is_err() {
-                    return Ok(());
+                // A playback that stops taking audio blocks the writer, whose
+                // own dropping then cannot run: past twice what may wait, the
+                // new audio goes, so the queue stays bounded.
+                if counted.load(Ordering::Relaxed) <= 2 * RATE * SAMPLE_BYTES * HELD_AT_MOST {
+                    counted.fetch_add(whole, Ordering::Relaxed);
+                    if heard.send(buffer[..whole].to_vec()).is_err() {
+                        return Ok(());
+                    }
                 }
                 buffer.copy_within(whole..kept, 0);
                 kept -= whole;
