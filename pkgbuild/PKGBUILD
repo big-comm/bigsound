@@ -28,7 +28,7 @@ depends=(
     # take VoxLock's Raw from the denoisers' `Input (delayed)` port.
     'deepfilternet3-native>=26.12.02-0840'
     'dpdfnet-native>=26.12.02-0840'
-    'gtcrn-aec-native'
+    'gtcrn-aec-native>=26.12.02-0840'
 )
 optdepends=(
     'voxlock-native>=26.12.02-0840: Only my voice, which keeps the recorded voice of its owner and removes other voices from the microphone'
