@@ -165,8 +165,10 @@ impl HeadphoneCorrection {
             return;
         };
         let weak = Rc::downgrade(self);
-        // The output the picker opened for, whichever plays when it returns.
+        // The output the picker opened for, and its name, whichever plays when
+        // it returns.
         let output = self.client.upgrade().and_then(|client| client.output_key());
+        let device = self.device.borrow().clone();
         glib::spawn_future_local(async move {
             let request = crate::from_downloads(
                 FileRequest::open_file()
@@ -186,7 +188,7 @@ impl HeadphoneCorrection {
                 .map(|name| name.display().to_string())
                 .unwrap_or_default();
             match file.path() {
-                Some(path) => correction.import_file(output, path, &shown).await,
+                Some(path) => correction.import_file(output, &device, path, &shown).await,
                 None => correction.refuse(
                     &shown,
                     &tr("{uri} is not a file on this computer.").replace("{uri}", &file.uri()),
@@ -195,7 +197,13 @@ impl HeadphoneCorrection {
         });
     }
 
-    async fn import_file(self: &Rc<Self>, output: Option<String>, path: PathBuf, shown: &str) {
+    async fn import_file(
+        self: &Rc<Self>,
+        output: Option<String>,
+        device: &str,
+        path: PathBuf,
+        shown: &str,
+    ) {
         let Some(client) = self.client.upgrade() else {
             return;
         };
@@ -203,8 +211,7 @@ impl HeadphoneCorrection {
         match client.call(vec![command]).await {
             Ok(()) => crate::announce(
                 &self.import,
-                &tr("Headphone correction applied on {device}")
-                    .replace("{device}", &self.device.borrow()),
+                &tr("Headphone correction applied on {device}").replace("{device}", device),
             ),
             Err(error) if error.refused() => self.refuse(shown, &crate::cause(&error)),
             Err(error) => crate::show_error(
