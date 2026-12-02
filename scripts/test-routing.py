@@ -41,6 +41,7 @@ Requires pipewire, pipewire-pulse, wireplumber, pactl, pw-cli/pw-link/
 pw-dump/pw-cat and dbus-run-session. No physical device is touched.
 """
 import array
+import itertools
 import json
 import math
 import os
@@ -155,10 +156,13 @@ def voice_signal(seconds):
 
 
 def floor_and_voice(samples):
-    """The floor (lower quartile) and the voice (90th percentile) of the 100 ms
-    levels of `samples`, in dBFS."""
-    frames = [samples[i:i + 4800] for i in range(0, len(samples) - 4800, 4800)]
-    levels = sorted(10 * math.log10(max(sum(x * x for x in frame) / len(frame), 1e-20)) for frame in frames)
+    """The floor (lower quartile) and the voice (90th percentile) of the levels
+    of `samples` over 100 ms windows every 10 ms, in dBFS. Windows at every
+    phase of the voice's 250 ms envelope keep the voice level from depending
+    on where the recording started; back to back, it moved by 2 dB."""
+    energy = list(itertools.accumulate((x * x for x in samples), initial=0.0))
+    levels = sorted(10 * math.log10(max((energy[i + 4800] - energy[i]) / 4800, 1e-20))
+                    for i in range(0, len(samples) - 4800, 480))
     return levels[len(levels) // 4], levels[len(levels) * 9 // 10]
 
 
