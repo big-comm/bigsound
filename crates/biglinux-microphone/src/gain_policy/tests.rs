@@ -369,3 +369,35 @@ fn new_ceiling_bounds_the_pause() {
         policy.current_gain_db()
     );
 }
+
+/// A trusted frame that peak safety cuts still sets the level the gaps after
+/// it walk toward: a loud word must not leave the cached quiet one asking for
+/// more gain.
+#[test]
+fn peak_cut_frame_refreshes_trusted_level() {
+    let mut policy = GainPolicy::new(Config {
+        noise_ceiling_dbfs: None,
+        ..Config::default()
+    })
+    .unwrap();
+    run(&mut policy, &voice(), 100);
+    let loud = Features {
+        speech_dbfs: -10.0,
+        ..voice()
+    };
+    let cut = policy
+        .update_with_peak_guard(&loud, 0.01, -1.0, -3.0)
+        .unwrap();
+    assert_eq!(cut.state, "peak_safety");
+    let after_cut = policy.current_gain_db();
+    let gap = Features {
+        speech_probability: 0.3,
+        ..loud
+    };
+    run(&mut policy, &gap, 20);
+    assert!(
+        policy.current_gain_db() <= after_cut,
+        "{} > {after_cut}",
+        policy.current_gain_db()
+    );
+}

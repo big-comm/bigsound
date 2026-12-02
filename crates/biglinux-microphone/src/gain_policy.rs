@@ -377,6 +377,12 @@ impl GainPolicy {
         } else {
             0.0
         };
+        // A frame between syllables is no evidence of its own: its floor or
+        // level must not turn the walk around. A trusted one is, even when peak
+        // safety then cuts it.
+        if trusted_speech {
+            self.trusted_levels = Some((features.speech_dbfs, features.noise_dbfs));
+        }
         if let Some(decision) = self.peak_safety(peak_guard, dt) {
             return Ok(decision);
         }
@@ -390,11 +396,6 @@ impl GainPolicy {
         // stopping dead between them is what made the whole loop feel inert.
         if self.since_trusted > self.config.track_release_s {
             return Ok(self.steady("frozen_no_trusted_speech"));
-        }
-        // A frame between syllables is no evidence of its own: its floor or
-        // level must not turn the walk around.
-        if trusted_speech {
-            self.trusted_levels = Some((features.speech_dbfs, features.noise_dbfs));
         }
         let (speech_dbfs, noise_dbfs) = match (trusted_speech, self.trusted_levels) {
             (false, Some(levels)) => levels,
