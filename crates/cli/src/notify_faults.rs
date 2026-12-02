@@ -191,11 +191,16 @@ fn try_again(identity: Identity, conn: &zbus::Connection, shown: &AtomicU32) -> 
         redact::warn(&format!("removing the fault marks: {e}"));
         return false;
     }
-    let id = shown.swap(0, Ordering::AcqRel);
-    if id != 0
-        && let Err(e) = zbus::block_on(close(conn, id))
-    {
-        redact::warn(&format!("withdrawing the failure notification: {e}"));
+    // Forgotten only once it is withdrawn: one still on screen keeps its id,
+    // so its signals are still heard and the process waits for it.
+    let id = shown.load(Ordering::Acquire);
+    if id != 0 {
+        match zbus::block_on(close(conn, id)) {
+            Ok(()) => {
+                let _ = shown.compare_exchange(id, 0, Ordering::AcqRel, Ordering::Acquire);
+            }
+            Err(e) => redact::warn(&format!("withdrawing the failure notification: {e}")),
+        }
     }
     true
 }
