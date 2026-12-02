@@ -75,8 +75,10 @@ def _bench_one(
 ) -> dict:
     """Run one model across all samples and aggregate the three axes."""
     # DNSMOS builds its session once and keeps it: built here, it is no part
-    # of this model's growth, the first model's included.
-    metrics.dnsmos_scores(np.zeros(16000, dtype=np.float32), 16000, dnsmos_path)
+    # of this model's growth, the first model's included. Without its model
+    # (setup.sh --skip-models) the scores are skipped, as score_pair does.
+    if dnsmos_path.exists():
+        metrics.dnsmos_scores(np.zeros(16000, dtype=np.float32), 16000, dnsmos_path)
     rss_before = _measure_memory_mb()
     runner = denoisers.load(entry.name, entry.onnx_path, backend=backend)
     runner.session()  # force load
