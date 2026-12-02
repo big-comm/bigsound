@@ -424,6 +424,9 @@ pub(super) fn watch_defaults(
             name: "default".into(),
         },
     );
+    // A default output chosen before the metadata existed waits for a publish
+    // to be named, and metadata that binds empty sets no key to bring one.
+    building.changed(core);
 }
 
 /// Follow WirePlumber's settings. `sm-settings` lists every one, defaults
