@@ -204,8 +204,10 @@ impl AudioConnection {
 /// default, so the first reading is real but incomplete, and a page drawn from
 /// it would be missing the word "In use": the first reading has no default
 /// output and the next one, a roundtrip later, does. So after each reading it
-/// asks the server for a roundtrip, and the graph is settled once one comes
-/// back with no reading before it.
+/// asks the server for a roundtrip, and the graph is settled once two in a
+/// row come back with no reading before them: an object announced before the
+/// first answer is bound before the second is asked, so its properties, the
+/// default metadata's among them, arrive before the second answer.
 ///
 /// # Errors
 /// The server's own words when it is not there, or a timeout when the graph
@@ -217,6 +219,8 @@ pub fn read_once(identity: Identity, patience: std::time::Duration) -> Result<Gr
     // A reading arrived since the roundtrip in flight was asked for.
     let mut changed = false;
     let mut asked = false;
+    // Roundtrips in a row that came back with no reading before them.
+    let mut quiet = 0;
     loop {
         let unsettled = || format!("the sound server did not settle within {patience:?}");
         let left = deadline
@@ -232,14 +236,16 @@ pub fn read_once(identity: Identity, patience: std::time::Duration) -> Result<Gr
                     changed = false;
                 }
             }
-            Ok(AudioEvent::RoundtripDone) => match latest.take() {
-                Some(graph) if !changed => return Ok(graph),
-                kept => {
-                    latest = kept;
-                    changed = false;
-                    audio.send(AudioCommand::Roundtrip);
+            Ok(AudioEvent::RoundtripDone) => {
+                quiet = if changed { 0 } else { quiet + 1 };
+                if quiet == 2
+                    && let Some(graph) = latest.take()
+                {
+                    return Ok(graph);
                 }
-            },
+                changed = false;
+                audio.send(AudioCommand::Roundtrip);
+            }
             Ok(AudioEvent::Unavailable { reason }) => return Err(reason),
             // A one-shot read asked for no meters, so this is somebody else's
             // level arriving on a shared channel; it says nothing about whether
