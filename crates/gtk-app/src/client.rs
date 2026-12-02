@@ -738,8 +738,8 @@ impl Client {
 
     /// Queue `command` after the writes before it, the slider values not
     /// yet written included, so they reach the profile they were moved in;
-    /// a failure shows over the window.
-    fn send(self: &Rc<Self>, widget: &impl IsA<gtk::Widget>, command: Command) {
+    /// a failure shows over the window. Whether it was queued.
+    fn send(self: &Rc<Self>, widget: &impl IsA<gtk::Widget>, command: Command) -> bool {
         if !matches!(command, Command::Set(..) | Command::Chain(..))
             && (!self.dragged.borrow().is_empty() || self.chain_dragged.borrow().is_some())
         {
@@ -751,13 +751,22 @@ impl Client {
                 &tr("Could not apply the change"),
                 &tr("BigSound has not finished the earlier changes. Try again once it does."),
             );
-            return;
+            return false;
+        }
+        // A reset outranks the values dragged on that microphone and not yet
+        // written: a preview still rendering would queue them after it.
+        if let Command::ChainDefault(key) = &command {
+            let mut dragged = self.chain_dragged.borrow_mut();
+            if matches!(dragged.as_ref(), Some((Owner::Microphone(of), _)) if of == key) {
+                *dragged = None;
+            }
         }
         self.queue.borrow_mut().push_back(command);
         self.pending.set(self.pending.get() + 1);
         if !self.writing.replace(true) {
             glib::spawn_future_local(Rc::clone(self).write());
         }
+        true
     }
 
     /// Slider `name` moved to `value`: the device in use's entry in the
@@ -896,7 +905,9 @@ impl Client {
     /// # Errors
     ///
     /// [`Error::NotLoaded`] before the first reading; those of
-    /// [`Reading::hearing_test_entry`].
+    /// [`Reading::hearing_test_entry`]; [`Error::Failed`] when the output
+    /// tested, no longer in use, cannot be put back for a full queue, and
+    /// when a test starts on another output before it was.
     pub fn hearing_test_chain(self: &Rc<Self>, testing: bool) -> Result<(), Error> {
         let (key, entry, output) = {
             let reading = self.reading.borrow();
@@ -912,18 +923,24 @@ impl Client {
                 reading.listening().map(|listening| listening.key),
             )
         };
-        let tested = if testing {
-            self.hearing_tested.replace(output.clone());
-            None
-        } else {
-            self.hearing_tested.take()
+        let busy = || {
+            Error::Failed(tr(
+                "BigSound has not finished the earlier changes. Try again once it does.",
+            ))
         };
-        // The output tested is no longer the one in use: every entry goes
-        // back to what the files hold, the tested one's included.
-        if tested.is_some_and(|tested| Some(tested) != output) {
-            let window = self.ui().window.clone();
-            self.send(&window, Command::Publish);
+        // A test on another output waits for the last one's to be put back:
+        // starting would forget which it was.
+        if testing
+            && self
+                .hearing_tested
+                .borrow()
+                .as_ref()
+                .is_some_and(|tested| Some(tested) != output.as_ref())
+        {
+            return Err(busy());
         }
+        // The output in use first, so a refused restore below leaves no more
+        // than the tested one wrong.
         if let Some(audio) = self.audio.upgrade() {
             audio.send(AudioCommand::SetMetadata {
                 name: DEVICES.to_owned(),
@@ -931,6 +948,22 @@ impl Client {
                 value: Some(entry),
             });
         }
+        if testing {
+            self.hearing_tested.replace(output);
+            return Ok(());
+        }
+        let tested = self.hearing_tested.borrow().clone();
+        // The output tested is no longer the one in use: every entry goes back
+        // to what the files hold, the tested one's included. A full queue
+        // refuses that, which the caller says.
+        if tested.is_some_and(|tested| Some(tested) != output) {
+            let full = self.queue.borrow().len() >= QUEUE_LIMIT;
+            let window = self.ui().window.clone();
+            if full || !self.send(&window, Command::Publish) {
+                return Err(busy());
+            }
+        }
+        self.hearing_tested.take();
         Ok(())
     }
 
