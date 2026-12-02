@@ -72,13 +72,12 @@ post_upgrade() {
         echo '==> BigSound no longer runs a service of its own. In a session'
         echo '==> open during the upgrade, log out and back in, or run:'
         echo '==>   systemctl --user stop bigsound-daemon.service'
-        # Up to 26.11.10 the chain ran in a "BigSound (DSP)" output of its own.
-        if (($(vercmp "$2" 26.11.11) < 0)); then
-            echo '==>   systemctl --user stop bigsound-filter-chain.service'
-        fi
-        # Up to 0.7.2 that output's unit had the plain name.
-        if (($(vercmp "$2" 0.8) < 0)); then
+        # Up to 26.11.10 the chain ran in a "BigSound (DSP)" output of its
+        # own, whose unit had the plain name until that day's 12:18 build.
+        if (($(vercmp "$2" 26.11.10-1218) < 0)); then
             echo '==>   systemctl --user stop filter-chain.service'
+        elif (($(vercmp "$2" 26.11.11) < 0)); then
+            echo '==>   systemctl --user stop bigsound-filter-chain.service'
         fi
         echo '==>   systemctl --user daemon-reload'
         echo '==>   systemctl --user start bigsound-faults.path'
