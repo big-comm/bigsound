@@ -9,7 +9,12 @@
 //! [`crate::Graph::metadata`] may lag. Nor does a roundtrip prove a bind's
 //! entries arrived when the client binds several objects at once: the first
 //! answer releases the client for all of them. A connection that binds this
-//! one object alone gets every entry before its next roundtrip ends.
+//! one object alone gets every entry before its next roundtrip ends, unless
+//! the session manager sets its permissions meanwhile: PipeWire then lets it
+//! go on at once. WirePlumber sets [`ADMITTED`] on the connection's client
+//! just before it grants the default permissions, so a bind that waited
+//! across that change is asked again; a permission manager that grants them
+//! later goes unseen.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -17,19 +22,36 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use pipewire as pw;
+use pw::proxy::ProxyT as _;
+
+/// The client property WirePlumber sets on a connection just before the
+/// permissions it grants it.
+const ADMITTED: &str = "pipewire.access.effective";
 
 /// What the connection has read so far.
 #[derive(Default)]
 struct Reading {
-    /// The listener and the bound object, once the registry named it: the
-    /// listener first, as it drops before the proxy it hooks into.
+    /// The id of the metadata object the registry named.
+    named: Option<u32>,
+    /// The listener and the bound object: the listener first, as it drops
+    /// before the proxy it hooks into.
     bound: Option<(pw::metadata::MetadataListener, pw::metadata::Metadata)>,
+    /// The bound object's proxy id, which the server names in an error
+    /// refusing the bind.
+    bound_id: Option<u32>,
+    /// The connection's own client object, the same way.
+    client: Option<(pw::client::ClientListener, pw::client::Client)>,
+    /// Whether the client's properties carried [`ADMITTED`] when last told;
+    /// `None` before they were.
+    admitted: Option<bool>,
+    /// The client was admitted while the bind waited for its entries.
+    admitted_meanwhile: bool,
     /// Its subject-0 entries.
     entries: BTreeMap<String, String>,
     /// The roundtrip that ends the reading: the registry's first, then the
-    /// one asked after the bind.
+    /// one asked after each bind.
     waiting_for: Option<i32>,
-    /// The roundtrip asked after the bind is over.
+    /// The roundtrip asked after the last bind is over.
     done: bool,
     /// What went wrong, if anything.
     failed: Option<String>,
@@ -65,8 +87,8 @@ pub fn read_metadata(
         .map_err(|error| format!("roundtrip: {error}"))?;
     reading.borrow_mut().waiting_for = Some(first.seq());
 
-    let _registry_listener = bind_when_named(&registry, &reading, name);
-    let _core_listeners = end_after_entries(&core, &reading, &mainloop, first.seq());
+    let _registry_listener = find_named(&registry, &reading, name);
+    let _core_listeners = end_after_entries(&core, &registry, &reading, &mainloop, first.seq());
     let timed_out = Rc::new(Cell::new(false));
     let timer = mainloop.loop_().add_timer({
         let mainloop = mainloop.clone();
@@ -103,9 +125,9 @@ fn outcome(
     Ok(reading.bound.is_some().then_some(reading.entries))
 }
 
-/// Listen on `registry` for the metadata object called `name`, and bind the
+/// Listen on `registry` for the metadata object called `name`, and keep the
 /// first one named.
-fn bind_when_named(
+fn find_named(
     registry: &pw::registry::RegistryRc,
     reading: &Rc<RefCell<Reading>>,
     name: &str,
@@ -114,26 +136,29 @@ fn bind_when_named(
         .add_listener_local()
         .global({
             let reading = reading.clone();
-            let registry = registry.clone();
             let name = name.to_owned();
             move |global| {
                 let named = global.type_ == pw::types::ObjectType::Metadata
                     && global
                         .props
                         .is_some_and(|props| props.get("metadata.name") == Some(name.as_str()));
-                if named && reading.borrow().bound.is_none() {
-                    bind(&reading, &registry, global);
+                let mut reading = reading.borrow_mut();
+                if named && reading.named.is_none() {
+                    reading.named = Some(global.id);
                 }
             }
         })
         .register()
 }
 
-/// Quit `mainloop` once the roundtrip after the bind ends, or after the
-/// `first` roundtrip when the registry named no such object; a core error
-/// quits it too, recorded in `reading`.
+/// After the `first` roundtrip, bind the object the registry named, and
+/// bind it again while the client was admitted meanwhile; quit `mainloop`
+/// once a roundtrip after a bind ends without that, or after the first when
+/// the registry named no such object. A core error quits it too, recorded
+/// in `reading`.
 fn end_after_entries(
     core: &pw::core::CoreRc,
+    registry: &pw::registry::RegistryRc,
     reading: &Rc<RefCell<Reading>>,
     mainloop: &pw::main_loop::MainLoopRc,
     first: i32,
@@ -143,21 +168,39 @@ fn end_after_entries(
         .done({
             let reading = reading.clone();
             let core = core.clone();
+            let registry = registry.clone();
             let mainloop = mainloop.clone();
             move |_id, seq| {
+                let named = {
+                    let mut reading = reading.borrow_mut();
+                    if reading.waiting_for != Some(seq.seq()) {
+                        return;
+                    }
+                    let admitted_meanwhile = std::mem::take(&mut reading.admitted_meanwhile);
+                    match reading.named {
+                        Some(named) if seq.seq() == first || admitted_meanwhile => {
+                            reading.bound = None;
+                            reading.bound_id = None;
+                            reading.entries.clear();
+                            named
+                        }
+                        // The registry has named every object and not this
+                        // one, or the bind held the client until its entries
+                        // came.
+                        _ => {
+                            reading.done = true;
+                            mainloop.quit();
+                            return;
+                        }
+                    }
+                };
+                if seq.seq() == first {
+                    watch_own_client(&reading, &core, &registry);
+                }
+                bind(&reading, &registry, named);
+                let next = core.sync(0);
                 let mut reading = reading.borrow_mut();
-                if reading.waiting_for != Some(seq.seq()) {
-                    return;
-                }
-                // The registry has named every object: without this one there
-                // is nothing to read, with it one more roundtrip ends after
-                // its entries, the bind having held the client until then.
-                if reading.bound.is_none() || seq.seq() != first {
-                    reading.done = true;
-                    mainloop.quit();
-                    return;
-                }
-                match core.sync(0) {
+                match next {
                     Ok(next) => reading.waiting_for = Some(next.seq()),
                     Err(error) => {
                         reading.failed = Some(format!("roundtrip: {error}"));
@@ -171,8 +214,9 @@ fn end_after_entries(
         let reading = reading.clone();
         let mainloop = mainloop.clone();
         move |id, res, message| {
-            if id == pw::sys::PW_ID_CORE {
-                reading.borrow_mut().failed = Some(format!("{message} ({res})"));
+            let mut reading = reading.borrow_mut();
+            if id == pw::sys::PW_ID_CORE || reading.bound_id == Some(id) {
+                reading.failed = Some(format!("{message} ({res})"));
                 mainloop.quit();
             }
         }
@@ -180,13 +224,65 @@ fn end_after_entries(
     (done, errors)
 }
 
-/// Bind `global`, the object to read, and keep its subject-0 entries.
-fn bind(
+/// Bind the connection's own client object, and follow whether its
+/// properties carry [`ADMITTED`].
+fn watch_own_client(
     reading: &Rc<RefCell<Reading>>,
+    core: &pw::core::CoreRc,
     registry: &pw::registry::RegistryRc,
-    global: &pw::registry::GlobalObject<&pw::spa::utils::dict::DictRef>,
 ) {
-    let metadata = match registry.bind::<pw::metadata::Metadata, _>(global) {
+    // SAFETY: `core` is connected, the client proxy pw_core_get_client
+    // returns lives as long as it does, and pw_proxy_get_bound_id only reads
+    // that proxy.
+    let id = unsafe {
+        pw::sys::pw_proxy_get_bound_id(pw::sys::pw_core_get_client(core.as_raw_ptr()).cast())
+    };
+    if id == pw::spa::sys::SPA_ID_INVALID {
+        reading.borrow_mut().failed = Some("the sound server did not name this connection".into());
+        return;
+    }
+    let global = pw::registry::GlobalObject {
+        id,
+        permissions: pw::permissions::PermissionFlags::empty(),
+        type_: pw::types::ObjectType::Client,
+        version: 0,
+        props: None::<&pw::spa::utils::dict::DictRef>,
+    };
+    let client = match registry.bind::<pw::client::Client, _>(&global) {
+        Ok(client) => client,
+        Err(error) => {
+            reading.borrow_mut().failed = Some(format!("binding the connection's client: {error}"));
+            return;
+        }
+    };
+    let listener = client
+        .add_listener_local()
+        .info({
+            let reading = reading.clone();
+            move |info| {
+                let admitted = info
+                    .props()
+                    .is_some_and(|props| props.get(ADMITTED).is_some());
+                let mut reading = reading.borrow_mut();
+                reading.admitted_meanwhile |= reading.admitted == Some(false) && admitted;
+                reading.admitted = Some(admitted);
+            }
+        })
+        .register();
+    reading.borrow_mut().client = Some((listener, client));
+}
+
+/// Bind the metadata object `id`, the object to read, and keep its
+/// subject-0 entries.
+fn bind(reading: &Rc<RefCell<Reading>>, registry: &pw::registry::RegistryRc, id: u32) {
+    let global = pw::registry::GlobalObject {
+        id,
+        permissions: pw::permissions::PermissionFlags::empty(),
+        type_: pw::types::ObjectType::Metadata,
+        version: 0,
+        props: None::<&pw::spa::utils::dict::DictRef>,
+    };
+    let metadata = match registry.bind::<pw::metadata::Metadata, _>(&global) {
         Ok(metadata) => metadata,
         Err(error) => {
             reading.borrow_mut().failed = Some(format!("binding the metadata: {error}"));
@@ -215,7 +311,9 @@ fn bind(
             }
         })
         .register();
-    reading.borrow_mut().bound = Some((listener, metadata));
+    let mut reading = reading.borrow_mut();
+    reading.bound_id = Some(metadata.upcast_ref().id());
+    reading.bound = Some((listener, metadata));
 }
 
 /// The device name in a default-device metadata value such as
