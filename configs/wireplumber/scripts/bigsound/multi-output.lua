@@ -28,6 +28,7 @@
 -- loses a delay left from before.
 
 log = Log.open_topic ("s-bigsound-multi")
+cutils = require ("common-utils")
 
 local ENTRY = "multi-output"
 -- The order above processing.lua's GRAPH_KEY (see there).
@@ -112,9 +113,8 @@ local function targeted (source, node)
   local props = node.properties
   local target = props ["target.object"] or props ["node.target"]
   local default = metadata (source, "default")
-  local dont_move = props ["node.dont-move"]
   if default and Settings.get_boolean ("linking.allow-moving-streams")
-      and dont_move ~= "true" and dont_move ~= "1" then
+      and not cutils.parseBool (props ["node.dont-move"]) then
     local id = node ["bound-id"]
     local chosen = default:find (id, "target.object") or default:find (id, "target.node")
     if chosen ~= nil then
@@ -368,6 +368,14 @@ changed ("default", {
     Constraint { "event.subject.key", "c", "default.audio.sink", "target.object", "target.node" },
   },
 })
+
+-- Whether streams may move decides which targets count.
+Settings.subscribe ("linking.allow-moving-streams", function ()
+  local source = Plugin.find ("standard-event-source")
+  if source ~= nil then
+    resync (source)
+  end
+end)
 
 -- A stream linked, moved or gone; a sink or its ports coming or going.
 changed ("graph", {
