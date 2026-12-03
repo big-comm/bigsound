@@ -551,7 +551,7 @@ rest. After a denoiser, `Raw lead` is the denoiser's delay without its gate
 (DFN3 1919 samples, DPDFNet 2880) and VoxLock runs the gate the person chose
 for the model in the denoiser's place, whose own gate stays off: its
 look-ahead would add to the delay, where `Raw lead` and VoxLock's own 36 ms
-already give the 66 ms (3168 samples) the voice gate waits to decide. The
+already cover the 66 ms (3168 samples) the voice gate waits to decide. The
 plugin has no attenuation limit, so the intensity (`mic-intensity`) reaches
 the denoiser alone. The programs' **Clearer voice** filter has no such
 switch.
