@@ -21,6 +21,8 @@ PlasmoidItem {
     property string statusError: ""
     property bool watcherDisabled: false
     property int watcherBackoff: 1000
+    // A status read asked for while one runs: that one may predate the change.
+    property bool statusAgain: false
     readonly property bool anyEnabled: micEnabled || outputEnabled
     readonly property bool needsAttention: !audioAvailable || micFault.length > 0 || (outputEnabled && !outputReady)
     readonly property string statusCommand: "/usr/bin/biglinux-microphone-cli status"
@@ -39,7 +41,10 @@ PlasmoidItem {
     Plasmoid.status: anyEnabled ? PlasmaCore.Types.ActiveStatus : PlasmaCore.Types.PassiveStatus
     Plasmoid.icon: needsAttention ? "dialog-warning-symbolic" : (anyEnabled ? "big-noise-reduction-on" : "big-noise-reduction-off")
 
-    function refreshStatus() { executable.exec(statusCommand) }
+    function refreshStatus() {
+        if (executable.connectedSources.indexOf(statusCommand) !== -1) statusAgain = true
+        else executable.exec(statusCommand)
+    }
     function change(key, enabled) {
         if (busy) return
         busy = true
@@ -88,6 +93,10 @@ PlasmoidItem {
                     root.audioAvailable = false
                     root.statusError = i18nd("biglinux-microphone", "Could not read the microphone status. Open settings for details.")
                 }
+                if (root.statusAgain) {
+                    root.statusAgain = false
+                    exec(root.statusCommand)
+                }
             } else if (sourceName !== root.openConfigCommand) {
                 root.busy = false
                 if (data["exit code"] !== 0) root.actionError = root.failedAction(data["exit code"])
@@ -114,7 +123,8 @@ PlasmoidItem {
             respawn.restart()
         }
     }
-    Timer { id: respawn; repeat: false; onTriggered: root.startSettingsWatch() }
+    // A save while the watch was away raises no event: read the status again.
+    Timer { id: respawn; repeat: false; onTriggered: { root.startSettingsWatch(); root.refreshStatus() } }
     Component.onCompleted: { refreshStatus(); startSettingsWatch() }
     onExpandedChanged: if (expanded) refreshStatus()
 

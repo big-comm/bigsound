@@ -53,14 +53,25 @@ fn route_write_round_trips() {
         positions: Vec::new(),
     };
     let speakers = socket(3, 4, "analog-output-lineout");
-    let bytes = route_pod(&speakers, &quieter).expect("a route serializes");
-    let read =
-        route_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("and parses back");
-    assert_eq!(read.index, speakers.index);
-    assert_eq!(read.device, speakers.device);
-    assert_eq!(read.direction, speakers.direction);
-    assert_eq!(read.name, speakers.name);
-    assert_eq!(read.volume, quieter);
+    let read = |carried| {
+        let bytes = route_pod(&speakers, &quieter, carried).expect("a route serializes");
+        route_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("and parses back")
+    };
+    let levels = read(Carried::Volumes);
+    assert_eq!(levels.index, speakers.index);
+    assert_eq!(levels.device, speakers.device);
+    assert_eq!(levels.direction, speakers.direction);
+    assert_eq!(levels.name, speakers.name);
+    assert_eq!(levels.volume.channels, quieter.channels);
+    // Each write carries its own part only, so a volume write right after a
+    // mute leaves the mute as the card has it.
+    assert!(!levels.volume.muted, "a volume write carries no mute");
+    let mute = read(Carried::Mute);
+    assert!(mute.volume.muted);
+    assert!(
+        mute.volume.channels.is_empty(),
+        "a mute write carries no levels"
+    );
 }
 
 /// No write goes past 153% or below silence, whichever way it is asked for.
@@ -86,7 +97,7 @@ fn node_write_round_trips() {
         muted: false,
         positions: Vec::new(),
     };
-    let bytes = props_pod(&volume).expect("props serialize");
+    let bytes = props_pod(&volume, Carried::Volumes).expect("props serialize");
     let read = volume_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("parses");
     assert_eq!(read, volume);
 }
@@ -125,35 +136,37 @@ fn balance_survives_level_change() {
     assert!((ratio - 8.0).abs() < 0.01, "the ratio moved: {ratio}");
 }
 
-/// **The two pairings this machine actually reports**, and getting either
-/// wrong is a write that lands on another socket.
-///
-/// The graphics card pairs `profiles [1,4,5]` with `devices [4,5,6]`, one
-/// device per profile. The internal card pairs `profiles [2,1]` with the
-/// single `devices [4]`, because both of its profiles reach that socket
-/// through the same profile-device. Read out of `pw-dump`, not derived.
+/// A socket's device in a profile is the one both lists share, never the
+/// one at the profile's position: read out of `pw-dump` on this machine, the
+/// graphics card lists HDMI 2 in ten profiles over three devices, and the
+/// internal card's line out in two profiles over one.
 #[test]
-fn socket_profile_device_found_both_ways() {
+fn socket_device_is_shared_with_profile() {
     let hdmi = Route {
-        profiles: vec![1, 4, 5],
-        devices: vec![4, 5, 6],
-        ..socket(0, 4, "hdmi-output-1")
+        profiles: vec![1, 5, 6, 8, 9, 11, 12, 13, 16, 17],
+        devices: vec![1, 8, 9],
+        ..socket(1, 1, "hdmi-output-1")
     };
-    assert_eq!(hdmi.device_in(1), 4);
-    assert_eq!(hdmi.device_in(4), 5);
-    assert_eq!(hdmi.device_in(5), 6);
+    // Profile 5 opens devices 1 and 2; position would have said 8.
+    assert_eq!(hdmi.device_in(&[1, 2]), 1);
+    assert_eq!(hdmi.device_in(&[8]), 8);
+    assert_eq!(hdmi.device_in(&[9]), 9);
 
     let lineout = Route {
         profiles: vec![2, 1],
         devices: vec![4],
         ..socket(3, 4, "analog-output-lineout")
     };
-    assert_eq!(lineout.device_in(1), 4, "one device serves both profiles");
-    assert_eq!(lineout.device_in(2), 4);
+    assert_eq!(
+        lineout.device_in(&[3, 4]),
+        4,
+        "one device serves both profiles"
+    );
+    assert_eq!(lineout.device_in(&[4]), 4);
 
-    // A profile the card never listed for this socket: the first device is
-    // the only sound guess, and it is better than refusing to act.
-    assert_eq!(lineout.device_in(99), 4);
+    // A profile the card never described: the first device is the only
+    // sound guess, and it is better than refusing to act.
+    assert_eq!(lineout.device_in(&[]), 4);
 }
 
 /// Choosing a socket is a different write from setting its level, and it
@@ -167,7 +180,7 @@ fn choosing_a_socket_carries_no_level() {
         devices: vec![4],
         ..socket(4, 4, "analog-output-headphones")
     };
-    let bytes = route_choice_pod(&headphones, 1).expect("a choice serializes");
+    let bytes = route_choice_pod(&headphones, 4).expect("a choice serializes");
     let read =
         route_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("and parses back");
     assert_eq!(read.index, 4);
@@ -422,7 +435,7 @@ fn non_gain_levels_refused() {
         };
         let read: &[f32] = if kept { levels } else { &[] };
 
-        let node = props_pod(&volume).expect("a level serializes");
+        let node = props_pod(&volume, Carried::Volumes).expect("a level serializes");
         let node = volume_from_pod(Pod::from_bytes(&node).expect("valid pod"));
         assert_eq!(
             node.map(|node| node.channels),
@@ -430,7 +443,7 @@ fn non_gain_levels_refused() {
             "node level {levels:?}"
         );
 
-        let monitor = monitor_props_pod(&volume).expect("a level serializes");
+        let monitor = monitor_props_pod(&volume, Carried::Volumes).expect("a level serializes");
         let monitor = monitor_volume_from_pod(Pod::from_bytes(&monitor).expect("valid pod"));
         assert_eq!(
             monitor.map(|monitor| monitor.channels),
@@ -438,7 +451,8 @@ fn non_gain_levels_refused() {
             "monitor level {levels:?}"
         );
 
-        let bytes = route_pod(&socket(3, 4, "analog-output"), &volume).expect("a route serializes");
+        let bytes = route_pod(&socket(3, 4, "analog-output"), &volume, Carried::Volumes)
+            .expect("a route serializes");
         let route = route_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("parses");
         assert_eq!(route.volume.channels, read, "route level {levels:?}");
     }
@@ -551,16 +565,23 @@ fn any_level_pod_reads_back() {
             positions: Vec::new(),
         };
 
-        let node = props_pod(&volume).expect("a level serializes");
+        let levels = Volume {
+            muted: false,
+            ..volume.clone()
+        };
+        let node = props_pod(&volume, Carried::Volumes).expect("a level serializes");
         let node = volume_from_pod(Pod::from_bytes(&node).expect("valid pod"));
-        assert_eq!(node.as_ref(), Some(&volume));
+        assert_eq!(node.as_ref(), Some(&levels));
 
-        let monitor = monitor_props_pod(&volume).expect("a level serializes");
+        let monitor = monitor_props_pod(&volume, Carried::Volumes).expect("a level serializes");
         let monitor = monitor_volume_from_pod(Pod::from_bytes(&monitor).expect("valid pod"));
-        assert_eq!(monitor.as_ref(), Some(&volume));
+        assert_eq!(monitor.as_ref(), Some(&levels));
 
         let socket = drawn_route(&mut random);
-        let bytes = route_pod(&socket, &volume).expect("a route serializes");
+        let bytes = route_pod(&socket, &volume, Carried::Mute).expect("a route serializes");
+        let back = route_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("parses");
+        assert_eq!(back.volume.muted, volume.muted);
+        let bytes = route_pod(&socket, &volume, Carried::Volumes).expect("a route serializes");
         let back = route_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("parses");
         assert_eq!(
             (
@@ -575,7 +596,7 @@ fn any_level_pod_reads_back() {
                 socket.device,
                 socket.direction,
                 &socket.name,
-                &volume
+                &levels
             )
         );
 

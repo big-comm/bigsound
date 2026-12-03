@@ -146,6 +146,10 @@ pub struct GainPolicy {
     speech_time: f64,
     /// Seconds since the last frame of trusted speech; infinite until the first.
     since_trusted: f64,
+    /// The speech and noise levels of the last trusted frame, in dBFS, whose
+    /// request the frames between syllables keep walking toward, under the
+    /// noise ceiling in force now.
+    trusted_levels: Option<(f64, f64)>,
     manual_hold: bool,
     settle_until: f64,
 }
@@ -171,6 +175,7 @@ impl GainPolicy {
             time: 0.0,
             speech_time: 0.0,
             since_trusted: f64::INFINITY,
+            trusted_levels: None,
             manual_hold: false,
             settle_until: 0.0,
         })
@@ -187,6 +192,7 @@ impl GainPolicy {
     pub fn interrupt_tracking(&mut self) {
         self.speech_time = 0.0;
         self.since_trusted = f64::INFINITY;
+        self.trusted_levels = None;
     }
 
     /// Bind the software integrator to the actual external actuator window.
@@ -325,19 +331,8 @@ impl GainPolicy {
 
     /// Walk the gain toward the level the target asks for, at a rate that grows
     /// with how far outside the comfort zone the error sits.
-    fn track(&mut self, features: &Features, dt: f64) -> Decision {
+    fn track(&mut self, requested: f64, dt: f64) -> Decision {
         let c = self.config;
-        // The adapter defines its speech-level statistic and matching target. Do
-        // not add another averaging stage here. The source AGC supplies a robust
-        // primary peak reference; the optional current-peak guard handles
-        // outliers.
-        let mut requested = c.target_speech_dbfs - features.speech_dbfs;
-        // Only refuse to amplify noise somebody will actually hear. With a
-        // denoiser downstream the raw floor is not what leaves the chain, and
-        // judging it there blocks every microphone whose own converter hisses.
-        if let Some(ceiling) = c.noise_ceiling_dbfs {
-            requested = requested.min(ceiling - features.noise_dbfs);
-        }
         let desired = requested.clamp(c.min_digital_db, c.max_boost_db);
         let delta = desired - self.gain_db;
         // Non-linear rate law: the further the level sits outside the comfort
@@ -382,6 +377,12 @@ impl GainPolicy {
         } else {
             0.0
         };
+        // A frame between syllables is no evidence of its own: its floor or
+        // level must not turn the walk around. A trusted one is, even when peak
+        // safety then cuts it.
+        if trusted_speech {
+            self.trusted_levels = Some((features.speech_dbfs, features.noise_dbfs));
+        }
         if let Some(decision) = self.peak_safety(peak_guard, dt) {
             return Ok(decision);
         }
@@ -396,7 +397,30 @@ impl GainPolicy {
         if self.since_trusted > self.config.track_release_s {
             return Ok(self.steady("frozen_no_trusted_speech"));
         }
-        Ok(self.track(features, dt))
+        let (speech_dbfs, noise_dbfs) = match (trusted_speech, self.trusted_levels) {
+            (false, Some(levels)) => levels,
+            _ => (features.speech_dbfs, features.noise_dbfs),
+        };
+        let requested = self.requested(speech_dbfs, noise_dbfs);
+        Ok(self.track(requested, dt))
+    }
+
+    /// The gain that brings speech at `speech_dbfs` to the target, short of
+    /// amplifying a noise floor at `noise_dbfs` past the ceiling.
+    fn requested(&self, speech_dbfs: f64, noise_dbfs: f64) -> f64 {
+        let c = self.config;
+        // The adapter defines its speech-level statistic and matching target. Do
+        // not add another averaging stage here. The source AGC supplies a robust
+        // primary peak reference; the optional current-peak guard handles
+        // outliers.
+        let requested = c.target_speech_dbfs - speech_dbfs;
+        // Only refuse to amplify noise somebody will actually hear. With a
+        // denoiser downstream the raw floor is not what leaves the chain, and
+        // judging it there blocks every microphone whose own converter hisses.
+        match c.noise_ceiling_dbfs {
+            Some(ceiling) => requested.min(ceiling - noise_dbfs),
+            None => requested,
+        }
     }
 
     /// Whether this frame is a voice the controller may follow.

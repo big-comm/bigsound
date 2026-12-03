@@ -20,11 +20,7 @@ pub const PARAMS: &[(&str, &[&str], Control)] = &[
     ),
     ("bigbass:drive", &["bigbass:drive"], big_bass::DRIVE),
     ("bigbass:mix", &["bigbass:mix"], big_bass::MIX),
-    (
-        "bigbass:cut_dry_lows",
-        &["bigbass:cut_dry_lows"],
-        big_bass::CUT_DRY_LOWS,
-    ),
+    (CUT_DRY_LOWS, &[CUT_DRY_LOWS], big_bass::CUT_DRY_LOWS),
     (
         "bigbass:loudness_db",
         &["bigbass:loudness_db"],
@@ -104,6 +100,8 @@ pub(crate) const AZIMUTH: &str = "bighrtf:azimuth";
 pub(crate) const ELEVATION: &str = "bighrtf:elevation";
 /// Whether BigLoud's limiter is on: 1 on, 0 off.
 pub const LIMITER: &str = "bigloud:limiter";
+/// Whether BigBass cuts the lows of the dry signal: 1 on, 0 off.
+pub(crate) const CUT_DRY_LOWS: &str = "bigbass:cut_dry_lows";
 pub(crate) const HRTF_GAINS: [&str; 6] = [
     "hrtf_l:Gain 1",
     "hrtf_l:Gain 2",
@@ -232,7 +230,8 @@ pub(crate) fn parameter_range(name: &str) -> Option<(f64, f64)> {
 
 /// The value a control takes, or `None` outside its finite range. The HRTF
 /// mode rounds to a whole mode; the azimuth and the elevation snap to the
-/// nearest angle of the grid.
+/// nearest angle of the grid; a switch is 1 above 0.5, else 0, so the
+/// plugin, which reads any value above 0 as on, plays what status says.
 pub fn control_value(name: &str, value: f64) -> Option<f64> {
     // Adding 0.0 turns a rounded -0.0 into 0.0.
     let value = if name == HRTF_MODE {
@@ -248,6 +247,8 @@ pub fn control_value(name: &str, value: f64) -> Option<f64> {
     Some(match name {
         AZIMUTH => hrtf::snap(&hrtf::AZIMUTHS, value),
         ELEVATION => hrtf::snap(&hrtf::ELEVATIONS, value),
+        LIMITER | CUT_DRY_LOWS if value > 0.5 => 1.0,
+        LIMITER | CUT_DRY_LOWS => 0.0,
         _ => value,
     })
 }
@@ -412,6 +413,17 @@ mod tests {
         }
         assert_eq!(control_value(HRTF_AMOUNT, 0.3), Some(0.3));
         assert_eq!(control_value(HRTF_AMOUNT, 1.1), None);
+    }
+
+    /// A switch saved between 0 and 1 plays as status reads it: on above
+    /// 0.5, where the plugin alone would read on above 0.
+    #[test]
+    fn switches_are_whole() {
+        for name in [LIMITER, CUT_DRY_LOWS] {
+            for (value, played) in [(0.0, 0.0), (0.25, 0.0), (0.5, 0.0), (0.75, 1.0), (1.0, 1.0)] {
+                assert_eq!(control_value(name, value), Some(played), "{name} {value}");
+            }
+        }
     }
 
     #[test]

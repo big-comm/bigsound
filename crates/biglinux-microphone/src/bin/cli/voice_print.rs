@@ -42,7 +42,7 @@ fn record(microphone: &str) -> ExitCode {
         line["step"] = "listening".into();
         step(&line);
     };
-    match recording::record(microphone, super::catch_sigterm(), &mut listening) {
+    match recording::record(microphone, super::catch_termination(), &mut listening) {
         Ok(recording::Ended::Saved(voice)) => {
             step(&json!({ "step": "saved", "voice_seconds": voice }));
             ExitCode::SUCCESS

@@ -118,13 +118,16 @@ impl Graph {
 
     /// The sink carrying this socket, if the card is on this socket right now.
     fn node_on(&self, card: GlobalId, socket: &Route) -> Option<&Node> {
-        let active = self.routes.get(&(card, socket.device))?;
+        let device = self.active_profile(card).map_or(socket.device, |profile| {
+            self.socket_device(card, socket, profile)
+        });
+        let active = self.routes.get(&(card, device))?;
         if active.index != socket.index {
             return None;
         }
         self.nodes.values().find(|node| {
             node.device_id == Some(card)
-                && node.card_profile_device == Some(socket.device)
+                && node.card_profile_device == Some(device)
                 && node.kind == NodeKind::Sink
         })
     }
@@ -141,15 +144,23 @@ impl Graph {
     /// microphone itself away. Counting only outputs would report "nothing is
     /// lost" for a change that silences the person in their own meeting.
     fn cheapest_profile(&self, card: GlobalId, socket: &Route) -> Option<ProfileSwitch> {
-        let in_use: Vec<&Route> = self
-            .active_profile(card)
+        let active = self.active_profile(card);
+        // A socket that lists no profiles is one of the active profile alone.
+        let kept_in = |other: &Route, index: i32| {
+            if other.profiles.is_empty() {
+                active == Some(index)
+            } else {
+                other.profiles.contains(&index)
+            }
+        };
+        let in_use: Vec<&Route> = active
             .map(|active| {
                 self.offered
                     .iter()
                     .filter(|((device, _), other)| {
                         *device == card
                             && other.available.worth_offering()
-                            && other.profiles.contains(&active)
+                            && kept_in(other, active)
                     })
                     .map(|(_, other)| other)
                     .collect()
@@ -163,22 +174,28 @@ impl Graph {
                     .profiles
                     .get(&(card, *index))
                     .filter(|known| known.available.worth_offering())?;
-                let loses: Vec<String> = in_use
+                let lost: Vec<&&Route> = in_use
                     .iter()
-                    .filter(|other| !other.profiles.contains(index))
-                    .map(|other| other.description.clone())
+                    .filter(|other| !kept_in(other, *index))
                     .collect();
-                Some(ProfileSwitch {
+                let inputs = lost
+                    .iter()
+                    .filter(|other| other.direction == PortDirection::Input)
+                    .count();
+                let switch = ProfileSwitch {
                     index: profile.index,
                     description: profile.description.clone(),
-                    loses,
-                })
+                    loses: lost.iter().map(|other| other.description.clone()).collect(),
+                };
+                Some((inputs, switch))
             })
-            .min_by(|left, right| {
-                left.loses
-                    .len()
-                    .cmp(&right.loses.len())
+            // Inputs lost count first: a microphone gone silences a call.
+            .min_by(|(left_inputs, left), (right_inputs, right)| {
+                left_inputs
+                    .cmp(right_inputs)
+                    .then_with(|| left.loses.len().cmp(&right.loses.len()))
                     .then_with(|| left.index.cmp(&right.index))
             })
+            .map(|(_, switch)| switch)
     }
 }

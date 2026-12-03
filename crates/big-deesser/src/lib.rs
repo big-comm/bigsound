@@ -62,6 +62,10 @@ pub struct DeEsser {
     /// The ratio is 1 and the gain has settled at 0 dB: the input passes
     /// as it is and the filters hold no state.
     flat: bool,
+    /// The band's center lies below the filters' cutoff cap; at a lower
+    /// rate the band-pass would sit under the sibilant band, and the
+    /// de-esser stays flat.
+    reachable: bool,
 }
 
 impl DeEsser {
@@ -89,6 +93,7 @@ impl DeEsser {
             attack_coef: one_pole_coef(sample_rate, ATTACK_MS),
             release_coef: one_pole_coef(sample_rate, RELEASE_MS),
             flat: true,
+            reachable: CENTER_HZ < sample_rate * 0.49,
         };
         deesser.set(THRESHOLD_DB.default as f32, RATIO.default as f32);
         deesser
@@ -99,7 +104,11 @@ impl DeEsser {
     /// or release time.
     pub fn set(&mut self, threshold_db: f32, ratio: f32) {
         self.threshold_db = THRESHOLD_DB.sanitize(threshold_db);
-        self.slope = 1.0 - 1.0 / RATIO.sanitize(ratio);
+        self.slope = if self.reachable {
+            1.0 - 1.0 / RATIO.sanitize(ratio)
+        } else {
+            0.0
+        };
         self.knee_start = ((self.threshold_db - KNEE_DB * 0.5) * DB_TO_LN).exp();
         self.flat = false;
     }
@@ -245,6 +254,19 @@ mod tests {
 
     /// Off, the input passes bit-exact; switched off while cutting, the
     /// band comes back over the release and the output is bit-exact again.
+    /// At 8 kHz the sibilant band is above Nyquist: a loud tone where the
+    /// band-pass would land passes untouched.
+    #[test]
+    fn unreachable_band_stays_flat() {
+        let rate = 8000.0;
+        let mut deesser = DeEsser::new(rate);
+        deesser.set(-60.0, 10.0);
+        for n in 0..8000 {
+            let x = (0.5 * (TAU * 3920.0 * f64::from(n) / f64::from(rate)).sin()) as f32;
+            assert_eq!(deesser.process(x).to_bits(), x.to_bits(), "sample {n}");
+        }
+    }
+
     #[test]
     fn off_is_bit_exact() {
         let mut deesser = DeEsser::new(RATE as f32);

@@ -450,6 +450,7 @@ mod tests {
                 priority,
                 sinks,
                 sources,
+                devices: Vec::new(),
             };
             graph.upsert_profile(id, profile);
         }

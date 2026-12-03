@@ -88,8 +88,12 @@ impl Plugin<PORT_COUNT> for Instance {
     unsafe fn pass_through(ports: &Ports<PORT_COUNT>, n: usize) {
         // SAFETY: the host keeps the audio ports live for `n` samples through `run`.
         unsafe {
-            ports.copy(PORT_AUDIO_IN_L, PORT_AUDIO_OUT_L, n, 1.0);
-            ports.copy(PORT_AUDIO_IN_R, PORT_AUDIO_OUT_R, n, 1.0);
+            ports.copy(
+                [PORT_AUDIO_IN_L, PORT_AUDIO_IN_R],
+                [PORT_AUDIO_OUT_L, PORT_AUDIO_OUT_R],
+                n,
+                [1.0, 1.0],
+            );
         }
     }
 }

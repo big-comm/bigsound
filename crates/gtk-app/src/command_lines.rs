@@ -56,16 +56,26 @@ pub(crate) async fn read_lines(process: &gio::Subprocess, mut line: impl FnMut(&
     }
 }
 
-/// What `process` said on stderr, up to [`STDERR_LIMIT`].
-pub(crate) async fn read_stderr(process: &gio::Subprocess) -> String {
-    match process.stderr_pipe() {
-        Some(pipe) => pipe
+/// What `process` says on stderr, its first [`STDERR_LIMIT`] bytes, read to
+/// the end from now on beside its stdout: a full stderr pipe would stop the
+/// process before its stdout ends.
+pub(crate) fn drain_stderr(process: &gio::Subprocess) -> glib::JoinHandle<String> {
+    let pipe = process.stderr_pipe();
+    glib::spawn_future_local(async move {
+        let Some(pipe) = pipe else {
+            return String::new();
+        };
+        let mut said = Vec::new();
+        while let Ok(bytes) = pipe
             .read_bytes_future(STDERR_LIMIT, glib::Priority::DEFAULT)
             .await
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-            .unwrap_or_default(),
-        None => String::new(),
-    }
+            && !bytes.is_empty()
+        {
+            let room = STDERR_LIMIT.saturating_sub(said.len());
+            said.extend_from_slice(&bytes[..bytes.len().min(room)]);
+        }
+        String::from_utf8_lossy(&said).into_owned()
+    })
 }
 
 #[cfg(test)]

@@ -296,9 +296,10 @@ pub struct Route {
     /// without changing the card's whole job first, which is the reason HDMI is
     /// undiscoverable today.
     pub profiles: Vec<i32>,
-    /// The profile-device numbers this socket serves, one per entry of
-    /// [`Route::profiles`] when the card lists them that way and one for all of
-    /// them when it lists a single number. Cards do both.
+    /// The profile-device numbers this socket serves, in any profile. Not
+    /// paired with [`Route::profiles`] by position: the card lists each
+    /// device once, however many profiles share it, so the device a profile
+    /// uses is the one its own list shares with this ([`Route::device_in`]).
     pub devices: Vec<i32>,
     /// The linear level at which the card's own gain neither cuts nor boosts:
     /// above it an input is being amplified. 1.0 when the card does not say.
@@ -367,19 +368,14 @@ impl Iec958Codec {
 
 impl Route {
     /// The profile-device number to write when reaching this socket through
-    /// `profile`.
-    ///
-    /// Positional against [`Route::profiles`], falling back to the first: the
-    /// HDMI card here pairs `profiles [1,4,5]` with `devices [4,5,6]`, while the
-    /// internal card pairs `profiles [2,1]` with the single `devices [4]`. Both
-    /// come out right, and a number this cannot resolve would be a write landing
-    /// on another socket.
+    /// a profile that opens `opened` ([`crate::Profile::devices`]): the one
+    /// of this socket's devices the profile opens too. Without one, a profile
+    /// the card did not describe, the first device is the only guess.
     #[must_use]
-    pub(crate) fn device_in(&self, profile: i32) -> i32 {
-        self.profiles
+    pub(crate) fn device_in(&self, opened: &[i32]) -> i32 {
+        self.devices
             .iter()
-            .position(|known| *known == profile)
-            .and_then(|at| self.devices.get(at))
+            .find(|device| opened.contains(device))
             .or_else(|| self.devices.first())
             .copied()
             .unwrap_or(self.device)
@@ -556,18 +552,13 @@ pub(crate) fn monitor_volume_from_pod(pod: &Pod) -> Option<Volume> {
 ///
 /// # Errors
 /// As [`props_pod`].
-pub(crate) fn monitor_props_pod(volume: &Volume) -> Result<Vec<u8>, String> {
-    serialize(&Value::Object(Object {
-        type_: spa::sys::SPA_TYPE_OBJECT_Props,
-        id: spa::sys::SPA_PARAM_Props,
-        properties: vec![
-            property(
-                spa::sys::SPA_PROP_monitorVolumes,
-                Value::ValueArray(ValueArray::Float(volume.channels.clone())),
-            ),
-            property(spa::sys::SPA_PROP_monitorMute, Value::Bool(volume.muted)),
-        ],
-    }))
+pub(crate) fn monitor_props_pod(volume: &Volume, carried: Carried) -> Result<Vec<u8>, String> {
+    serialize(&level_object(
+        volume,
+        carried,
+        spa::sys::SPA_PROP_monitorVolumes,
+        spa::sys::SPA_PROP_monitorMute,
+    ))
 }
 
 /// The level in a node's own `Props` param, `None` when it carries no
@@ -584,18 +575,39 @@ pub(crate) fn volume_from_pod(pod: &Pod) -> Option<Volume> {
 }
 
 /// A `Props` object carrying a level, for writing to a node or inside a route.
-fn props_object(volume: &Volume) -> Value {
+/// The part of a level a write carries; the other part stays as the server
+/// has it. A mute and a volume change sent before either is read back would
+/// otherwise each put back the other's old value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Carried {
+    Volumes,
+    Mute,
+}
+
+/// `Props` holding the `carried` part of `volume`, under `volumes_key` or
+/// `mute_key`.
+fn level_object(volume: &Volume, carried: Carried, volumes_key: u32, mute_key: u32) -> Value {
+    let field = match carried {
+        Carried::Volumes => property(
+            volumes_key,
+            Value::ValueArray(ValueArray::Float(volume.channels.clone())),
+        ),
+        Carried::Mute => property(mute_key, Value::Bool(volume.muted)),
+    };
     Value::Object(Object {
         type_: spa::sys::SPA_TYPE_OBJECT_Props,
         id: spa::sys::SPA_PARAM_Props,
-        properties: vec![
-            property(
-                spa::sys::SPA_PROP_channelVolumes,
-                Value::ValueArray(ValueArray::Float(volume.channels.clone())),
-            ),
-            property(spa::sys::SPA_PROP_mute, Value::Bool(volume.muted)),
-        ],
+        properties: vec![field],
     })
+}
+
+fn props_object(volume: &Volume, carried: Carried) -> Value {
+    level_object(
+        volume,
+        carried,
+        spa::sys::SPA_PROP_channelVolumes,
+        spa::sys::SPA_PROP_mute,
+    )
 }
 
 /// The bytes that set a node's own level: streams, loopbacks, filter outputs.
@@ -603,8 +615,8 @@ fn props_object(volume: &Volume) -> Value {
 /// # Errors
 /// Only if the level cannot be serialized, which would be a bug here rather
 /// than anything the server did.
-pub fn props_pod(volume: &Volume) -> Result<Vec<u8>, String> {
-    serialize(&props_object(volume))
+pub fn props_pod(volume: &Volume, carried: Carried) -> Result<Vec<u8>, String> {
+    serialize(&props_object(volume, carried))
 }
 
 /// The bytes that put `volume` on `route`.
@@ -620,8 +632,12 @@ pub fn props_pod(volume: &Volume) -> Result<Vec<u8>, String> {
 ///
 /// # Errors
 /// As [`props_pod`].
-pub(crate) fn route_pod(route: &Route, volume: &Volume) -> Result<Vec<u8>, String> {
-    route_with_props(route, props_object(volume))
+pub(crate) fn route_pod(
+    route: &Route,
+    volume: &Volume,
+    carried: Carried,
+) -> Result<Vec<u8>, String> {
+    route_with_props(route, props_object(volume, carried))
 }
 
 /// The bytes that set the delay `route` adds, leaving its level alone.
@@ -710,13 +726,15 @@ fn route_param(route: &Route, device: i32, props: Option<Value>) -> Result<Vec<u
 /// choosing where to listen, so the card keeps whatever it had for this socket
 /// and the mixer reads the answer back out of the next `Route` param.
 ///
-/// `save` asks WirePlumber to remember the choice, which is why headphones stay
-/// chosen across a reboot.
+/// `device` is the profile-device carrying the socket in the profile the
+/// card will be on ([`crate::Graph::socket_device`]). `save` asks WirePlumber
+/// to remember the choice, which is why headphones stay chosen across a
+/// reboot.
 ///
 /// # Errors
 /// As [`props_pod`].
-pub(crate) fn route_choice_pod(route: &Route, profile: i32) -> Result<Vec<u8>, String> {
-    route_param(route, route.device_in(profile), None)
+pub(crate) fn route_choice_pod(route: &Route, device: i32) -> Result<Vec<u8>, String> {
+    route_param(route, device, None)
 }
 
 #[cfg(test)]

@@ -63,15 +63,44 @@ fn spawn(argv: &[&str]) -> Daemon {
     Daemon(child)
 }
 
-/// The private daemon's pid, which `scripts/audio-session.sh` exports.
+/// The private daemon's pid, which `scripts/audio-session.sh` exports, once
+/// it names a running `pipewire` serving this test's runtime directory.
 ///
 /// # Panics
-/// Outside that harness, before anything reaches the person's own session.
+/// Outside that harness, or when the pid no longer names its daemon, before
+/// anything reaches the person's own session.
 fn private_pipewire() -> u32 {
-    std::env::var("AUDIO_SESSION_PIPEWIRE_PID")
+    let pid: u32 = std::env::var("AUDIO_SESSION_PIPEWIRE_PID")
         .ok()
         .and_then(|pid| pid.trim().parse().ok())
-        .expect("not inside scripts/audio-session.sh --fixtures")
+        .expect("not inside scripts/audio-session.sh --fixtures");
+    let exe = std::fs::read_link(format!("/proc/{pid}/exe"))
+        .unwrap_or_else(|error| panic!("the private daemon {pid} is gone: {error}"));
+    assert_eq!(
+        exe.file_name().and_then(|name| name.to_str()),
+        Some("pipewire"),
+        "pid {pid} is {exe:?}, not the private daemon"
+    );
+    assert!(
+        std::env::var_os("PIPEWIRE_REMOTE").is_none(),
+        "PIPEWIRE_REMOTE would send this test to another server"
+    );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "kept: a procfs file of the daemon just checked, never a FIFO; this crate has no big_os_kit"
+    )]
+    let environ = std::fs::read(format!("/proc/{pid}/environ"))
+        .unwrap_or_else(|error| panic!("the private daemon {pid} is gone: {error}"));
+    let served = environ
+        .split(|byte| *byte == 0)
+        .find_map(|entry| entry.strip_prefix(b"XDG_RUNTIME_DIR="));
+    let ours = std::env::var("XDG_RUNTIME_DIR").expect("the harness sets XDG_RUNTIME_DIR");
+    assert_eq!(
+        served,
+        Some(ours.as_bytes()),
+        "pid {pid} serves another runtime directory than {ours}"
+    );
+    pid
 }
 
 /// Read events until one satisfies `wanted`, or give up.
@@ -150,6 +179,14 @@ fn witnessed_percent(sink: &str) -> f64 {
 fn core_survives_pipewire_restart() {
     let daemon_pid = private_pipewire();
 
+    // One settled reading already names the default the fixtures set.
+    let once = bigsound_audio::read_once(TESTED, Duration::from_secs(5))
+        .expect("the private server answers");
+    assert_eq!(
+        once.default_sink().map(|node| node.name.as_str()),
+        Some("test_speakers")
+    );
+
     let (seen_tx, seen) = mpsc::channel();
     let audio = AudioConnection::spawn_extended(TESTED, move || Probe {
         seen: seen_tx,
@@ -173,6 +210,11 @@ fn core_survives_pipewire_restart() {
     // Scenario J: the server goes away and comes back. The old ids are handed
     // out again to different objects, so the reading has to be rebuilt and not
     // merged.
+    let (_, signal) = bigsound_audio::stopper();
+    let watching =
+        std::thread::spawn(move || bigsound_audio::watch_health(Duration::from_secs(60), signal));
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(private_pipewire(), daemon_pid);
     let killed = Command::new("kill")
         .arg(daemon_pid.to_string())
         .status()
@@ -185,6 +227,11 @@ fn core_survives_pipewire_restart() {
     wait_for(&audio, "the outage to be reported", |event| {
         matches!(event, AudioEvent::Unavailable { .. }).then_some(())
     });
+    let measured = watching.join().expect("the watch does not panic");
+    assert!(
+        measured.is_err(),
+        "a window the server left is no measurement: {measured:?}"
+    );
 
     let _daemon = pipewire_again();
 
@@ -519,6 +566,44 @@ fn level_and_mute_land(audio: &AudioConnection, speakers: u32) {
     assert!(
         (graph.volume_of(speakers).expect("a level").percent() - 50.0).abs() < 1.0,
         "muting is not turning down"
+    );
+
+    // An unmute and a level sent before the server answers either: each
+    // write carries its own part, so the level does not mute it again.
+    audio.send(AudioCommand::SetMuted {
+        node: speakers,
+        muted: false,
+    });
+    audio.send(AudioCommand::SetVolume {
+        node: speakers,
+        percent: 40.0,
+    });
+    let graph = wait_for_graph(audio, "the level after the unmute", |graph| {
+        graph
+            .volume_of(speakers)
+            .is_some_and(|level| (level.percent() - 40.0).abs() < 1.0)
+    });
+    assert_eq!(
+        witness(&["pactl", "get-sink-mute", "test_speakers"]),
+        "Mute: no"
+    );
+
+    // A command read from another connection's graph is dropped: its ids
+    // could name other objects now.
+    audio.send(AudioCommand::Within {
+        generation: graph.generation() + 1,
+        command: Box::new(AudioCommand::SetVolume {
+            node: speakers,
+            percent: 10.0,
+        }),
+    });
+    audio.send(AudioCommand::Roundtrip);
+    wait_for(audio, "the roundtrip", |event| {
+        matches!(event, AudioEvent::RoundtripDone).then_some(())
+    });
+    assert!(
+        (witnessed_percent("test_speakers") - 40.0).abs() < 1.5,
+        "a command of another connection was applied"
     );
 }
 

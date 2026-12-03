@@ -94,7 +94,7 @@ impl HeadphoneCorrection {
                 return;
             };
             if !correction.updating.get() {
-                let command = Command::Correct(Correction::Play(switch.is_active()));
+                let command = Command::Correct(None, Correction::Play(switch.is_active()));
                 crate::client::send(&correction.client, switch, command);
             }
         });
@@ -104,7 +104,7 @@ impl HeadphoneCorrection {
                 // Import takes the focus the button leaves: the switch hides
                 // once the correction is gone.
                 correction.import.grab_focus();
-                let command = Command::Correct(Correction::Remove);
+                let command = Command::Correct(None, Correction::Remove);
                 crate::client::send(&correction.client, &correction.row, command);
             }
         });
@@ -165,6 +165,10 @@ impl HeadphoneCorrection {
             return;
         };
         let weak = Rc::downgrade(self);
+        // The output the picker opened for, and its name, whichever plays when
+        // it returns.
+        let output = self.client.upgrade().and_then(|client| client.output_key());
+        let device = self.device.borrow().clone();
         glib::spawn_future_local(async move {
             let request = crate::from_downloads(
                 FileRequest::open_file()
@@ -184,7 +188,7 @@ impl HeadphoneCorrection {
                 .map(|name| name.display().to_string())
                 .unwrap_or_default();
             match file.path() {
-                Some(path) => correction.import_file(path, &shown).await,
+                Some(path) => correction.import_file(output, &device, path, &shown).await,
                 None => correction.refuse(
                     &shown,
                     &tr("{uri} is not a file on this computer.").replace("{uri}", &file.uri()),
@@ -193,16 +197,21 @@ impl HeadphoneCorrection {
         });
     }
 
-    async fn import_file(self: &Rc<Self>, path: PathBuf, shown: &str) {
+    async fn import_file(
+        self: &Rc<Self>,
+        output: Option<String>,
+        device: &str,
+        path: PathBuf,
+        shown: &str,
+    ) {
         let Some(client) = self.client.upgrade() else {
             return;
         };
-        let command = Command::Correct(Correction::Import(path));
+        let command = Command::Correct(output, Correction::Import(path));
         match client.call(vec![command]).await {
             Ok(()) => crate::announce(
                 &self.import,
-                &tr("Headphone correction applied on {device}")
-                    .replace("{device}", &self.device.borrow()),
+                &tr("Headphone correction applied on {device}").replace("{device}", device),
             ),
             Err(error) if error.refused() => self.refuse(shown, &crate::cause(&error)),
             Err(error) => crate::show_error(

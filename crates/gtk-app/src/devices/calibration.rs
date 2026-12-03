@@ -310,6 +310,7 @@ fn heard(line: &[u8]) -> Option<(f64, f64)> {
 /// meanwhile.
 async fn pass_outcome(calibration: Weak<Calibration>, pass: gio::Subprocess) -> Result<(), String> {
     let mut report = Vec::new();
+    let said = crate::command_lines::drain_stderr(&pass);
     let whole = crate::command_lines::read_lines(&pass, |line| match heard(line) {
         Some((voice, wanted)) => {
             if let Some(calibration) = calibration.upgrade() {
@@ -322,7 +323,7 @@ async fn pass_outcome(calibration: Weak<Calibration>, pass: gio::Subprocess) -> 
     if !whole {
         pass.send_signal(libc::SIGTERM);
     }
-    let said = crate::command_lines::read_stderr(&pass).await;
+    let said = said.await.unwrap_or_default();
     pass.wait_future()
         .await
         .map_err(|error| error.message().to_owned())?;

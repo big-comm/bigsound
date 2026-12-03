@@ -77,7 +77,10 @@ pub struct SteppedRamp {
 }
 
 impl SteppedRamp {
+    /// # Panics
+    /// When `every` is 0.
     pub fn new(sample_rate: f32, value: f32, every: u32) -> Self {
+        assert!(every > 0, "a ramp advances every sample at most");
         Self {
             ramp: Smoothed::stepping(sample_rate, value, every),
             every,

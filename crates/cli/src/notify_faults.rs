@@ -137,12 +137,18 @@ pub fn run(identity: Identity) -> Result<()> {
             .context("spawning the click thread")?;
     }
     let mut told = Told::default();
+    // The faults standing when Try again reset the marks: their instances
+    // go as the graphs reload, and marking them again would keep the
+    // plugins out.
+    let mut reset: Vec<faults::Fault> = Vec::new();
     loop {
-        let labels = faults::read(&dir);
+        let standing = faults::standing(&dir);
+        let labels = not_reset(&standing, &mut reset);
         mark(identity, &labels);
         let failed = faults::modules(&labels);
         let newly = told.newly(&failed);
-        if failed.is_empty() && shown.load(Ordering::Acquire) == 0 {
+        // systemd starts this again while any file stands, a reset one too.
+        if standing.is_empty() && shown.load(Ordering::Acquire) == 0 {
             return Ok(());
         }
         if !newly.is_empty() {
@@ -152,27 +158,51 @@ pub fn run(identity: Identity) -> Result<()> {
             .recv()
             .with_context(|| format!("the watch on {} ended", dir.display()))?;
         if let Event::TryAgain = event {
-            try_again(identity, &conn, &shown);
-            // What still fails is told again.
-            told = Told::default();
+            // Read before the marks go: an instance that fails while the
+            // reset runs writes a file this does not hold, and counts.
+            let before = faults::standing(&dir);
+            if try_again(identity, &conn, &shown) {
+                reset = before;
+                // What fails again is told again.
+                told = Told::default();
+            }
         }
     }
 }
 
-/// Remove every mark, then withdraw the notification; a reset that fails
-/// is told on stderr and leaves the notification standing.
-fn try_again(identity: Identity, conn: &zbus::Connection, shown: &AtomicU32) {
+/// The labels of the `standing` faults that are not `reset`, which keeps
+/// only the reset faults still standing as they were: an instance that
+/// fails again writes its file anew, and counts again.
+fn not_reset(standing: &[faults::Fault], reset: &mut Vec<faults::Fault>) -> Vec<String> {
+    reset.retain(|fault| standing.contains(fault));
+    standing
+        .iter()
+        .filter(|fault| !reset.contains(fault))
+        .map(|fault| fault.label.clone())
+        .collect()
+}
+
+/// Remove every mark, then withdraw the notification; whether the marks
+/// went. A reset that fails is told on stderr and leaves the notification
+/// standing.
+fn try_again(identity: Identity, conn: &zbus::Connection, shown: &AtomicU32) -> bool {
     let reset = Sound::connect(identity).and_then(|mut sound| faults::reset(&mut sound));
     if let Err(e) = reset {
         redact::warn(&format!("removing the fault marks: {e}"));
-        return;
+        return false;
     }
-    let id = shown.swap(0, Ordering::AcqRel);
-    if id != 0
-        && let Err(e) = zbus::block_on(close(conn, id))
-    {
-        redact::warn(&format!("withdrawing the failure notification: {e}"));
+    // Forgotten only once it is withdrawn: one still on screen keeps its id,
+    // so its signals are still heard and the process waits for it.
+    let id = shown.load(Ordering::Acquire);
+    if id != 0 {
+        match zbus::block_on(close(conn, id)) {
+            Ok(()) => {
+                let _ = shown.compare_exchange(id, 0, Ordering::AcqRel, Ordering::Acquire);
+            }
+            Err(e) => redact::warn(&format!("withdrawing the failure notification: {e}")),
+        }
     }
+    true
 }
 
 /// Mark each of `labels` the mirror does not mark: a reset made from the
@@ -438,6 +468,23 @@ fn open_window(token: Option<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A fault Try again reset is not marked again while its file stands as
+    /// it was; written anew, by an instance failing again, it is.
+    #[test]
+    fn reset_fault_waits_for_new_failure() {
+        let fault = |name: &str, at: u64, label: &str| faults::Fault {
+            file: std::path::PathBuf::from(name),
+            written: Some(std::time::UNIX_EPOCH + std::time::Duration::from_secs(at)),
+            label: label.to_owned(),
+        };
+        let mut reset = vec![fault("7-a0", 1, "big_loud")];
+        let standing = [fault("7-a0", 1, "big_loud"), fault("7-b0", 2, "big_eq")];
+        assert_eq!(not_reset(&standing, &mut reset), ["big_eq"]);
+        let again = [fault("7-a0", 3, "big_loud")];
+        assert_eq!(not_reset(&again, &mut reset), ["big_loud"]);
+        assert!(reset.is_empty(), "a reset fault that changed is forgotten");
+    }
 
     #[test]
     fn told_once_per_standing_fault() {

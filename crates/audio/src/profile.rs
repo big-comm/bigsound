@@ -2,7 +2,7 @@
 //! A card's profiles: the one job it is doing, and the jobs it could do.
 
 use pipewire::spa;
-use spa::pod::{Object, Pod, Value};
+use spa::pod::{Object, Pod, Value, ValueArray};
 
 use crate::pod::{as_availability, as_int, property, serialize};
 use crate::route::Availability;
@@ -42,6 +42,10 @@ pub struct Profile {
     pub sinks: u32,
     /// See [`Profile::sinks`].
     pub sources: u32,
+    /// The profile-device numbers this job opens, from the `card.profile.devices`
+    /// of its classes: a socket is carried by the one of its own devices that
+    /// is also here.
+    pub devices: Vec<i32>,
 }
 
 /// Read one entry of `EnumProfile`, or the active `Profile`.
@@ -74,9 +78,7 @@ pub(crate) fn profile_from_pod(pod: &Pod) -> Option<Profile> {
                 }
             }
             spa::sys::SPA_PARAM_PROFILE_classes => {
-                let (sinks, sources) = classes_of(&property.value);
-                profile.sinks = sinks;
-                profile.sources = sources;
+                (profile.sinks, profile.sources, profile.devices) = classes_of(&property.value);
             }
             _ => {}
         }
@@ -85,7 +87,8 @@ pub(crate) fn profile_from_pod(pod: &Pod) -> Option<Profile> {
     Some(profile)
 }
 
-/// How many outputs and inputs a profile's `classes` promise.
+/// How many outputs and inputs a profile's `classes` promise, and the
+/// profile-devices they are.
 ///
 /// **The shape, as `pw-dump` reports it for an internal card** (profile
 /// `output:analog-stereo+input:analog-stereo`):
@@ -104,11 +107,11 @@ pub(crate) fn profile_from_pod(pod: &Pod) -> Option<Profile> {
 ///
 /// `off` carries `classes = [ 0 ]` and answers `(0, 0)`, which is the right
 /// reading: a card in `off` publishes nothing.
-fn classes_of(value: &Value) -> (u32, u32) {
+fn classes_of(value: &Value) -> (u32, u32, Vec<i32>) {
     let Value::Struct(entries) = value else {
-        return (0, 0);
+        return (0, 0, Vec::new());
     };
-    let (mut sinks, mut sources) = (0, 0);
+    let (mut sinks, mut sources, mut devices) = (0, 0, Vec::new());
     for entry in entries {
         let Value::Struct(fields) = entry else {
             continue;
@@ -126,8 +129,14 @@ fn classes_of(value: &Value) -> (u32, u32) {
             "Audio/Source" => sources += count,
             _ => {}
         }
+        if let (Some(Value::String(key)), Some(Value::ValueArray(ValueArray::Int(listed)))) =
+            (fields.next(), fields.next())
+            && key == "card.profile.devices"
+        {
+            devices.extend_from_slice(listed);
+        }
     }
-    (sinks, sources)
+    (sinks, sources, devices)
 }
 
 /// The bytes that put a card on one of its profiles, saved as WirePlumber
@@ -151,7 +160,6 @@ pub fn profile_pod(index: i32) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
     use crate::xorshift::Xorshift;
-    use spa::pod::ValueArray;
 
     /// **A profile says how many outputs and inputs it gives the card**, and this
     /// is the pod shape it says it in, built here exactly as this machine's
@@ -194,6 +202,7 @@ mod tests {
         let read =
             profile_from_pod(Pod::from_bytes(&bytes).expect("valid pod")).expect("and parses");
         assert_eq!((read.sinks, read.sources), (1, 1));
+        assert_eq!(read.devices, [3, 4]);
         assert_eq!(read.priority, 6565);
 
         // `off` sends the count and no entries, and answers `(0, 0)`.

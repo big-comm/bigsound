@@ -205,9 +205,10 @@ impl ListenBack {
         let weak = Rc::downgrade(self);
         let task = glib::spawn_future_local({
             let command = command.clone();
+            let said = crate::command_lines::drain_stderr(&command);
             async move {
                 let waited = command.wait_future().await;
-                let said = crate::command_lines::read_stderr(&command).await;
+                let said = said.await.unwrap_or_default();
                 let said = said.trim();
                 let Some(listen) = weak.upgrade() else {
                     return;

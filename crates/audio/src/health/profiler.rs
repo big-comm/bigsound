@@ -4,7 +4,9 @@
 //! with the registry read beside it for the names a person recognizes. The
 //! `unsafe` stays here; what leaves is plain data.
 
+use std::cell::Cell;
 use std::ffi::{CStr, c_char, c_void};
+use std::rc::Rc;
 use std::time::Duration;
 
 use pipewire as pw;
@@ -48,7 +50,8 @@ pub fn stopper() -> (StopWatching, StopSignal) {
 ///
 /// # Errors
 ///
-/// The server cannot be reached, or it publishes no Profiler.
+/// The server cannot be reached, goes away during the window, or publishes
+/// no Profiler.
 pub fn watch(window: Duration, stop: StopSignal) -> Result<Health, String> {
     crate::runtime::init_once();
     let main_loop = pw::main_loop::MainLoopRc::new(None).map_err(|error| error.to_string())?;
@@ -70,6 +73,19 @@ pub fn watch(window: Duration, stop: StopSignal) -> Result<Health, String> {
     let core = context
         .connect_rc(None)
         .map_err(|error| error.to_string())?;
+    // A server that goes away mid-window leaves cycles that end before it;
+    // they are no measurement of the window.
+    let lost = Rc::new(Cell::new(None));
+    let _errors = crate::listen_core_errors(&core, {
+        let lost = lost.clone();
+        let quit = main_loop.clone();
+        move |id, res, message| {
+            if id == pw_sys::PW_ID_CORE && res != -crate::runtime::NO_SUCH_OBJECT {
+                lost.set(Some(format!("{message} ({res})")));
+                quit.quit();
+            }
+        }
+    });
 
     let mut state = Box::new(State {
         registry: std::ptr::null_mut(),
@@ -108,6 +124,9 @@ pub fn watch(window: Duration, stop: StopSignal) -> Result<Health, String> {
         if !state.registry.is_null() {
             pw_sys::pw_proxy_destroy(state.registry.cast());
         }
+    }
+    if let Some(lost) = lost.take() {
+        return Err(format!("the sound server went away: {lost}"));
     }
     if state.profiler.is_null() {
         return Err(String::from("this sound server is not reporting timings"));

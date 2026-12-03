@@ -14,12 +14,15 @@ use pw::sys as pw_sys;
 
 type Callback = Box<dyn Fn(u32, i32, &str)>;
 
-/// Hears the core's errors until dropped.
+/// Hears the core's errors until dropped, and keeps the core alive until
+/// then: the hook is linked into it.
 #[must_use = "the errors are heard only while this lives"]
 pub struct CoreErrors {
     hook: Box<spa_sys::spa_hook>,
     // Read through the hook's user data, freed only after the hook is removed.
     _callback: Box<Callback>,
+    // Released after `drop` removed the hook.
+    _core: pw::core::CoreRc,
 }
 
 impl Drop for CoreErrors {
@@ -35,7 +38,7 @@ impl Drop for CoreErrors {
 /// `core`; an error sent without a message gets the text of `res`.
 #[must_use = "the errors are heard only while the listener lives"]
 pub fn listen_core_errors(
-    core: &pw::core::Core,
+    core: &pw::core::CoreRc,
     on_error: impl Fn(u32, i32, &str) + 'static,
 ) -> CoreErrors {
     let callback: Box<Callback> = Box::new(Box::new(on_error));
@@ -61,6 +64,7 @@ pub fn listen_core_errors(
     CoreErrors {
         hook,
         _callback: callback,
+        _core: core.clone(),
     }
 }
 

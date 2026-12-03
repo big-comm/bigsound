@@ -46,7 +46,12 @@ def children(app):
     """The command lines of the processes the app started and still has."""
     found = []
     for task in Path(f'/proc/{app.pid}/task').iterdir():
-        for child in (task / 'children').read_text(encoding='utf-8').split():
+        try:
+            listed = (task / 'children').read_text(encoding='utf-8').split()
+        except FileNotFoundError:
+            # A thread that ended since the folder was listed.
+            continue
+        for child in listed:
             try:
                 found.append(Path(f'/proc/{child}/cmdline').read_bytes().replace(b'\0', b' ').decode().strip())
             except OSError:
@@ -255,13 +260,14 @@ def measurement(gui, app):
 
 def watch_stops_on_close(gui, app):
     """Closing the dialog while it measures ends the watch at once."""
+    # The watch runs five seconds from the press: it has to end well before,
+    # however long its connection took to show.
+    started = time.monotonic()
     press('Medir de novo', 'button')
     wait_for(lambda: app_connections(gui, app) == 2, 'the watch connecting again')
     close_dialog(TROUBLE_TITLE, TROUBLE_INTRO)
-    # Well inside the five seconds the watch would otherwise run.
-    left = time.monotonic()
     wait_for(lambda: app_connections(gui, app) == 1, 'the watch stopping with the dialog')
-    assert time.monotonic() - left < 3, 'the watch outlived its dialog'
+    assert time.monotonic() - started < 4, 'the watch outlived its dialog'
 
 
 def trouble_leads_out(gui):
@@ -299,7 +305,8 @@ def assistant_text(gui, app, name, symptom=None):
     noticed = f'O que eu percebo: {symptom}.'
     assert (noticed in text) if symptom else ('O que eu percebo' not in text), text[:300]
     assert len(text) <= TEXT_LIMIT, len(text)
-    assert without_identity(text), text
+    # Never the rejected text in the failure: it holds what it must not.
+    assert without_identity(text), 'the text names the host, the user or the home folder'
     size = f'{len(text):,}'.replace(',', '.') + ' caracteres · cabe numa conversa'
     assert accessible(size, 'label'), size
     captures = [gui.shot(name)]
@@ -372,6 +379,8 @@ def technical_details(gui):
     rows = accessible('Pontos para conferir', 'list')
     assert (rows.get_child_count() if rows and problems else 0) == problems, (problems, text)
     assert accessible('Qualidade do filtro de ruído escolhida', 'list item'), 'the microphone group'
+    # Before the capture, which would keep what it shows.
+    assert without_identity(text), 'the details name the host, the user or the home folder'
     captures = [gui.shot('help-support-details')]
     press('Voltar', 'button')
     wait_for(lambda: accessible(REPORT_INTRO, 'label'), 'the report\'s first page again')
@@ -435,7 +444,6 @@ def support_report(gui, app, rule):
     press('Copiar o relatório', 'button')
     wait_for(lambda: accessible('Copiado', 'button'), 'Copy done')
     assert clipboard(gui) == text, 'the clipboard holds the technical details'
-    assert without_identity(text), text
     open_row('Sem ninguém para ajudar agora?')
     captures += assistant_text(gui, app, 'help-assistant')
     close_dialog('Relatório para o suporte', REPORT_INTRO)

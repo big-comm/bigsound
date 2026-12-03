@@ -86,9 +86,11 @@ impl Connected<'_> {
     /// [`AudioCommand::PlayOn`]: crate::AudioCommand::PlayOn
     pub fn set_target(&self, stream: GlobalId, node_name: Option<&str>) {
         match node_name {
-            Some(name) => with_metadata(self.building, "default", |metadata| {
-                metadata.set_property(stream, "target.object", Some("Spa:String"), Some(name));
-            }),
+            Some(name) => {
+                with_metadata(self.building, "default", |metadata| {
+                    metadata.set_property(stream, "target.object", Some("Spa:String"), Some(name));
+                });
+            }
             None => super::command::write_target(self.building, stream, None, &[]),
         }
     }

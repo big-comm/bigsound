@@ -273,6 +273,7 @@ pub(crate) fn open(
 /// `recording` is open, and how it ended.
 async fn follow(recording: Weak<Recording>, process: gio::Subprocess) -> Ended {
     let mut last = None;
+    let said = crate::command_lines::drain_stderr(&process);
     let whole = crate::command_lines::read_lines(&process, |line| {
         if let Some(told) = step(line) {
             if let Some(recording) = recording.upgrade() {
@@ -288,7 +289,7 @@ async fn follow(recording: Weak<Recording>, process: gio::Subprocess) -> Ended {
         }
         last = None;
     }
-    let said = crate::command_lines::read_stderr(&process).await;
+    let said = said.await.unwrap_or_default();
     // Its exit status; an error here leaves the outcome to what it printed.
     let _ = process.wait_future().await;
     ended(last.as_ref(), process.is_successful(), &said)

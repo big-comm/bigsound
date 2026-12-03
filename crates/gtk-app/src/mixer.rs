@@ -612,6 +612,10 @@ impl Strip {
         // One channel has nothing to split.
         let several = volume.is_some_and(|volume| volume.channels.len() > 1);
         self.split.set_visible(several);
+        // A node down to one channel shows the main volume again.
+        if !several {
+            self.split.set_active(false);
+        }
         if let Some((row, _, _)) = &*self.section.borrow() {
             row.set_visible(several);
         }

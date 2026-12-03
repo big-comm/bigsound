@@ -37,7 +37,7 @@ def check_limiter(d, handle, connect, activate, run, rate):
     assert ports['release_ms'] == 10 and release.descriptor == 0x43, 'loud: release_ms hint'
     assert (release.low, release.high) == (5.0, 200.0), 'loud: release_ms range'
     # Bounded 0..1, toggled, default 1.
-    assert ports['limiter'] == 11 and d.hints[11].descriptor == 0x247, 'loud: limiter hint'
+    assert ports['limiter'] == 11 and d.hints[11].descriptor == 0x244, 'loud: limiter hint'
     buffers = {name: (C.c_float * 1024)() for name in ports}
     for name, port in ports.items():
         connect(handle, port, buffers[name])

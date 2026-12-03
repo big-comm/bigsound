@@ -90,8 +90,9 @@ pub enum Command {
     /// microphone, by its `node.name`, between two volumes in percent, or
     /// keeps its volume still (see [`microphone_leveling::set_range`]).
     LevelRange(String, Option<(u32, u32)>),
-    /// A change of the corrections of the output in use.
-    Correct(Correction),
+    /// A change of the corrections of the output by its key, the one in use
+    /// without one.
+    Correct(Option<String>, Correction),
     /// Play on these outputs at once, by `node.name`; none plays on the
     /// output in use alone (see [`change::play_together`]).
     PlayTogether(Vec<String>),
@@ -102,6 +103,8 @@ pub enum Command {
     /// it saved but could not publish (see
     /// [`microphone_chains::publish_again`]).
     PublishMicrophones,
+    /// Publish every output's entry again as the files hold it.
+    Publish,
 }
 
 /// A change of the corrections of the output in use (see
@@ -325,7 +328,8 @@ fn apply_one(sound: &mut Sound, command: Command) -> Result<(), Error> {
             sound.change(|files, _, _| change::play_together(files, &outputs))
         }
         Command::Sync(ms) => sound.change(|files, _, _| change::set_sync(files, ms)),
-        Command::Correct(correction) => {
+        Command::Publish => sound.change(|_, _, _| Ok(())).map(drop),
+        Command::Correct(output, correction) => {
             // The file is read before the change, which holds the files' lock.
             let imported = match &correction {
                 Correction::Import(path) => Some(equalizer_apo::read(path)?),
@@ -333,7 +337,7 @@ fn apply_one(sound: &mut Sound, command: Command) -> Result<(), Error> {
             };
             sound
                 .change(|files, profiles, runtime| {
-                    change::correct(files, profiles, runtime, None, |corrections| {
+                    change::correct(files, profiles, runtime, output.as_deref(), |corrections| {
                         match correction {
                             Correction::Import(_) => corrections.headphone = imported,
                             Correction::Play(on) => change::headphone_of(corrections)?.off = !on,
@@ -478,6 +482,9 @@ pub struct Client {
     /// The watch on the plugins' fault files: a plugin failing or its
     /// graph going changes the state.
     faults: OnceCell<gio::FileMonitor>,
+    /// The key of the output the hearing test plays through its neutral
+    /// chain, as `listening` names it.
+    hearing_tested: RefCell<Option<String>>,
     /// "Restart the sound service" under way: the tasks waiting for its end.
     restarting: RefCell<Option<Vec<Waker>>>,
     /// How the last restart ended: the cause of its failure, in words.
@@ -511,6 +518,7 @@ impl Client {
             settle: big_gtk_kit::timer::OnceTimer::new(),
             settling: RefCell::default(),
             faults: OnceCell::new(),
+            hearing_tested: RefCell::default(),
             restarting: RefCell::default(),
             restarted: RefCell::new(Ok(())),
             ui: OnceCell::new(),
@@ -728,22 +736,37 @@ impl Client {
         }
     }
 
-    /// Queue `command` after the writes before it; a failure shows over
-    /// the window.
-    fn send(self: &Rc<Self>, widget: &impl IsA<gtk::Widget>, command: Command) {
+    /// Queue `command` after the writes before it, the slider values not
+    /// yet written included, so they reach the profile they were moved in;
+    /// a failure shows over the window. Whether it was queued.
+    fn send(self: &Rc<Self>, widget: &impl IsA<gtk::Widget>, command: Command) -> bool {
+        if !matches!(command, Command::Set(..) | Command::Chain(..))
+            && (!self.dragged.borrow().is_empty() || self.chain_dragged.borrow().is_some())
+        {
+            self.rest();
+        }
         if self.queue.borrow().len() >= QUEUE_LIMIT {
             show_error(
                 widget,
                 &tr("Could not apply the change"),
                 &tr("BigSound has not finished the earlier changes. Try again once it does."),
             );
-            return;
+            return false;
+        }
+        // A reset outranks the values dragged on that microphone and not yet
+        // written: a preview still rendering would queue them after it.
+        if let Command::ChainDefault(key) = &command {
+            let mut dragged = self.chain_dragged.borrow_mut();
+            if matches!(dragged.as_ref(), Some((Owner::Microphone(of), _)) if of == key) {
+                *dragged = None;
+            }
         }
         self.queue.borrow_mut().push_back(command);
         self.pending.set(self.pending.get() + 1);
         if !self.writing.replace(true) {
             glib::spawn_future_local(Rc::clone(self).write());
         }
+        true
     }
 
     /// Slider `name` moved to `value`: the device in use's entry in the
@@ -829,20 +852,49 @@ impl Client {
     /// one written there.
     fn rest(self: &Rc<Self>) {
         self.settle.cancel();
-        let dragged = self.dragged.take();
         let window = self.ui().window.clone();
-        for (name, value) in dragged {
+        // Each value waits for room in the queue rather than be refused: the
+        // sound already plays it.
+        let full = || self.queue.borrow().len() >= QUEUE_LIMIT;
+        loop {
+            if full() {
+                self.settle_later();
+                return;
+            }
+            let next = {
+                let mut dragged = self.dragged.borrow_mut();
+                (!dragged.is_empty()).then(|| dragged.remove(0))
+            };
+            let Some((name, value)) = next else {
+                break;
+            };
             self.send(&window, Command::Set(name, value));
         }
-        if !self.previewing.get()
-            && let Some((owner, sets)) = self.chain_dragged.take()
-        {
-            self.send(&window, Command::Chain(owner, sets));
+        if !self.previewing.get() && self.chain_dragged.borrow().is_some() {
+            if full() {
+                self.settle_later();
+                return;
+            }
+            if let Some((owner, sets)) = self.chain_dragged.take() {
+                self.send(&window, Command::Chain(owner, sets));
+            }
         }
         if self.settled_now() && self.ui().closing.get() {
             window.set_cursor_from_name(None);
             window.close();
         }
+    }
+
+    /// The key of the output in use at the last reading, as `listening`
+    /// names it.
+    pub fn output_key(&self) -> Option<String> {
+        let reading = self.reading.borrow();
+        Some(reading.as_ref()?.listening()?.key)
+    }
+
+    /// The key of the output the hearing test made neutral, while it is.
+    pub fn hearing_tested(&self) -> Option<String> {
+        self.hearing_tested.borrow().clone()
     }
 
     /// Play the device in use through the hearing test's neutral chain
@@ -853,15 +905,42 @@ impl Client {
     /// # Errors
     ///
     /// [`Error::NotLoaded`] before the first reading; those of
-    /// [`Reading::hearing_test_entry`].
-    pub fn hearing_test_chain(&self, testing: bool) -> Result<(), Error> {
-        let reading = self.reading.borrow();
-        let reading = reading.as_ref().ok_or(Error::NotLoaded)?;
-        let (key, entry) = if testing {
-            reading.hearing_test_entry()?
-        } else {
-            reading.tuned_entry(&[])?
+    /// [`Reading::hearing_test_entry`]; [`Error::Failed`] when the output
+    /// tested, no longer in use, cannot be put back for a full queue, and
+    /// when a test starts on another output before it was.
+    pub fn hearing_test_chain(self: &Rc<Self>, testing: bool) -> Result<(), Error> {
+        let (key, entry, output) = {
+            let reading = self.reading.borrow();
+            let reading = reading.as_ref().ok_or(Error::NotLoaded)?;
+            let (key, entry) = if testing {
+                reading.hearing_test_entry()?
+            } else {
+                reading.tuned_entry(&[])?
+            };
+            (
+                key,
+                entry,
+                reading.listening().map(|listening| listening.key),
+            )
         };
+        let busy = || {
+            Error::Failed(tr(
+                "BigSound has not finished the earlier changes. Try again once it does.",
+            ))
+        };
+        // A test on another output waits for the last one's to be put back:
+        // starting would forget which it was.
+        if testing
+            && self
+                .hearing_tested
+                .borrow()
+                .as_ref()
+                .is_some_and(|tested| Some(tested) != output.as_ref())
+        {
+            return Err(busy());
+        }
+        // The output in use first, so a refused restore below leaves no more
+        // than the tested one wrong.
         if let Some(audio) = self.audio.upgrade() {
             audio.send(AudioCommand::SetMetadata {
                 name: DEVICES.to_owned(),
@@ -869,6 +948,22 @@ impl Client {
                 value: Some(entry),
             });
         }
+        if testing {
+            self.hearing_tested.replace(output);
+            return Ok(());
+        }
+        let tested = self.hearing_tested.borrow().clone();
+        // The output tested is no longer the one in use: every entry goes back
+        // to what the files hold, the tested one's included. A full queue
+        // refuses that, which the caller says.
+        if tested.is_some_and(|tested| Some(tested) != output) {
+            let full = self.queue.borrow().len() >= QUEUE_LIMIT;
+            let window = self.ui().window.clone();
+            if full || !self.send(&window, Command::Publish) {
+                return Err(busy());
+            }
+        }
+        self.hearing_tested.take();
         Ok(())
     }
 

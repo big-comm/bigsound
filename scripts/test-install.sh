@@ -137,4 +137,32 @@ if [[ $(<"$stubs_log") != *'systemctl --user enable bigsound-sync.service biglin
     echo 'install.sh did not enable biglinux-microphone.service' >&2
     exit 1
 fi
+# BigSound's own part: the seven plugins, the head models, the graph with
+# every path filled in, the search path, and its units on the copy.
+for name in bass clarity space cross eq loud deesser; do
+    if [[ ! -f $home/.local/lib/ladspa/big_$name.so ]]; then
+        printf 'install.sh left out big_%s.so\n' "$name" >&2
+        exit 1
+    fi
+done
+if ! compgen -G "$home/.local/share/bigsound/hrir/*.wav" >/dev/null \
+    || [[ ! -f $home/.local/share/bigsound/hrir/NOTICE ]]; then
+    echo 'install.sh left out the head models' >&2
+    exit 1
+fi
+graph=$home/.config/wireplumber/wireplumber.conf.d/80-bigsound.conf
+if [[ ! -f $graph ]] || grep -q '__BIG' "$graph"; then
+    echo 'install.sh left 80-bigsound.conf out or a path in it unfilled' >&2
+    exit 1
+fi
+if [[ ! -f $home/.config/environment.d/60-bigsound-ladspa.conf ]]; then
+    echo 'install.sh left out the plugins search path' >&2
+    exit 1
+fi
+for unit in bigsound-sync.service bigsound-faults.service; do
+    if [[ $(<"$units/$unit") != *'ExecStart="%h/.local/bin/bigsound" '* ]]; then
+        printf '%s does not run the copy in ~/.local/bin\n' "$unit" >&2
+        exit 1
+    fi
+done
 echo 'Source install: the microphone filter installed with BigSound, its units on the copy in ~/.local/bin'

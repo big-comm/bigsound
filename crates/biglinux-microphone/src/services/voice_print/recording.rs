@@ -18,8 +18,8 @@ use serde::Serialize;
 
 use super::{RATE, SHORTEST};
 use crate::agc::FeatureExtractor;
-use crate::services::{PW_CAT, mirror};
-use big_os_kit::subprocess::{BigSubprocessChild, BigSubprocessOutputMode, BigSubprocessSpec};
+use crate::services::mirror;
+use big_os_kit::subprocess::{BigSubprocessChild, BigSubprocessSpec};
 
 /// The voice a recording stops at, in samples: twice what the plugin
 /// enrolls, which takes the loudest 3 s of it.
@@ -146,30 +146,9 @@ impl Ended {
     }
 }
 
-/// `pw-cat` recording `microphone` to its standard output, raw f32 mono at
-/// the voice file's rate, linked to that microphone or to nothing.
+/// `pw-cat` recording `microphone` at the voice file's rate.
 fn recorder(microphone: &str) -> BigSubprocessSpec {
-    BigSubprocessSpec::builder()
-        .program(PW_CAT)
-        .args([
-            "--record",
-            "--raw",
-            "--rate=16000",
-            "--channels=1",
-            "--format=f32",
-            "--target",
-            microphone,
-            "-P",
-            &format!(
-                "{{ node.name=biglinux-voice-print {} }}",
-                crate::services::PINNED
-            ),
-            "-",
-        ])
-        .stdout(BigSubprocessOutputMode::Capture)
-        .stderr(BigSubprocessOutputMode::Null)
-        .allow_list([PW_CAT])
-        .build()
+    crate::services::recording(microphone, 16_000, "biglinux-voice-print")
 }
 
 /// Wait until the script tells that `microphone` holds no graph.
@@ -279,6 +258,16 @@ pub fn record(
         ));
     }
     let voice = super::voice_file().ok_or("no data directory to keep the voice in")?;
+    // Held from the unfiltered graph to its restoration: a second recording
+    // would have its take filtered by the first one's restore.
+    let _recording = crate::config::storage::SettingsLock::at(
+        &crate::config::settings_file().with_extension("recording.lock"),
+        std::time::Duration::ZERO,
+    )
+    .map_err(|e| match e.kind() {
+        std::io::ErrorKind::WouldBlock => "another voice recording is running".to_owned(),
+        _ => e.to_string(),
+    })?;
     let key = mirror::script_key(microphone);
     let recorded = mirror::publish_for_voice_recording(key.as_deref())
         .map_err(|e| e.to_string())

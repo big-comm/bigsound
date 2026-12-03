@@ -37,6 +37,10 @@ pub fn finite_clamp(value: f32, default: f32, min: f32, max: f32) -> f32 {
     }
 }
 
+/// The lowest sample rate the coefficient helpers take: below it the cutoff
+/// cap, 0.49 of the rate, falls under their 1 Hz floor.
+const LOWEST_RATE: f32 = 4.0;
+
 impl BiquadCoeffs {
     pub const PASSTHROUGH: Self = Self {
         b0: 1.0,
@@ -77,7 +81,7 @@ impl BiquadCoeffs {
     /// `cos ω0` and `α = sin ω0 / 2Q` of the cookbook's pass filters; `None`
     /// for an unusable sample rate. The cutoff stays strictly below Nyquist.
     fn pass_terms(sample_rate: f32, freq: f32, q: f32) -> Option<(f32, f32)> {
-        if !sample_rate.is_finite() || sample_rate < 2.0 {
+        if !sample_rate.is_finite() || sample_rate < LOWEST_RATE {
             return None;
         }
         let freq = finite_clamp(freq, 100.0, 1.0, sample_rate * 0.49);
@@ -141,7 +145,7 @@ impl BiquadCoeffs {
     /// `A = 10^(dB/40)`, `cos ω0` and `α = sin ω0 / 2Q` of the cookbook's
     /// EQ filters; `None` for an unusable sample rate.
     fn eq_terms(sample_rate: f32, freq: f32, q: f32, gain_db: f32) -> Option<(f32, f32, f32)> {
-        if !sample_rate.is_finite() || sample_rate < 2.0 {
+        if !sample_rate.is_finite() || sample_rate < LOWEST_RATE {
             return None;
         }
         let freq = finite_clamp(freq, 1000.0, 1.0, sample_rate * 0.49);
@@ -186,7 +190,7 @@ impl BiquadCoeffs {
     }
 
     fn first_order(sample_rate: f32, freq: f32) -> (f32, f32) {
-        let sample_rate = finite_clamp(sample_rate, 48000.0, 2.0, f32::MAX);
+        let sample_rate = finite_clamp(sample_rate, 48000.0, LOWEST_RATE, f32::MAX);
         let freq = finite_clamp(freq, 100.0, 1.0, sample_rate * 0.49);
         let k = (PI * freq / sample_rate).tan();
         (k, (k - 1.0) / (k + 1.0))
@@ -472,6 +476,20 @@ mod tests {
 
     // Bilinear transform with the cutoff prewarped, K = tan(pi f / fs),
     // evaluated in float64 outside this code.
+    /// Rates too low for a cutoff above 1 Hz give no filter, never a panic.
+    #[test]
+    fn tiny_rates_are_refused() {
+        for rate in [2.0, 2.02, 3.9] {
+            for coeffs in [
+                BiquadCoeffs::peaking(rate, 1.0, 1.0, 6.0),
+                BiquadCoeffs::lowpass(rate, 1.0, 0.7),
+            ] {
+                assert_eq!((coeffs.b0, coeffs.a1), (1.0, 0.0), "{rate} Hz");
+            }
+            assert!(BiquadCoeffs::lowpass1(rate, 1.0).b0.is_finite());
+        }
+    }
+
     #[test]
     fn first_order_matches_bilinear() {
         assert_coeffs(

@@ -376,10 +376,21 @@ pub fn calibrate_held(
         entry_volume,
         (cancel, heard),
     );
-    if key.is_some() {
-        mirror::publish_mirror().map_err(|e| {
-            format!("the microphone's own settings were not put back after calibration: {e}")
-        })?;
+    if key.is_some()
+        && let Err(e) = mirror::publish_mirror()
+    {
+        let error =
+            format!("the microphone's own settings were not put back after calibration: {e}");
+        // The pass is not saved, so the volume it set goes back too.
+        return Err(match &measured {
+            Ok(outcome) if !outcome.volume_restored => {
+                match restore(&source, &watch, entry_volume, Some(outcome.volume)) {
+                    Ok(_) => format!("{error}; initial volume restored and verified"),
+                    Err(restore) => format!("{error}; initial volume NOT restored: {restore}"),
+                }
+            }
+            _ => error,
+        });
     }
     let outcome = measured?;
     Ok(CompletedCalibration { outcome, owner })

@@ -72,6 +72,8 @@ pub struct VoiceLink {
     /// The choices this window made per playing stream, by
     /// `object.serial`, which its runtime entries hold or are about to.
     choices: RefCell<BTreeMap<u64, bool>>,
+    /// How many choices per stream are queued and not written yet.
+    unwritten: RefCell<BTreeMap<u64, usize>>,
     /// Writes not made yet, in order.
     queue: RefCell<VecDeque<Job>>,
     writing: Cell<bool>,
@@ -129,7 +131,8 @@ impl VoiceLink {
     }
 
     fn queue_job(self: &Rc<Self>, widget: &impl IsA<gtk::Widget>, job: Job) {
-        if self.queue.borrow().len() >= QUEUE_LIMIT {
+        // A removal cleans up after streams and the window: never refused.
+        if !matches!(job, Job::Remove(_)) && self.queue.borrow().len() >= QUEUE_LIMIT {
             show_error(
                 widget,
                 &tr("Could not apply the change"),
@@ -139,6 +142,7 @@ impl VoiceLink {
         }
         if let Job::Command(VoiceCommand::Stream(serial, chosen)) = job {
             self.choices.borrow_mut().insert(serial, chosen);
+            *self.unwritten.borrow_mut().entry(serial).or_default() += 1;
         }
         self.queue.borrow_mut().push_back(job);
         if !self.writing.replace(true) {
@@ -159,13 +163,26 @@ impl VoiceLink {
             for (jobs, _) in coalesce(batch, Job::slider) {
                 for job in jobs {
                     let stream = match &job {
-                        Job::Command(VoiceCommand::Stream(serial, _)) => Some(*serial),
+                        Job::Command(VoiceCommand::Stream(serial, chosen)) => {
+                            Some((*serial, *chosen))
+                        }
                         _ => None,
                     };
                     let removal = matches!(job, Job::Remove(_));
                     let done = gio::spawn_blocking(move || run(job))
                         .await
                         .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+                    // Whether a later choice for the stream is still queued.
+                    let later = stream.is_some_and(|(serial, _)| {
+                        let mut unwritten = self.unwritten.borrow_mut();
+                        let left = unwritten.get(&serial).map_or(0, |count| count - 1);
+                        if left == 0 {
+                            unwritten.remove(&serial);
+                        } else {
+                            unwritten.insert(serial, left);
+                        }
+                        left > 0
+                    });
                     match done {
                         Ok(()) => {}
                         // Nobody asked for it, and the window may be gone.
@@ -173,7 +190,10 @@ impl VoiceLink {
                             eprintln!("bigsound-app: removing the Voice filter choices: {error}");
                         }
                         Err(error) => {
-                            if let Some(serial) = stream {
+                            // A choice queued after the failed one stands.
+                            if let Some((serial, _)) = stream
+                                && !later
+                            {
                                 self.choices.borrow_mut().remove(&serial);
                             }
                             show_error(

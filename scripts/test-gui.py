@@ -713,13 +713,15 @@ def media_player_controls(calls):
     assert calls.read_text(encoding='utf-8').split() == ['Next', 'Previous', 'PlayPause']
 
 
-def linked_to(run, stream, sink):
-    """pw-dump shows a link from the stream of application `stream` into node `sink`."""
+def linked_to(run, stream, *sinks):
+    """One pw-dump shows a link from the stream of application `stream` into
+    each node of `sinks`."""
     found = json.loads(run(['pw-dump']))
     names = {o['id']: o['info']['props'] for o in found if o['type'].endswith('Node')}
-    return any(o['type'].endswith('Link')
-               and names.get(o['info']['output-node-id'], {}).get('application.name') == stream
-               and names.get(o['info']['input-node-id'], {}).get('node.name') == sink for o in found)
+    reached = {names.get(o['info']['input-node-id'], {}).get('node.name') for o in found
+               if o['type'].endswith('Link')
+               and names.get(o['info']['output-node-id'], {}).get('application.name') == stream}
+    return set(sinks) <= reached
 
 
 def told(session, metadata, key):
@@ -964,15 +966,13 @@ def microphone_calibration(gui, work):
     alone = gui.session.call(str(gui.session.target / 'biglinux-microphone-cli'), 'calibrate', 'quick', SOURCE,
                              timeout=40)
     assert alone.returncode == 1, (alone.stdout, alone.stderr)
-    # How the fake card's pass fails depends on how busy the session is, so
-    # the journey checks the dialog shows the command line's own cause, in
-    # the person's words.
-    words = {'no speech was heard; nothing was saved': 'Nenhuma voz foi ouvida enquanto ele escutava',
-             'the microphone sent no audio': 'O microfone não enviou som',
-             'microphone or meter changed during calibration': 'O microfone mudou enquanto ele escutava',
-             'microphone audio stalled for 3 seconds': 'O som do microfone parou por 3 segundos'}
-    assert alone.stderr.strip().removeprefix('error: ') in words, alone.stderr
-    causes = tuple(words.values())
+    # How the fake card's pass fails depends on how busy the session is: it
+    # fails with one of these causes and saves nothing.
+    causes = ('no speech was heard; nothing was saved', 'the microphone sent no audio',
+              'microphone or meter changed during calibration', 'microphone audio stalled for 3 seconds')
+    assert alone.stderr.strip().removeprefix('error: ') in causes, alone.stderr
+    # The dialog's words come from the stand-in's one known cause.
+    (work / 'silent').touch()
     gui.view('microphones-view')
     if not pressed('Mais configurações de Microfone interno', 'toggle button'):
         press('Mais configurações de Microfone interno', 'toggle button')
@@ -986,17 +986,23 @@ def microphone_calibration(gui, work):
     captures = [shot('calibration-prepare')]
     press('Começar', 'button')
     wait_for(lambda: accessible('Não foi possível ajustar o microfone', 'label'), 'the pass failed', seconds=40)
-    cause = next((cause for cause in causes if accessible(cause, 'label')), None)
-    assert cause, causes
-    print(f'ok - Adjust volume could not adjust the fake microphone: {cause}', flush=True)
+    assert accessible('O microfone não enviou som', 'label'), 'the cause in the person\'s words'
+    print('ok - Adjust volume tells why it could not adjust the microphone', flush=True)
     captures.append(shot('calibration-failed'))
+    (work / 'silent').unlink()
     (work / 'heard').touch()
     press('Tentar de novo', 'button')
     wait_for(lambda: abs(accessible('Voz ouvida', 'progress bar').get_value_iface().get_current_value() - 0.4) < 0.01,
              'the bar filled with the speech heard')
     captures.append(shot('calibration-listening'))
+    first = next(work.glob('calibration-*'))
     press('Cancelar', 'button')
     wait_for(lambda: accessible('Continue falando', 'label') is None, 'the cancelled pass closed')
+    # Cancel ends the pass's command before it saves.
+    pid = int(first.name.removeprefix('calibration-'))
+    wait_for(lambda: not Path(f'/proc/{pid}').exists(), 'the cancelled pass\'s command ended')
+    assert first.read_text() == 'listening', 'the cancelled pass saved'
+    first.unlink()
     press('Ajustar o volume de Microfone interno', 'button')
     press('Começar', 'button')
     wait_for(lambda: accessible('Seu microfone está ajustado', 'label'), 'the microphone adjusted', seconds=40)
@@ -1046,7 +1052,7 @@ def listen_back(gui):
     links pw-dump shows); off, its nodes go. On again, the microphone going
     away takes them with it. Returns the captures."""
     session = gui.session
-    every = {'biglinux-mic-monitor-capture', 'biglinux-mic-monitor', 'biglinux-mic-monitor-reader'}
+    every = {'biglinux-mic-monitor-capture', 'biglinux-mic-monitor'}
 
     def graph():
         dump = json.loads(gui.run(['pw-dump']))
@@ -1069,7 +1075,6 @@ def listen_back(gui):
     def delayed():
         links = graph()[1]
         return (any((source, 'biglinux-mic-monitor-capture') in links for source in heard)
-                and any((source, 'biglinux-mic-monitor-reader') in links for source in heard)
                 and ('biglinux-mic-monitor', SINK) in links)
     try:
         wait_for(delayed, 'the microphone delayed into the speakers')
@@ -1826,7 +1831,7 @@ def play_together(gui, work):
     # pactl lists beside the speakers.
     other = next(output for output in outputs if output != SINK)
     assert SINK in outputs and other in gui.run(['pactl', 'list', 'short', 'sinks']), outputs
-    wait_for(lambda: linked_to(gui.run, 'radio', SINK) and linked_to(gui.run, 'radio', other), 'the radio plays on both')
+    wait_for(lambda: linked_to(gui.run, 'radio', SINK, other), 'the radio plays on both')
     wait_for(lambda: accessible('Tocando em 2 lugares', 'label')
              and any(node.get_name().endswith(', ao mesmo tempo') for node in accessibles(None, 'label'))
              and accessible(f'Volume de {name}', 'slider') and accessible('Acertar a sincronia', 'slider'),
@@ -1935,7 +1940,7 @@ HEARD = json.dumps({'device': SOURCE, 'description': 'Microfone interno', 'volum
 # The stand-in's VoxLock words, which answer from files in @WORK@ (the flags
 # work/quiet, work/hold and work/short steer `record`) and leave the rest to @REAL@.
 VOXLOCK_STAND_IN = r'''
-WORK, REAL = '@WORK@', '@REAL@'
+WORK, REAL = @WORK@, @REAL@
 standing_file, chosen = os.path.join(WORK, 'voice-print.json'), os.path.join(WORK, 'voxlock-chosen')
 args = sys.argv[1:]
 
@@ -2032,18 +2037,27 @@ def app_beside_stand_in(target, work):
     shutil.copy2(target / 'bigsound-app', bin_dir / 'bigsound-app')
     settings = work / 'config/biglinux-microphone/settings.json'
     stand_in = bin_dir / 'biglinux-microphone-cli'
-    voxlock = VOXLOCK_STAND_IN.replace('@WORK@', str(work)).replace('@REAL@', str(target / 'biglinux-microphone-cli'))
+    # Python literals, so a path with a quote in it stays a path.
+    voxlock = VOXLOCK_STAND_IN.replace('@WORK@', repr(str(work))).replace(
+        '@REAL@', repr(str(target / 'biglinux-microphone-cli')))
     (work / 'voice-print.json').write_text(json.dumps(VOICE_PRINT), encoding='utf-8')
     stand_in.write_text(f'''#!/usr/bin/env python3
 import json, os, subprocess, sys, time
 {voxlock}
+if sys.argv[1:2] == ['calibrate'] and os.path.exists({str(work / 'silent')!r}):
+    print('error: the microphone sent no audio', file=sys.stderr)
+    sys.exit(1)
 if sys.argv[1:2] == ['calibrate'] and os.path.exists({str(work / 'heard')!r}):
+    # Each pass leaves a witness: `listening` while it runs, `saved` once it saved.
+    witness = os.path.join({str(work)!r}, 'calibration-' + str(os.getpid()))
+    open(witness, 'w').write('listening')
     print(json.dumps({{'step': 'listening', 'voice_seconds': 1.2, 'wanted_seconds': 3.0}}), flush=True)
     time.sleep(20)
     print(json.dumps({{'step': 'listening', 'voice_seconds': 3.0, 'wanted_seconds': 3.0}}), flush=True)
     saved = json.load(open({str(settings)!r})) if os.path.exists({str(settings)!r}) else {{}}
     saved.setdefault('mic_calibration', {{}}).setdefault('devices', {{}})[sys.argv[3]] = {{'volume': 1.2}}
     json.dump(saved, open({str(settings)!r}, 'w'))
+    open(witness, 'w').write('saved')
     print({HEARD!r})
     sys.exit(0)
 os.execv({str(target / 'biglinux-microphone-cli')!r}, [sys.argv[0], *sys.argv[1:]])
@@ -2785,9 +2799,11 @@ def drag_bass(gui, work):
     bass.set_current_value(37)
     wait_for(lambda: mirror(gui)[1]['params']['bigbass:mix'] == .37, 'the drag in the mirror', seconds=5)
     in_mirror = time.monotonic() - started
-    wait_for(lambda: all(abs(control - .37) < 1e-6 for name, control in routing.controls_of(next(
-        o for o in gui.session.node_objects() if o['info']['props'].get('node.name') == SINK)).items()
-        if name == 'bigbass:mix'), 'the drag in the speakers\' Props', seconds=5)
+    def live_bass():
+        speakers = next(o for o in gui.session.node_objects() if o['info']['props'].get('node.name') == SINK)
+        control = routing.controls_of(speakers).get('bigbass:mix')
+        return control is not None and abs(control - .37) < 1e-6
+    wait_for(live_bass, 'the drag in the speakers\' Props', seconds=5)
     in_props = time.monotonic() - started
     wait_for(lambda: files(work)['speakers'].get('changes', {}).get('bigbass:mix') == .37, 'the drag in the files')
     assert int(mirror(gui)[0]['revision']) == start_revision + 1, ('one write for the drag', mirror(gui)[0])

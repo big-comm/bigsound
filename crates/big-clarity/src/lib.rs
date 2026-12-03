@@ -2,12 +2,14 @@
 //!
 //! Adds "air" and "presence" by synthesizing the 2nd harmonic of the
 //! high-mid band, as classic exciters do. The band above `target_freq` is
-//! band-limited to a quarter of the sample rate, so its 2nd harmonic stays
-//! below Nyquist and nothing aliases. The band is normalized by its peak
-//! envelope, `u = band / env`, and the Chebyshev polynomial `T2(u) = 2u² - 1`
-//! turns a full-scale sine `u = cos(θ)` into `cos(2θ)`: `env * T2(u)` is a
-//! clean octave whose level follows the band level. A high-pass at
-//! `target_freq` removes the slow envelope term before the mix.
+//! low-passed at a quarter of the sample rate, so the 2nd harmonic of what
+//! passes stays below Nyquist; content above that cutoff is attenuated, not
+//! removed, and its folded harmonic is reduced as much. The band is
+//! normalized by its peak envelope, `u = band / env`, and the Chebyshev
+//! polynomial `T2(u) = 2u² - 1` turns a full-scale sine `u = cos(θ)` into
+//! `cos(2θ)`: `env * T2(u)` is a clean octave whose level follows the band
+//! level. A high-pass at `target_freq` removes the slow envelope term before
+//! the mix.
 
 use big_bass::biquad::{BiquadCoeffs, Biquads, INPUT_LIMIT, finite_clamp};
 use big_bass::control::Control;

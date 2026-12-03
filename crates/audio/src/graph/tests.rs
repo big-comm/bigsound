@@ -469,6 +469,44 @@ mod outputs {
         );
     }
 
+    /// A socket on the second of its devices: the profile in use opens that
+    /// one, and the row finds the sink there.
+    #[test]
+    fn socket_node_found_on_profile_device() {
+        let mut graph = Graph::default();
+        graph.upsert_device(Device {
+            id: 60,
+            description: String::from("HDMI"),
+            ..Device::default()
+        });
+        let opening = |index, devices: Vec<i32>| Profile {
+            devices,
+            ..profile(index, "HDMI", Availability::Yes)
+        };
+        set_profiles(
+            &mut graph,
+            60,
+            vec![
+                opening(1, vec![4]),
+                opening(4, vec![5]),
+                opening(5, vec![6]),
+            ],
+        );
+        graph.set_active_profile(60, 4);
+        let hdmi = socket(2, "HDMI 2", Availability::Yes, vec![1, 4, 5], vec![4, 5, 6]);
+        graph.upsert_offered_route(60, hdmi.clone());
+        graph.upsert_route(60, Route { device: 5, ..hdmi });
+        graph.upsert_node(Node {
+            id: 91,
+            kind: NodeKind::Sink,
+            name: String::from("alsa_output.hdmi-stereo-extra1"),
+            device_id: Some(60),
+            card_profile_device: Some(5),
+            ..Node::default()
+        });
+        assert_eq!(graph.outputs()[0].node, Some(91));
+    }
+
     /// An empty jack is not a place the sound can come out of, and a row
     /// saying "Available" over one would be the desktop inventing hardware.
     #[test]

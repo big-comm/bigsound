@@ -349,6 +349,60 @@ pub enum AudioCommand {
     Reconnect,
     /// Stop the thread. Sent for you when the connection is dropped.
     Shutdown,
+    /// `command`, read from the graph of connection `generation`
+    /// ([`Graph::generation`]); dropped once another connection holds the
+    /// server, which hands its ids to other objects. See
+    /// [`AudioCommand::names_objects`].
+    Within {
+        /// The generation of the graph `command` was read from.
+        generation: u64,
+        /// A command that [`AudioCommand::names_objects`].
+        command: Box<AudioCommand>,
+    },
+}
+
+impl AudioCommand {
+    /// Whether the command names a node or card by its id, which only the
+    /// connection that read it can resolve.
+    #[must_use]
+    pub fn names_objects(&self) -> bool {
+        match self {
+            Self::SetVolume { .. }
+            | Self::SetMuted { .. }
+            | Self::SetDefaultSink { .. }
+            | Self::SetDefaultSource { .. }
+            | Self::PlayOn { .. }
+            | Self::RecordFrom { .. }
+            | Self::ChooseOutput { .. }
+            | Self::ChooseProfile { .. }
+            | Self::SetChannels { .. }
+            | Self::SetLatencyOffset { .. }
+            | Self::SetFormats { .. }
+            | Self::SetBluetoothCodec { .. }
+            | Self::SetMonitorVolume { .. }
+            | Self::SetMonitorMuted { .. }
+            | Self::SetMonitorChannels { .. }
+            | Self::TestTone { .. }
+            | Self::HearingTone { .. }
+            | Self::TestDevice { .. }
+            | Self::End { .. } => true,
+            // A meter on an id gone shows nothing, and the reader asks again
+            // with each reading.
+            Self::WatchLevels { .. }
+            | Self::SetSetting { .. }
+            | Self::SetSystemSoundsVolume { .. }
+            | Self::SetSystemSoundsMuted { .. }
+            | Self::SetSystemSoundsChannels { .. }
+            | Self::SetMetadata { .. }
+            | Self::Roundtrip
+            | Self::Extension(_)
+            | Self::Reconnect
+            | Self::Shutdown
+            | Self::Within { .. } => false,
+            #[cfg(feature = "spectrum")]
+            Self::WatchSpectrum { .. } => false,
+        }
+    }
 }
 
 /// `-ENOENT` as the server reports it: the object a message named is not there.
@@ -356,7 +410,7 @@ pub enum AudioCommand {
 /// Spelled out rather than pulled from `libc`, which this crate does not depend
 /// on and would not gain anything else from. The value is the same everywhere
 /// Linux runs.
-const NO_SUCH_OBJECT: i32 = 2;
+pub(crate) const NO_SUCH_OBJECT: i32 = 2;
 
 /// How long to wait before dialing a server that is not there, the first time.
 ///
@@ -443,6 +497,11 @@ struct Building {
     extension: RefCell<Option<Box<dyn GraphExtension>>>,
     /// The sequence number of the roundtrip a shutdown waits for.
     leaving: Cell<Option<i32>>,
+    /// A shutdown had the extension undo its changes: nothing settles them
+    /// again on the way out.
+    undone: Cell<bool>,
+    /// The connection's number, one more for each: see [`Graph::generation`].
+    generation: Cell<u64>,
     /// The sequence numbers of the roundtrips [`AudioCommand::Roundtrip`]
     /// asked for and the server has not answered yet.
     roundtrips: RefCell<Vec<i32>>,
@@ -514,7 +573,9 @@ impl Building {
         if !self.dirty.replace(false) {
             return;
         }
-        self.extend(|extension, connected| extension.settle(connected));
+        if !self.undone.get() {
+            self.extend(|extension, connected| extension.settle(connected));
+        }
         self.name_chosen_socket();
         if self
             .events
@@ -548,9 +609,12 @@ impl Building {
             .into_iter()
             .find(|output| output.card == card && output.route == route)
             .and_then(|output| output.node);
-        if let Some(sink) = reached {
+        // Until the default metadata is bound there is nowhere to name it:
+        // the choice waits for the publish that follows the bind.
+        if let Some(sink) = reached
+            && command::write_default(self, sink, "sink")
+        {
             self.choosing.set(None);
-            command::write_default(self, sink, "sink");
         }
     }
 }
@@ -590,6 +654,8 @@ impl Building {
             choosing: Cell::new(None),
             extension: RefCell::new(extension),
             leaving: Cell::new(None),
+            undone: Cell::new(false),
+            generation: Cell::new(0),
             roundtrips: RefCell::new(Vec::new()),
         }
     }
@@ -686,6 +752,7 @@ pub(crate) fn run(
                 // While the server still answers, so what the extension
                 // changed on it can be undone.
                 building.extend(|extension, connected| extension.shutting_down(connected));
+                building.undone.set(true);
                 stopping.set(true);
                 mainloop.quit();
             }
@@ -697,6 +764,16 @@ pub(crate) fn run(
             }
             AudioCommand::Extension(own) => building.extension_command(own),
             AudioCommand::Roundtrip => building.roundtrip(),
+            AudioCommand::Within {
+                generation,
+                command,
+            } => {
+                if generation == building.generation.get() && command.names_objects() {
+                    command::apply(&building, &command);
+                } else {
+                    log::info!("audio: dropping {command:?}, read from an earlier connection");
+                }
+            }
             command => command::apply(&building, &command),
         }
     });
@@ -737,11 +814,20 @@ fn stay_connected(
                     let core = building.core.borrow().clone();
                     if let Some(Ok(seq)) = core.map(|core| core.sync(0)) {
                         building.leaving.set(Some(seq.seq()));
-                        let _ = redial
+                        // Without the timer a server that never answers
+                        // would hold the loop, and the drop joining it.
+                        match redial
                             .update_timer(Some(LEAVING_AT_MOST), None)
-                            .into_result();
-                        mainloop.run();
-                        let _ = redial.update_timer(None, None).into_result();
+                            .into_result()
+                        {
+                            Ok(_) => {
+                                mainloop.run();
+                                let _ = redial.update_timer(None, None).into_result();
+                            }
+                            Err(error) => log::warn!(
+                                "audio: leaving without confirming the last writes: {error}"
+                            ),
+                        }
                     }
                 }
                 drop(live);
@@ -781,6 +867,9 @@ fn connect(
     let registry = core
         .get_registry_rc()
         .map_err(|error| format!("registry: {error}"))?;
+    let generation = building.generation.get() + 1;
+    building.generation.set(generation);
+    building.graph.borrow_mut().set_generation(generation);
     building.core.replace(Some(core.clone()));
     building.registry.replace(Some(registry.clone()));
 
@@ -983,7 +1072,11 @@ fn watch_metadata(
     false
 }
 
-fn with_metadata(building: &Building, name: &str, write: impl FnOnce(&pw::metadata::Metadata)) {
+fn with_metadata(
+    building: &Building,
+    name: &str,
+    write: impl FnOnce(&pw::metadata::Metadata),
+) -> bool {
     let watched = building.watched.borrow();
     let metadata = watched.values().find_map(|watched| match watched {
         Watched::Metadata {
@@ -995,6 +1088,7 @@ fn with_metadata(building: &Building, name: &str, write: impl FnOnce(&pw::metada
         Some(metadata) => write(metadata),
         None => log::info!("audio: the server has no {name} metadata to write to"),
     }
+    metadata.is_some()
 }
 
 /// A program's name, out of the wrapper that is answering for it.
@@ -1260,8 +1354,8 @@ mod tests {
         card_on_hdmi(&mut building.graph.borrow_mut(), hdmi);
         building.name_chosen_socket();
         assert!(
-            building.choosing.get().is_none(),
-            "the sink is there, so the choice has been named"
+            building.choosing.get().is_some(),
+            "the sink is there, and the default metadata is not yet: the choice waits"
         );
 
         // A default named by hand afterwards is not overwritten when the

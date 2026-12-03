@@ -203,21 +203,49 @@ impl AudioConnection {
 /// proxy answers with its properties, then the metadata says which device is the
 /// default, so the first reading is real but incomplete, and a page drawn from
 /// it would be missing the word "In use": the first reading has no default
-/// output and the next one, a roundtrip later, does.
+/// output and the next one, a roundtrip later, does. So after each reading it
+/// asks the server for a roundtrip, and the graph is settled once two in a
+/// row come back with no reading before them: an object announced before the
+/// first answer is bound before the second is asked, so its properties, the
+/// default metadata's among them, arrive before the second answer.
 ///
 /// # Errors
-/// The server's own words when it is not there or never answers.
+/// The server's own words when it is not there, or a timeout when the graph
+/// has not settled within `patience`.
 pub fn read_once(identity: Identity, patience: std::time::Duration) -> Result<Graph, String> {
-    /// Long enough to cover a roundtrip on a loaded machine, short enough that
-    /// nobody waits for it.
-    const SETTLED: std::time::Duration = std::time::Duration::from_millis(100);
-
     let audio = AudioConnection::spawn(identity);
     let deadline = std::time::Instant::now() + patience;
     let mut latest: Option<Graph> = None;
-    while let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) {
-        match audio.events.recv_timeout(SETTLED.min(left)) {
-            Ok(AudioEvent::Graph(graph)) => latest = Some(graph),
+    // A reading arrived since the roundtrip in flight was asked for.
+    let mut changed = false;
+    let mut asked = false;
+    // Roundtrips in a row that came back with no reading before them.
+    let mut quiet = 0;
+    loop {
+        let unsettled = || format!("the sound server did not settle within {patience:?}");
+        let left = deadline
+            .checked_duration_since(std::time::Instant::now())
+            .ok_or_else(unsettled)?;
+        match audio.events.recv_timeout(left) {
+            Ok(AudioEvent::Graph(graph)) => {
+                latest = Some(graph);
+                changed = true;
+                if !asked {
+                    audio.send(AudioCommand::Roundtrip);
+                    asked = true;
+                    changed = false;
+                }
+            }
+            Ok(AudioEvent::RoundtripDone) => {
+                quiet = if changed { 0 } else { quiet + 1 };
+                if quiet == 2
+                    && let Some(graph) = latest.take()
+                {
+                    return Ok(graph);
+                }
+                changed = false;
+                audio.send(AudioCommand::Roundtrip);
+            }
             Ok(AudioEvent::Unavailable { reason }) => return Err(reason),
             // A one-shot read asked for no meters, so this is somebody else's
             // level arriving on a shared channel; it says nothing about whether
@@ -225,15 +253,12 @@ pub fn read_once(identity: Identity, patience: std::time::Duration) -> Result<Gr
             Ok(AudioEvent::Level { .. }) => {}
             #[cfg(feature = "spectrum")]
             Ok(AudioEvent::Spectrum { .. }) => {}
-            // Nobody asked for one on this connection.
-            Ok(AudioEvent::RoundtripDone) => {}
-            // Quiet for `SETTLED` with something in hand: the burst is over.
-            Err(_) if latest.is_some() => break,
-            Err(flume::RecvTimeoutError::Timeout) => {}
-            Err(flume::RecvTimeoutError::Disconnected) => break,
+            Err(flume::RecvTimeoutError::Timeout) => return Err(unsettled()),
+            Err(flume::RecvTimeoutError::Disconnected) => {
+                return Err(String::from("the audio worker stopped"));
+            }
         }
     }
-    latest.ok_or_else(|| format!("the sound server said nothing for {patience:?}"))
 }
 
 impl Drop for AudioConnection {

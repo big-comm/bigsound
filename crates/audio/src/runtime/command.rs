@@ -31,7 +31,9 @@ pub(super) fn apply(building: &Rc<Building>, command: &AudioCommand) {
             building.choosing.set(None);
             write_default(building, *node, "sink");
         }
-        AudioCommand::SetDefaultSource { node } => write_default(building, *node, "source"),
+        AudioCommand::SetDefaultSource { node } => {
+            write_default(building, *node, "source");
+        }
         AudioCommand::PlayOn { stream, device } => {
             write_target(building, *stream, *device, &[NodeKind::Sink]);
         }
@@ -102,7 +104,8 @@ pub(super) fn apply(building: &Rc<Building>, command: &AudioCommand) {
         AudioCommand::Extension(_)
         | AudioCommand::Roundtrip
         | AudioCommand::Reconnect
-        | AudioCommand::Shutdown => {}
+        | AudioCommand::Shutdown
+        | AudioCommand::Within { .. } => {}
     }
 }
 
@@ -147,6 +150,14 @@ impl LevelChange<'_> {
             Self::Channels(channels) => volume.with_channels(channels),
         }
     }
+
+    /// The part of the level this change writes.
+    fn carried(&self) -> route::Carried {
+        match self {
+            Self::Percent(_) | Self::Channels(_) => route::Carried::Volumes,
+            Self::Muted(_) => route::Carried::Mute,
+        }
+    }
 }
 
 /// The level `command` changes and how, or `None` for a command about
@@ -188,7 +199,8 @@ fn level_change(command: &AudioCommand) -> Option<(Level, LevelChange<'_>)> {
         | AudioCommand::Roundtrip
         | AudioCommand::Extension(_)
         | AudioCommand::Reconnect
-        | AudioCommand::Shutdown => return None,
+        | AudioCommand::Shutdown
+        | AudioCommand::Within { .. } => return None,
         #[cfg(feature = "spectrum")]
         AudioCommand::WatchSpectrum { .. } => return None,
     })
@@ -204,7 +216,7 @@ fn change_level(building: &Rc<Building>, level: Level, change: &LevelChange) {
                 .volume_of(node)
                 .map(|volume| change.applied_to(volume));
             match (changed, change) {
-                (Some(changed), _) => write_level(building, node, &changed),
+                (Some(changed), _) => write_level(building, node, &changed, change.carried()),
                 (None, LevelChange::Muted(_)) => log::info!("audio: node {node} cannot be muted"),
                 (None, _) => log::info!("audio: node {node} has no level to set"),
             }
@@ -215,7 +227,7 @@ fn change_level(building: &Rc<Building>, level: Level, change: &LevelChange) {
                 .borrow()
                 .monitor_volume_of(node)
                 .map(|volume| change.applied_to(volume));
-            write_monitor(building, node, changed);
+            write_monitor(building, node, changed, change.carried());
         }
         Level::SystemSounds => {
             let kept = building.graph.borrow().system_sounds();
@@ -315,8 +327,18 @@ fn set_setting(building: &Building, key: &str, value: bool) {
     });
 }
 
-/// Take stream `node` off the server.
+/// Take stream `node` off the server; any other node stays.
 fn end(building: &Building, node: GlobalId) {
+    let stream = building.graph.borrow().node(node).is_some_and(|node| {
+        matches!(
+            node.kind,
+            NodeKind::PlaybackStream | NodeKind::CaptureStream
+        )
+    });
+    if !stream {
+        log::warn!("audio: {node} is no stream, left as it is");
+        return;
+    }
     if let Some(registry) = building.registry.borrow().as_ref() {
         let _ = registry.destroy_global(node);
     }
@@ -369,7 +391,12 @@ fn test_tone(building: &Building, device: GlobalId, reach: Reach) {
 
 /// Put a level on a node's monitor ports, which every node keeps in its own
 /// `Props`, a card's included.
-fn write_monitor(building: &Building, node: GlobalId, level: Option<Volume>) {
+fn write_monitor(
+    building: &Building,
+    node: GlobalId,
+    level: Option<Volume>,
+    carried: route::Carried,
+) {
     let Some(level) = level else {
         log::info!("audio: node {node} has no monitor level to set");
         return;
@@ -379,7 +406,7 @@ fn write_monitor(building: &Building, node: GlobalId, level: Option<Volume>) {
         log::info!("audio: node {node} is not one we follow");
         return;
     };
-    match route::monitor_props_pod(&level) {
+    match route::monitor_props_pod(&level, carried) {
         Ok(bytes) => match pw::spa::pod::Pod::from_bytes(&bytes) {
             Some(pod) => proxy.set_param(ParamType::Props, 0, pod),
             None => log::warn!("audio: the monitor level we built is not a pod"),
@@ -394,7 +421,7 @@ fn write_monitor(building: &Building, node: GlobalId, level: Option<Volume>) {
 /// Writing `Props` to an ALSA sink is accepted by the server and applies a
 /// software gain on top of a mixer control nobody moved, which is a slider that
 /// works once and then disagrees with everything else on the machine.
-fn write_level(building: &Rc<Building>, node: GlobalId, level: &Volume) {
+fn write_level(building: &Rc<Building>, node: GlobalId, level: &Volume, carried: route::Carried) {
     let route = building.graph.borrow().route_of(node).cloned();
     let watched = building.watched.borrow();
     if let Some(route) = route {
@@ -408,7 +435,7 @@ fn write_level(building: &Rc<Building>, node: GlobalId, level: &Volume) {
             log::info!("audio: node {node} has a route but its card is gone");
             return;
         };
-        match route::route_pod(&route, level) {
+        match route::route_pod(&route, level, carried) {
             Ok(bytes) => match pw::spa::pod::Pod::from_bytes(&bytes) {
                 Some(pod) => device.set_param(ParamType::Route, 0, pod),
                 None => log::warn!("audio: the route we built is not a pod"),
@@ -421,7 +448,7 @@ fn write_level(building: &Rc<Building>, node: GlobalId, level: &Volume) {
         log::info!("audio: node {node} is not one we follow");
         return;
     };
-    match route::props_pod(level) {
+    match route::props_pod(level, carried) {
         Ok(bytes) => match pw::spa::pod::Pod::from_bytes(&bytes) {
             Some(pod) => proxy.set_param(ParamType::Props, 0, pod),
             None => log::warn!("audio: the level we built is not a pod"),
@@ -502,14 +529,19 @@ fn choose_route(building: &Rc<Building>, card: GlobalId, route: i32, make_defaul
         // Already in the selected profile, so the route is the whole change,
         // unless the card never made the node that carries it.
         None => {
-            reopen_without_node(building, card, &socket);
-            selected.unwrap_or_default()
+            let profile = selected.unwrap_or_default();
+            reopen_without_node(building, card, &socket, profile);
+            profile
         }
     };
+    let device = building
+        .graph
+        .borrow()
+        .socket_device(card, &socket, profile);
     write_param(
         proxy,
         ParamType::Route,
-        route::route_choice_pod(&socket, profile),
+        route::route_choice_pod(&socket, device),
     );
     drop(watched);
     building
@@ -520,15 +552,16 @@ fn choose_route(building: &Rc<Building>, card: GlobalId, route: i32, make_defaul
 
 /// Reopen `card` when it never made the node that carries `socket`: see
 /// [`Graph::card_to_reopen`].
-fn reopen_without_node(building: &Building, card: GlobalId, socket: &crate::Route) {
+fn reopen_without_node(building: &Building, card: GlobalId, socket: &crate::Route, profile: i32) {
     let kind = match socket.direction {
         PortDirection::Output => NodeKind::Sink,
         PortDirection::Input => NodeKind::Source,
     };
-    let reopen = building
-        .graph
-        .borrow()
-        .card_to_reopen(card, socket.device, kind);
+    let reopen = {
+        let graph = building.graph.borrow();
+        let device = graph.socket_device(card, socket, profile);
+        graph.card_to_reopen(card, device, kind)
+    };
     if let Some(profiles) = reopen {
         reopen_card(building, card, profiles);
     }
@@ -565,7 +598,8 @@ fn write_param(device: &pw::device::Device, kind: ParamType, built: Result<Vec<u
 ///
 /// A node its card has to publish again is reopened first; the configured name
 /// then applies to the node that replaces it.
-pub(super) fn write_default(building: &Building, node: GlobalId, kind: &str) {
+/// Name `node` the default of `kind`; whether the write went to the server.
+pub(super) fn write_default(building: &Building, node: GlobalId, kind: &str) -> bool {
     let (name, card) = {
         let graph = building.graph.borrow();
         let found = graph.node(node);
@@ -578,7 +612,7 @@ pub(super) fn write_default(building: &Building, node: GlobalId, kind: &str) {
     };
     let Some(name) = name.filter(|name| !name.is_empty()) else {
         log::info!("audio: node {node} has no name to make default");
-        return;
+        return false;
     };
     if let Some((card, profiles)) = card {
         reopen_card(building, card, profiles);
@@ -590,7 +624,7 @@ pub(super) fn write_default(building: &Building, node: GlobalId, kind: &str) {
             Some("Spa:String:JSON"),
             Some(&serde_json::json!({ "name": name }).to_string()),
         );
-    });
+    })
 }
 
 /// Point one stream at a device of one of `kinds`, or hand it back to the
