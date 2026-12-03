@@ -468,23 +468,36 @@ impl HearingTest {
             return;
         };
         let test = Rc::downgrade(self);
+        let tested = client.hearing_run();
         glib::spawn_future_local(async move {
             // The write publishes the output's entry from the files, the new
             // correction in it, which ends the neutral chain; a refused one
-            // leaves it, so the files' entry plays again.
+            // leaves it, so the files' entry plays again. The client's state
+            // follows even when the output's row went meanwhile.
             let command =
                 Command::Correct(client.hearing_tested(), Correction::Hearing(Some(hearing)));
             let done = client.call(vec![command]).await;
+            let restored = match &done {
+                Ok(()) => {
+                    client.hearing_test_corrected(tested);
+                    Ok(())
+                }
+                Err(_) if client.hearing_run() == tested => client.hearing_test_chain(false),
+                Err(_) => Ok(()),
+            };
             let Some(test) = test.upgrade() else {
                 return;
             };
             match done {
-                Ok(()) => {
-                    client.hearing_test_corrected();
-                    crate::announce(&test.start, &tr("Adjusted to your hearing"));
-                }
+                Ok(()) => crate::announce(&test.start, &tr("Adjusted to your hearing")),
                 Err(error) => {
-                    test.restore();
+                    if let Err(refused) = restored {
+                        crate::show_error(
+                            &test.start,
+                            &tr("Could not put the output back after the hearing test"),
+                            &crate::cause(&refused.into()),
+                        );
+                    }
                     crate::show_error(
                         &test.start,
                         &tr("Could not apply the change"),

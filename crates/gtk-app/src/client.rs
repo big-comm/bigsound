@@ -485,6 +485,9 @@ pub struct Client {
     /// The key of the output the hearing test plays through its neutral
     /// chain, as `listening` names it.
     hearing_tested: RefCell<Option<String>>,
+    /// Counts the hearing tests started, so a test's late write ends no
+    /// later test's marker.
+    hearing_runs: Cell<u64>,
     /// "Restart the sound service" under way: the tasks waiting for its end.
     restarting: RefCell<Option<Vec<Waker>>>,
     /// How the last restart ended: the cause of its failure, in words.
@@ -519,6 +522,7 @@ impl Client {
             settling: RefCell::default(),
             faults: OnceCell::new(),
             hearing_tested: RefCell::default(),
+            hearing_runs: Cell::new(0),
             restarting: RefCell::default(),
             restarted: RefCell::new(Ok(())),
             ui: OnceCell::new(),
@@ -895,10 +899,19 @@ impl Client {
         self.hearing_tested.borrow().clone()
     }
 
-    /// The hearing test's correction is written: its write published the
-    /// tested output's entry from the files, so nothing is left to put back.
-    pub fn hearing_test_corrected(&self) {
-        self.hearing_tested.take();
+    /// The hearing test started last, as [`Client::hearing_test_corrected`]
+    /// takes it.
+    pub fn hearing_run(&self) -> u64 {
+        self.hearing_runs.get()
+    }
+
+    /// Hearing test `run`'s correction is written: its write published the
+    /// tested output's entry from the files, so nothing is left to put back,
+    /// unless a later test runs now.
+    pub fn hearing_test_corrected(&self, run: u64) {
+        if self.hearing_runs.get() == run {
+            self.hearing_tested.take();
+        }
     }
 
     /// Play the device in use through the hearing test's neutral chain
@@ -954,6 +967,7 @@ impl Client {
         }
         if testing {
             self.hearing_tested.replace(output);
+            self.hearing_runs.set(self.hearing_runs.get() + 1);
             return Ok(());
         }
         let tested = self.hearing_tested.borrow().clone();
