@@ -1,0 +1,3745 @@
+# BigSound translation.
+# This file is distributed under the same license as BigSound.
+msgid ""
+msgstr ""
+"Project-Id-Version: bigsound\n"
+"Report-Msgid-Bugs-To: https://github.com/biglinux/bigsound/issues\n"
+"Language: is\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Also changes everything below 100 Hz"
+msgstr "Breytir líka öllu undir 100 Hz"
+
+msgid "Also changes everything above 12 kHz"
+msgstr "Breytir líka öllu yfir 12 kHz"
+
+msgid "Bass frequency"
+msgstr "Bassatíðni"
+
+msgid ""
+"Where the speaker stops playing bass; below it the bass is recreated from "
+"harmonics"
+msgstr ""
+"Þar sem hátalarinn hættir að spila bassa; fyrir neðan hana er bassinn "
+"endurskapaður úr yfirtónum"
+
+msgid "Clarity frequency"
+msgstr "Skýrleikatíðni"
+
+msgid "From here up, treble harmonics add brightness"
+msgstr "Héðan og upp gefa yfirtónar í diskantinum hljóðinu birtu"
+
+msgid "Stereo width"
+msgstr "Steríóbreidd"
+
+msgid "Opens the sides; 1.0 leaves it as it is. Raise it with care."
+msgstr "Opnar hliðarnar; 1,0 heldur hljóðinu óbreyttu. Hækkaðu varlega."
+
+msgid "Bass center"
+msgstr "Bassi í miðju"
+
+msgid "Below this frequency the bass stays in the center, without widening"
+msgstr "Undir þessari tíðni helst bassinn í miðjunni, án breikkunar"
+
+msgid "Input gain"
+msgstr "Inntaksmögnun"
+
+msgid "Volume before the protection; careful with distortion"
+msgstr "Hljóðstyrkur á undan vörninni; varastu bjögun"
+
+msgid "Output ceiling"
+msgstr "Hámark úttaks"
+
+msgid "The highest level that reaches the output"
+msgstr "Hæsta stig sem nær til úttaksins"
+
+msgid "Protection release"
+msgstr "Sleppitími varnar"
+
+msgid "Shorter sounds denser and louder, longer sounds cleaner"
+msgstr "Styttri hljómar þéttara og hærra, lengri hljómar hreinna"
+
+msgid "Flat"
+msgstr "Flatt"
+
+msgid "From the optimization"
+msgstr "Úr bestuninni"
+
+msgid "Custom"
+msgstr "Sérsniðið"
+
+msgid "Save as profile…"
+msgstr "Vista sem forstillingu…"
+
+msgid "Bass boost"
+msgstr "Bassaaukning"
+
+msgid "Filter original bass"
+msgstr "Sía burt upprunalega bassann"
+
+msgid "Removes the bass the speaker cannot play, after recreating it"
+msgstr ""
+"Fjarlægir bassann sem hátalarinn getur ekki spilað, eftir að hann hefur "
+"verið endurskapaður"
+
+msgid "Clarity"
+msgstr "Skýrleiki"
+
+msgid "Stereo"
+msgstr "Steríó"
+
+msgid "Depth"
+msgstr "Dýpt"
+
+msgid "Depth simulation (HRTF)"
+msgstr "Dýptarhermun (HRTF)"
+
+msgid "Own file: {name}"
+msgstr "Eigin skrá: {name}"
+
+msgid "Load your head measurements (SOFA)…"
+msgstr "Hlaða inn þínum höfuðmælingum (SOFA)…"
+
+msgid "Load your head measurements (SOFA)"
+msgstr "Hlaða inn þínum höfuðmælingum (SOFA)"
+
+msgid "Head measurements (SOFA)"
+msgstr "Höfuðmælingar (SOFA)"
+
+msgid ""
+"“{file}” is not a file on this computer. Choose a head measurements file "
+"(SOFA) saved here."
+msgstr ""
+"„{file}“ er ekki skrá á þessari tölvu. Veldu skrá með höfuðmælingum (SOFA) "
+"sem er vistuð hér."
+
+msgid "Preparing the depth simulation from “{file}”…"
+msgstr "Undirbý dýptarhermun úr „{file}“…"
+
+msgid "Your head measurements “{file}” in use"
+msgstr "Höfuðmælingar þínar „{file}“ eru í notkun"
+
+msgid ""
+"Measurements used in Soft, Natural and Intense. Changing it pauses the sound"
+" for a moment."
+msgstr ""
+"Mælingarnar sem eru notaðar í Mjúkt, Náttúrulegt og Ákaft. Ef þeim er breytt"
+" gerir hljóðið hlé í smástund."
+
+msgid "Neumann KU100 (default)"
+msgstr "Neumann KU100 (sjálfgefið)"
+
+msgid "Speaker angle"
+msgstr "Hátalarahorn"
+
+msgid ""
+"How far to each side of the front the virtual speakers stand: wider opens "
+"the stage. Changing it pauses the sound for a moment."
+msgstr ""
+"Hve langt til hvorrar hliðar fyrir framan þig sýndarhátalararnir standa: "
+"breiðara opnar hljóðsviðið. Ef þessu er breytt gerir hljóðið hlé í smástund."
+
+msgid "Speaker height"
+msgstr "Hátalarahæð"
+
+msgid ""
+"How far above or below your ears the virtual speakers stand. Changing it "
+"pauses the sound for a moment."
+msgstr ""
+"Hve hátt fyrir ofan eða neðan eyrun á þér sýndarhátalararnir standa. Ef "
+"þessu er breytt gerir hljóðið hlé í smástund."
+
+msgid ""
+"Amount, speaker angle and height apply with Soft, Natural or Intense depth"
+msgstr ""
+"Magn, hátalarahorn og hæð gilda með dýptinni Mjúkt, Náttúrulegt eða Ákaft"
+
+msgid "Loading the sound at the new angle"
+msgstr "Hleð inn hljóði fyrir nýja hátalarahornið"
+
+msgid "Could not move the virtual speakers"
+msgstr "Ekki tókst að færa sýndarhátalarana"
+
+msgid "Equalizer"
+msgstr "Tónjafnari"
+
+msgid "Raises or lowers what is already in the music, in six bands"
+msgstr "Hækkar eða lækkar það sem þegar er í tónlistinni, á sex tíðnisviðum"
+
+msgid "Volume and protection"
+msgstr "Hljóðstyrkur og vörn"
+
+msgid "Clipping protection"
+msgstr "Yfirstýringarvörn"
+
+msgid "Holds peaks before they distort"
+msgstr "Heldur aftur af toppum áður en þeir bjagast"
+
+msgid ""
+"They apply to {device}. The groups follow the order the sound passes through"
+" them."
+msgstr ""
+"Stillingarnar gilda fyrir {device}. Hóparnir fylgja þeirri röð sem hljóðið "
+"fer í gegnum þá."
+
+msgid "Ceiling and release apply with the protection on"
+msgstr "Hámark og sleppitími gilda þegar vörnin er virk"
+
+msgid "Equalizer, {band}"
+msgstr "Tónjafnari, {band}"
+
+msgid "Adjust equalizer"
+msgstr "Stilla tónjafnara"
+
+msgid "Back to default"
+msgstr "Aftur í sjálfgefið"
+
+msgid ""
+"The line shows how the sound comes out with the six bands together: as it "
+"is."
+msgstr ""
+"Línan sýnir hvernig hljóðið kemur út með öllum sex tíðnisviðunum saman: "
+"óbreytt."
+
+msgid ""
+"The line shows how the sound comes out with the six bands together: from "
+"{low} to {high}."
+msgstr ""
+"Línan sýnir hvernig hljóðið kemur út með öllum sex tíðnisviðunum saman: frá "
+"{low} til {high}."
+
+msgid "Back to the equalizer of {target}"
+msgstr "Aftur í tónjafnarann fyrir {target}"
+
+msgid "Bluetooth headphones"
+msgstr "Bluetooth-heyrnartól"
+
+msgid "Bluetooth speaker"
+msgstr "Bluetooth-hátalari"
+
+msgid "Bluetooth device"
+msgstr "Bluetooth-tæki"
+
+msgid "USB headset"
+msgstr "USB-höfuðtól"
+
+msgid "Webcam"
+msgstr "Vefmyndavél"
+
+msgid "USB microphone"
+msgstr "USB-hljóðnemi"
+
+msgid "TV or monitor"
+msgstr "Sjónvarp eða skjár"
+
+msgid "{profile} (unavailable)"
+msgstr "{profile} (ekki í boði)"
+
+msgid "Mode of {card}"
+msgstr "Hamur fyrir {card}"
+
+msgid "Wireless sound quality of {card}"
+msgstr "Gæði þráðlauss hljóðs fyrir {card}"
+
+msgid "Sound card mode"
+msgstr "Hamur hljóðkorts"
+
+msgid "The mode decides which outputs and inputs the card offers"
+msgstr "Hamurinn ræður hvaða úttök og inntök kortið býður upp á"
+
+msgid "Best sound, no microphone"
+msgstr "Besta hljóð, enginn hljóðnemi"
+
+msgid ""
+"This mode is not available now. Turn on the TV or the receiver and check the"
+" HDMI cable."
+msgstr ""
+"Þessi hamur er ekki í boði núna. Kveiktu á sjónvarpinu eða magnaranum og "
+"athugaðu HDMI-snúruna."
+
+msgid ""
+"This mode is not available now. Connect the headphones again, or choose "
+"another mode."
+msgstr ""
+"Þessi hamur er ekki í boði núna. Tengdu heyrnartólin aftur eða veldu annan "
+"ham."
+
+msgid ""
+"This mode is not available now. Check that the cable is plugged in, or "
+"choose another mode."
+msgstr ""
+"Þessi hamur er ekki í boði núna. Athugaðu hvort snúran sé tengd eða veldu "
+"annan ham."
+
+msgid "Wireless sound quality (codec)"
+msgstr "Gæði þráðlauss hljóðs (kóðalykill)"
+
+msgid "When a program asks for it. Music loses quality while it records"
+msgstr ""
+"Þegar forrit biður um það. Tónlistin tapar gæðum á meðan það tekur upp"
+
+msgid ""
+"When a program asks for it, on every Bluetooth headset. Music loses quality "
+"while it records"
+msgstr ""
+"Þegar forrit biður um það, á öllum Bluetooth-höfuðtólum. Tónlistin tapar "
+"gæðum á meðan það tekur upp"
+
+msgid "Connect Bluetooth headphones…"
+msgstr "Tengja Bluetooth-heyrnartól…"
+
+msgid "Opens the system's Bluetooth"
+msgstr "Opnar Bluetooth-stillingar kerfisins"
+
+msgid "Could not open the Bluetooth settings"
+msgstr "Ekki tókst að opna Bluetooth-stillingarnar"
+
+msgid "No sound device"
+msgstr "Ekkert hljóðtæki"
+
+msgid ""
+"The computer found no sound card, speaker or headphones. Connect speakers, "
+"headphones or Bluetooth headphones."
+msgstr ""
+"Tölvan fann hvorki hljóðkort, hátalara né heyrnartól. Tengdu hátalara, "
+"heyrnartól eða Bluetooth-heyrnartól."
+
+msgid "None connected"
+msgstr "Ekkert tengt"
+
+#, rust-format
+msgid "{count} connected"
+msgid_plural "{count} connected"
+msgstr[0] "{count} tengt"
+msgstr[1] "{count} tengd"
+
+msgid "All outputs in mono"
+msgstr "Öll úttök í mónó"
+
+msgid ""
+"Both sides play the same sound; useful for whoever hears with one ear only"
+msgstr ""
+"Báðar hliðar spila sama hljóðið; gagnlegt fyrir þá sem heyra aðeins með öðru"
+" eyranu"
+
+msgid "Turn on the headset's microphone by itself"
+msgstr "Kveikja sjálfkrafa á hljóðnema höfuðtólsins"
+
+msgid "The sound service is not answering. BigSound tries again on its own."
+msgstr "Hljóðþjónustan svarar ekki. BigSound reynir aftur sjálfkrafa."
+
+# === State ===
+msgid "Reading BigSound's settings"
+msgstr "Les stillingar BigSound"
+
+msgid "Could not read BigSound's settings"
+msgstr "Ekki tókst að lesa stillingar BigSound"
+
+msgid "BigSound could not read its settings."
+msgstr "BigSound gat ekki lesið stillingarnar sínar."
+
+msgid "BigSound reads its settings and the sound service to adjust the sound."
+msgstr ""
+"BigSound les stillingarnar sínar og hljóðþjónustuna til að stilla hljóðið."
+
+msgid "Try again"
+msgstr "Reyna aftur"
+
+msgid "BigSound has not finished the earlier changes. Try again once it does."
+msgstr ""
+"BigSound hefur ekki lokið við fyrri breytingar. Reyndu aftur þegar því er "
+"lokið."
+
+msgid ""
+"No sound card or Bluetooth device is in use: the system output is something "
+"else, so nothing changed."
+msgstr ""
+"Hvorki hljóðkort né Bluetooth-tæki er í notkun: úttak kerfisins er eitthvað "
+"annað, svo engu var breytt."
+
+msgid ""
+"The sound service is not running BigSound's configuration, so nothing "
+"changed. Restart the sound service to load it."
+msgstr ""
+"Hljóðþjónustan keyrir ekki með uppsetningu BigSound, svo engu var breytt. "
+"Endurræstu hljóðþjónustuna til að hlaða henni inn."
+
+msgid ""
+"{file} was saved by a newer BigSound, which this one does not change, so "
+"nothing changed."
+msgstr ""
+"{file} var vistuð af nýrri útgáfu af BigSound og þessi útgáfa breytir ekki "
+"slíkum skrám, svo engu var breytt."
+
+msgid ""
+"Another program has been changing BigSound's settings for {seconds} seconds,"
+" so nothing changed. Try again."
+msgstr ""
+"Annað forrit hefur verið að breyta stillingum BigSound í {seconds} sekúndur,"
+" svo engu var breytt. Reyndu aftur."
+
+msgid "Could not put the output back after the hearing test"
+msgstr "Ekki tókst að færa úttakið aftur í fyrra horf eftir heyrnarprófið"
+
+msgid "No voice was heard while it listened"
+msgstr "Engin rödd heyrðist á meðan hlustað var"
+
+msgid "playing it back ended unexpectedly"
+msgstr "afspilunin stöðvaðist óvænt"
+
+msgid "The change is saved, but the microphones do not follow it yet."
+msgstr "Breytingin er vistuð, en hljóðnemarnir fylgja henni ekki enn."
+
+msgid "Stopped"
+msgstr "Stöðvað"
+
+msgid ""
+"The sound service has not loaded BigSound's configuration, so no device is "
+"processed."
+msgstr ""
+"Hljóðþjónustan hefur ekki hlaðið inn uppsetningu BigSound, svo ekkert tæki "
+"fær hljóðvinnslu."
+
+msgid "{modules} stopped working on a device: its sound plays without them."
+msgstr "{modules} hættu að virka á tæki: hljóð þess spilast án þeirra."
+
+msgid ""
+"Bass stopped working on a device: its sound plays without the recreated "
+"bass."
+msgstr ""
+"Bassinn hætti að virka á tæki: hljóð þess spilast án endurskapaða bassans."
+
+msgid ""
+"Clarity stopped working on a device: its sound plays without the added "
+"brightness."
+msgstr ""
+"Skýrleikinn hætti að virka á tæki: hljóð þess spilast án viðbættu birtunnar."
+
+msgid ""
+"Stereo width stopped working on a device: its sound plays without widening."
+msgstr ""
+"Steríóbreiddin hætti að virka á tæki: hljóð þess spilast án breikkunar."
+
+msgid "Depth stopped working on a device: its sound plays without depth."
+msgstr "Dýptin hætti að virka á tæki: hljóð þess spilast án dýptar."
+
+msgid ""
+"The equalizer stopped working on a device: its sound plays without "
+"equalization."
+msgstr ""
+"Tónjafnarinn hætti að virka á tæki: hljóð þess spilast án tónjöfnunar."
+
+msgid ""
+"Clipping protection stopped working on a device: its sound plays without "
+"protection."
+msgstr ""
+"Yfirstýringarvörnin hætti að virka á tæki: hljóð þess spilast án varnar."
+
+msgid ""
+"An enhancement stopped working on a device: its sound plays without it."
+msgstr "Endurbót hætti að virka á tæki: hljóð þess spilast án hennar."
+
+msgid ""
+"The noise filter stopped working on a microphone: it records without noise "
+"reduction."
+msgstr "Suðsían hætti að virka á hljóðnema: hann tekur upp án suðdeyfingar."
+
+msgid ""
+"Only my voice stopped working on a microphone: it records other voices too."
+msgstr ""
+"Aðeins mín rödd hætti að virka á hljóðnema: hann tekur líka upp aðrar "
+"raddir."
+
+msgid ""
+"The microphone's clipping protection stopped working: the microphone records"
+" without protection."
+msgstr ""
+"Yfirstýringarvörn hljóðnemans hætti að virka: hljóðneminn tekur upp án "
+"varnar."
+
+msgid "Echo removal stopped working: the microphone records with its echo."
+msgstr ""
+"Bergmálseyðingin hætti að virka: hljóðneminn tekur upp með bergmálinu."
+
+msgid ""
+"Softening harsh S sounds stopped working: the microphone records without it."
+msgstr ""
+"Mýking hvassra S-hljóða hætti að virka: hljóðneminn tekur upp án hennar."
+
+msgid "Noise filter"
+msgstr "Suðsía"
+
+msgid "Microphone's clipping protection"
+msgstr "Yfirstýringarvörn hljóðnemans"
+
+msgid "Echo removal"
+msgstr "Bergmálseyðing"
+
+msgid "One of the enhancements"
+msgstr "Ein af endurbótunum"
+
+msgid ""
+"{module} stopped working, so the device in use plays without BigSound's "
+"enhancements until you try again."
+msgstr ""
+"{module} hætti að virka, svo tækið í notkun spilar án endurbóta BigSound þar"
+" til þú reynir aftur."
+
+msgid ""
+"Only my voice stopped working, perhaps because this computer lacks the "
+"processing power for it, so the microphone records without its filters until"
+" you try again."
+msgstr ""
+"Aðeins mín rödd hætti að virka, ef til vill vegna þess að þessa tölvu "
+"skortir reiknigetu fyrir hana, svo hljóðneminn tekur upp án sía sinna þar "
+"til þú reynir aftur."
+
+msgid ""
+"Echo removal stopped working, so the microphone records with its echo until "
+"you try again."
+msgstr ""
+"Bergmálseyðingin hætti að virka, svo hljóðneminn tekur upp með bergmálinu "
+"þar til þú reynir aftur."
+
+msgid ""
+"{module} stopped working, so the microphone records without its filters "
+"until you try again."
+msgstr ""
+"{module} hætti að virka, svo hljóðneminn tekur upp án sía sinna þar til þú "
+"reynir aftur."
+
+msgid "hertz"
+msgstr "rið"
+
+msgid "kilohertz"
+msgstr "kílórið"
+
+msgid "times"
+msgstr "sinnum"
+
+msgid "decibels"
+msgstr "desíbel"
+
+msgid "milliseconds"
+msgstr "millisekúndur"
+
+msgid "percent"
+msgstr "prósent"
+
+msgctxt "decimal separator"
+msgid "."
+msgstr ","
+
+msgid "{title}: {value} of 100"
+msgstr "{title}: {value} af 100"
+
+msgid "Optimization value: {value}"
+msgstr "Gildi bestunar: {value}"
+
+msgid "{title}, in {unit}: {value}"
+msgstr "{title}, í {unit}: {value}"
+
+msgid "The maximum is {max}"
+msgstr "Hámarkið er {max}"
+
+msgid "The minimum is {min}"
+msgstr "Lágmarkið er {min}"
+
+msgid "From {min} to {max}"
+msgstr "Frá {min} til {max}"
+
+msgid "Click to type"
+msgstr "Smelltu til að slá inn"
+
+msgid "Less"
+msgstr "Minna"
+
+msgid "More"
+msgstr "Meira"
+
+msgid "Bluetooth headphone microphone"
+msgstr "Hljóðnemi í Bluetooth-heyrnartólum"
+
+msgid "BT headphones"
+msgstr "BT-heyrnartól"
+
+msgid "BT speaker"
+msgstr "BT-hátalari"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "USB headset microphone"
+msgstr "Hljóðnemi í USB-höfuðtóli"
+
+msgid "USB headphones"
+msgstr "USB-heyrnartól"
+
+msgid "Webcam microphone"
+msgstr "Hljóðnemi vefmyndavélar"
+
+msgid "USB mic."
+msgstr "USB-hljóðn."
+
+msgid "Headphones on the microphone"
+msgstr "Heyrnartól tengd hljóðnemanum"
+
+msgid "Microphone jack"
+msgstr "Heyrnartólatengi hljóðnemans"
+
+msgid "USB sound card"
+msgstr "USB-hljóðkort"
+
+msgid "USB"
+msgstr "USB"
+
+msgid "USB input"
+msgstr "USB-inntak"
+
+msgid "TV"
+msgstr "Sjónvarp"
+
+msgid "Laptop speakers"
+msgstr "Fartölvuhátalarar"
+
+msgid "Laptop"
+msgstr "Fartölva"
+
+msgid "Headphones"
+msgstr "Heyrnartól"
+
+msgid "Speakers"
+msgstr "Hátalarar"
+
+msgid "Internal microphone"
+msgstr "Innbyggður hljóðnemi"
+
+msgid "Internal mic."
+msgstr "Innb. hljóðn."
+
+msgid "Microphone"
+msgstr "Hljóðnemi"
+
+msgid "More settings"
+msgstr "Fleiri stillingar"
+
+msgid "Connector"
+msgstr "Tengi"
+
+msgid "Decrease the delay"
+msgstr "Minnka seinkunina"
+
+msgid "Increase the delay"
+msgstr "Auka seinkunina"
+
+msgid "Sync with the picture"
+msgstr "Samstilla við mynd"
+
+msgid "Delays or advances the sound to match the picture"
+msgstr "Seinkar eða flýtir hljóðinu svo það passi við myndina"
+
+msgid "Regular sound (PCM) always passes"
+msgstr "Venjulegt hljóð (PCM) fer alltaf í gegn"
+
+msgid "Formats the receiver decodes"
+msgstr "Snið sem magnarinn afkóðar"
+
+msgid "They pass straight to the receiver, without conversion"
+msgstr "Þau fara beint til magnarans, án umbreytingar"
+
+msgid "Looks like headphones?"
+msgstr "Eru þetta heyrnartól?"
+
+msgid "Optimize for headphones"
+msgstr "Besta fyrir heyrnartól"
+
+msgid "{device}: optimized for headphones"
+msgstr "{device}: bestað fyrir heyrnartól"
+
+msgid "Use {device}"
+msgstr "Nota {device}"
+
+msgid "{connector} (nothing plugged in)"
+msgstr "{connector} (ekkert tengt)"
+
+msgid "Sync {device} with the picture, in milliseconds: {value}"
+msgstr "Samstilla {device} við mynd, í millisekúndum: {value}"
+
+msgid "Formats {device} decodes"
+msgstr "Snið sem {device} afkóðar"
+
+msgid "More settings of {device}"
+msgstr "Fleiri stillingar fyrir {device}"
+
+msgid "{device} was recognized as a Bluetooth speaker."
+msgstr "{device} var greint sem Bluetooth-hátalari."
+
+msgid "Optimize {device} for headphones"
+msgstr "Besta {device} fyrir heyrnartól"
+
+msgid "Dismiss: {device} is not headphones"
+msgstr "Hunsa: {device} er ekki heyrnartól"
+
+msgid "Choose it as the input of a program in Programs"
+msgstr "Veldu það sem inntak forrits á síðunni Forrit"
+
+msgid "Recorded now by {programs}"
+msgstr "Tekið upp núna af {programs}"
+
+msgid "What plays on {device}"
+msgstr "Það sem spilast á {device}"
+
+msgid "Play on"
+msgstr "Spila á"
+
+msgid "Record from"
+msgstr "Taka upp með"
+
+msgid "Output in use"
+msgstr "Úttak í notkun"
+
+msgid ""
+"Programs play on the device in use, unless you choose another in Programs"
+msgstr "Forrit spila á tækinu í notkun, nema þú veljir annað á síðunni Forrit"
+
+msgid ""
+"Programs record from the device in use, unless you choose another in "
+"Programs"
+msgstr ""
+"Forrit taka upp með tækinu í notkun, nema þú veljir annað á síðunni Forrit"
+
+msgid "The sound that plays, for recording"
+msgstr "Hljóðið sem spilast, til upptöku"
+
+msgid "To record it, choose the program's input in Programs"
+msgstr "Til að taka það upp skaltu velja inntak forritsins á síðunni Forrit"
+
+msgid ""
+"Programs such as OBS can record what plays on each output. Mute an output "
+"here so they record silence."
+msgstr ""
+"Forrit eins og OBS geta tekið upp það sem spilast á hverju úttaki. Þaggaðu "
+"úttak hér svo þau taki upp þögn."
+
+msgid "No sound output"
+msgstr "Ekkert hljóðúttak"
+
+msgid "No sound input"
+msgstr "Ekkert hljóðinntak"
+
+msgid "No output"
+msgstr "Ekkert úttak"
+
+msgid "No input"
+msgstr "Ekkert inntak"
+
+msgid "{device} · muted"
+msgstr "{device} · þaggað"
+
+msgid "Programs"
+msgstr "Forrit"
+
+msgid "Devices"
+msgstr "Tæki"
+
+# === Error messages ===
+msgid "Close"
+msgstr "Loka"
+
+msgid "Could not apply the change"
+msgstr "Ekki tókst að beita breytingunni"
+
+msgid "Could not optimize for headphones"
+msgstr "Ekki tókst að besta fyrir heyrnartól"
+
+msgid "{uri} is not a file on this computer."
+msgstr "{uri} er ekki skrá á þessari tölvu."
+
+msgid "Could not save the profile"
+msgstr "Ekki tókst að vista forstillinguna"
+
+msgid "Could not rename the profile"
+msgstr "Ekki tókst að endurnefna forstillinguna"
+
+msgid "Delete “{name}”?"
+msgstr "Eyða „{name}“?"
+
+msgid "Its settings are lost."
+msgstr "Stillingar hennar glatast."
+
+msgid "Could not delete the profile"
+msgstr "Ekki tókst að eyða forstillingunni"
+
+msgid "Could not read “{file}”."
+msgstr "Ekki tókst að lesa „{file}“."
+
+msgid "The name cannot have line breaks or tabs"
+msgstr "Heitið má ekki innihalda línuskil eða dálkastopp"
+
+msgid "“{file}” is not a profile BigSound can use."
+msgstr "„{file}“ er ekki forstilling sem BigSound getur notað."
+
+msgid "The file is damaged or is not a BigSound profile."
+msgstr "Skráin er skemmd eða er ekki BigSound-forstilling."
+
+msgid "The file was saved by a newer BigSound. Update BigSound to import it."
+msgstr ""
+"Skráin var vistuð af nýrri útgáfu af BigSound. Uppfærðu BigSound til að "
+"flytja hana inn."
+
+msgid "The file is larger than a BigSound profile can be."
+msgstr "Skráin er stærri en BigSound-forstilling getur verið."
+
+msgid "The file holds settings this BigSound cannot use."
+msgstr ""
+"Skráin inniheldur stillingar sem þessi útgáfa af BigSound getur ekki notað."
+
+msgid "Could not import the profile"
+msgstr "Ekki tókst að flytja inn forstillinguna"
+
+msgid "Could not export the profile"
+msgstr "Ekki tókst að flytja út forstillinguna"
+
+msgid "“{file}” is not a head measurements file (SOFA) BigSound can use."
+msgstr ""
+"„{file}“ er ekki skrá með höfuðmælingum (SOFA) sem BigSound getur notað."
+
+msgid "Could not load the head measurements"
+msgstr "Ekki tókst að hlaða inn höfuðmælingunum"
+
+msgid ""
+"The sound service has not loaded BigSound's configuration, so the voice "
+"cannot be highlighted."
+msgstr ""
+"Hljóðþjónustan hefur ekki hlaðið inn uppsetningu BigSound, svo ekki er hægt "
+"að draga röddina fram."
+
+msgid ""
+"System-wide audio processing for BigCommunity. A Rust DSP chain runs inside "
+"the output device in use: bass and treble harmonics, stereo width, depth for"
+" speakers and headphones, a six-band equalizer and a peak limiter, tuned for"
+" laptop speakers, headphones, Bluetooth, TV and desktop speakers. It also "
+"cleans the voices of the programs you choose."
+msgstr ""
+"Hljóðvinnsla fyrir allt kerfið, gerð fyrir BigCommunity. DSP-keðja skrifuð í"
+" Rust keyrir inni í úttakstækinu sem er í notkun: yfirtónar í bassa og "
+"diskanti, steríóbreidd, dýpt fyrir hátalara og heyrnartól, tónjafnari með "
+"sex tíðnisviðum og toppatakmarkari, stillt fyrir fartölvuhátalara, "
+"heyrnartól, Bluetooth, sjónvörp og borðhátalara. Hún hreinsar líka raddirnar"
+" í forritunum sem þú velur."
+
+# === About dialog credit section titles ===
+msgid "Sound processing techniques (DSP)"
+msgstr "Hljóðvinnsluaðferðir (DSP)"
+
+msgid "Built on"
+msgstr "Byggt á"
+
+msgid "Translation"
+msgstr "Þýðing"
+
+msgid "Main menu"
+msgstr "Aðalvalmynd"
+
+msgid "Advanced settings"
+msgstr "Ítarlegar stillingar"
+
+msgctxt "processing"
+msgid "Off"
+msgstr "Slökkt"
+
+#, rust-format
+msgid "{count} playing"
+msgid_plural "{count} playing"
+msgstr[0] "{count} spilar"
+msgstr[1] "{count} spila"
+
+msgid "Left"
+msgstr "Vinstri"
+
+msgid "Right"
+msgstr "Hægri"
+
+msgid "Front left"
+msgstr "Vinstri að framan"
+
+msgid "Front right"
+msgstr "Hægri að framan"
+
+msgid "Center"
+msgstr "Miðja"
+
+msgid "Subwoofer"
+msgstr "Bassabox"
+
+msgid "Rear left"
+msgstr "Vinstri að aftan"
+
+msgid "Rear right"
+msgstr "Hægri að aftan"
+
+msgid "Rear center"
+msgstr "Miðja að aftan"
+
+msgid "Side left"
+msgstr "Vinstri til hliðar"
+
+msgid "Side right"
+msgstr "Hægri til hliðar"
+
+msgid "Mono"
+msgstr "Mónó"
+
+msgid "Channel {number}"
+msgstr "Rás {number}"
+
+msgid "Click to type · {decibels}"
+msgstr "Smelltu til að slá inn · {decibels}"
+
+msgid "In use"
+msgstr "Í notkun"
+
+msgid "Each side"
+msgstr "Hvor hlið"
+
+msgid "Volume of each side"
+msgstr "Hljóðstyrkur hvorrar hliðar"
+
+msgid "Mute"
+msgstr "Þagga"
+
+msgid "One volume for each channel"
+msgstr "Einn hljóðstyrkur fyrir hverja rás"
+
+msgid "Above 100%, the sound may distort."
+msgstr "Yfir 100% getur hljóðið bjagast."
+
+msgid "Mute {name}"
+msgstr "Þagga {name}"
+
+msgid "Volume of each side of {name}"
+msgstr "Hljóðstyrkur hvorrar hliðar fyrir {name}"
+
+msgid "Channels of {name}"
+msgstr "Rásir fyrir {name}"
+
+msgid "Volume of {name}"
+msgstr "Hljóðstyrkur fyrir {name}"
+
+msgid "Volume"
+msgstr "Hljóðstyrkur"
+
+msgid "Volume, in percent"
+msgstr "Hljóðstyrkur, í prósentum"
+
+msgid "Test"
+msgstr "Prófa"
+
+msgid "Playing…"
+msgstr "Spilar…"
+
+msgid "Play a test sound on this channel only"
+msgstr "Spila prófunarhljóð aðeins á þessari rás"
+
+msgid "{channel}: {name}"
+msgstr "{channel}: {name}"
+
+msgid "Test {channel} on {name}"
+msgstr "Prófa {channel} á {name}"
+
+msgid "Playing on {channel}"
+msgstr "Spilar á {channel}"
+
+msgid "Rename…"
+msgstr "Endurnefna…"
+
+msgid "Export…"
+msgstr "Flytja út…"
+
+msgid "Delete"
+msgstr "Eyða"
+
+msgid "Import profile…"
+msgstr "Flytja inn forstillingu…"
+
+msgid "Export profile…"
+msgstr "Flytja út forstillingu…"
+
+# === Slider subtitles ===
+# === Tooltips ===
+msgid "About BigSound"
+msgstr "Um BigSound"
+
+msgid "Give the profile a name"
+msgstr "Gefðu forstillingunni heiti"
+
+msgid "A profile with this name already exists"
+msgstr "Forstilling með þessu heiti er þegar til"
+
+msgid "My profile {number}"
+msgstr "Mín forstilling {number}"
+
+msgid "Profile name"
+msgstr "Heiti forstillingar"
+
+msgid "Cancel"
+msgstr "Hætta við"
+
+msgid "Save as profile"
+msgstr "Vista sem forstillingu"
+
+msgid ""
+"Keeps the optimization, the depth, the quick and advanced settings, the "
+"equalizer and the depth simulation. Volumes and devices are left out."
+msgstr ""
+"Geymir bestunina, dýptina, flýtistillingarnar og ítarlegu stillingarnar, "
+"tónjafnarann og dýptarhermunina. Hljóðstyrkur og tæki eru ekki tekin með."
+
+msgid "Save"
+msgstr "Vista"
+
+msgid "Profile “{name}” saved and in use on {device}"
+msgstr "Forstillingin „{name}“ er vistuð og í notkun á {device}"
+
+msgid "Rename profile"
+msgstr "Endurnefna forstillingu"
+
+msgid "Rename"
+msgstr "Endurnefna"
+
+msgid "BigSound profiles"
+msgstr "BigSound-forstillingar"
+
+msgid "Import profile"
+msgstr "Flytja inn forstillingu"
+
+msgid "“{name}” imported to My profiles"
+msgstr "„{name}“ flutt inn í Mínar forstillingar"
+
+msgid "Choose another"
+msgstr "Velja annað"
+
+msgid "Open on the Speak page"
+msgstr "Opna á síðunni Tala"
+
+msgid "Export profile"
+msgstr "Flytja út forstillingu"
+
+msgid "What to export"
+msgstr "Hvað á að flytja út"
+
+msgid "Current settings"
+msgstr "Núverandi stillingar"
+
+msgid "Export"
+msgstr "Flytja út"
+
+msgid "“{file}” exported to {folder}"
+msgstr "„{file}“ flutt út í {folder}"
+
+msgctxt "depth"
+msgid "Off"
+msgstr "Slökkt"
+
+msgid "Sound as it was recorded"
+msgstr "Hljóðið eins og það var tekið upp"
+
+msgid "Soft"
+msgstr "Mjúkt"
+
+msgid "Natural"
+msgstr "Náttúrulegt"
+
+msgid "Like two speakers in front of you"
+msgstr "Eins og tveir hátalarar fyrir framan þig"
+
+msgid "Intense"
+msgstr "Ákaft"
+
+msgid "The sound seems to come from the front, more open"
+msgstr "Hljóðið virðist koma að framan, opnara"
+
+msgid "Fuller sound from the front, each side in its place"
+msgstr "Fyllra hljóð að framan, hvor hlið á sínum stað"
+
+msgid "Automatic choice"
+msgstr "Sjálfvirkt val"
+
+msgid "Reload"
+msgstr "Endurhlaða"
+
+msgid "You changed these settings."
+msgstr "Þú breyttir þessum stillingum."
+
+msgid ""
+"Bluetooth: the maximum volume is limited and the sound arrives a little "
+"late. To play or record live, use a cable."
+msgstr ""
+"Bluetooth: hámarkshljóðstyrkur er takmarkaður og hljóðið berst aðeins seint."
+" Notaðu snúru til að spila eða taka upp í beinni."
+
+msgid "Recognized as a Bluetooth speaker"
+msgstr "Greint sem Bluetooth-hátalari"
+
+msgid ""
+"Turn on Improve the sound to choose the optimization and the other settings."
+msgstr "Kveiktu á Bæta hljóðið til að velja bestunina og hinar stillingarnar."
+
+msgid "Automatic"
+msgstr "Sjálfvirkt"
+
+msgid "Choose"
+msgstr "Velja"
+
+msgid "How to choose the optimization"
+msgstr "Hvernig bestunin er valin"
+
+msgid "Remembered for each device"
+msgstr "Munað fyrir hvert tæki"
+
+msgid "Optimized for"
+msgstr "Bestað fyrir"
+
+msgid "My profiles"
+msgstr "Mínar forstillingar"
+
+msgid "Enveloping sound"
+msgstr "Umlykjandi hljóð"
+
+msgid "Amount"
+msgstr "Magn"
+
+msgid ""
+"How far the sound moves out of your head: the direct sound mixed with the "
+"virtual speakers"
+msgstr ""
+"Hve langt hljóðið færist út úr höfðinu: beina hljóðið blandað við "
+"sýndarhátalarana"
+
+msgid "Amount of depth"
+msgstr "Magn dýptar"
+
+msgid "Quick adjustments"
+msgstr "Flýtistillingar"
+
+# === Slider titles ===
+msgid "Bass"
+msgstr "Bassi"
+
+msgid "Fuller bass on small speakers"
+msgstr "Fyllri bassi í litlum hátölurum"
+
+msgid "Clearer voices and details"
+msgstr "Skýrari raddir og smáatriði"
+
+msgid "Even volume"
+msgstr "Jafn hljóðstyrkur"
+
+msgid "A compressor: keeps ads and loud scenes from shouting"
+msgstr "Þjappa: kemur í veg fyrir að auglýsingar og hávær atriði æpi"
+
+msgid "Options of {preset}"
+msgstr "Valkostir fyrir {preset}"
+
+msgid "Profile saved by you"
+msgstr "Forstilling sem þú vistaðir"
+
+msgid ""
+"The system output is not a sound card or Bluetooth device. Choose one in the"
+" system sound menu."
+msgstr ""
+"Úttak kerfisins er hvorki hljóðkort né Bluetooth-tæki. Veldu eitt í "
+"hljóðvalmynd kerfisins."
+
+msgid "Back to the default of {target}"
+msgstr "Aftur í sjálfgefið fyrir {target}"
+
+msgid "Stronger bass and steady volume for small speakers"
+msgstr "Sterkari bassi og stöðugur hljóðstyrkur fyrir litla hátalara"
+
+msgid "Sound in front of you, as from speakers"
+msgstr "Hljóð fyrir framan þig, eins og úr hátölurum"
+
+msgid "More bass and treble, without distortion at full volume"
+msgstr "Meiri bassi og diskant, án bjögunar í fullum styrk"
+
+msgid "Light enhancement that leaves a soundbar or receiver alone"
+msgstr "Létt endurbót sem lætur hljóðstöng eða magnara í friði"
+
+msgid "Balanced enhancement for desktop, USB and other speakers"
+msgstr "Jafnvæg endurbót fyrir borðhátalara, USB-hátalara og aðra hátalara"
+
+msgid "Original sound (no enhancements)"
+msgstr "Upprunalegt hljóð (engar endurbætur)"
+
+msgid "BigSound leaves the sound of this device alone; no delay"
+msgstr "BigSound lætur hljóð þessa tækis í friði; engin seinkun"
+
+msgid "No enhancements; only Bluetooth's protection against distortion stays"
+msgstr "Engar endurbætur; aðeins bjögunarvörn Bluetooth er eftir"
+
+msgid "No enhancements on this device, by your choice."
+msgstr "Engar endurbætur á þessu tæki, samkvæmt þínu vali."
+
+msgid "This device plays the original sound."
+msgstr "Þetta tæki spilar upprunalega hljóðið."
+
+msgid "In use · Original sound"
+msgstr "Í notkun · Upprunalegt hljóð"
+
+msgid "Intensity"
+msgstr "Styrkleiki"
+
+msgid "Always the device in use (now {device})"
+msgstr "Alltaf tækið í notkun (núna {device})"
+
+msgid "Microphones"
+msgstr "Hljóðnemar"
+
+msgid "What plays"
+msgstr "Það sem spilast"
+
+msgid "Clearer voice"
+msgstr "Skýrari rödd"
+
+msgid "Quality"
+msgstr "Gæði"
+
+msgid "Light"
+msgstr "Létt"
+
+msgid "Uses less processing"
+msgstr "Notar minni reiknigetu"
+
+msgid "High quality"
+msgstr "Mikil gæði"
+
+msgid "Cleans the voice better"
+msgstr "Hreinsar röddina betur"
+
+msgid "Quality of the voice highlighting of the programs"
+msgstr "Gæði raddáherslu forritanna"
+
+msgid "Joins both sides into one and uses half the processing"
+msgstr "Sameinar báðar hliðar í eina og notar helming reiknigetunnar"
+
+msgid "Join both sides in the filter"
+msgstr "Sameina báðar hliðar í síunni"
+
+msgid "Intensity of the voice highlighting of the programs"
+msgstr "Styrkleiki raddáherslu forritanna"
+
+msgid "Settings of the voice highlighting of the programs"
+msgstr "Stillingar raddáherslu forritanna"
+
+msgid "Unknown program"
+msgstr "Óþekkt forrit"
+
+msgid "{program} – audio {number}"
+msgstr "{program} – hljóð {number}"
+
+msgid "The voice filter stopped working, so the voice cannot be highlighted."
+msgstr "Raddsían hætti að virka, svo ekki er hægt að draga röddina fram."
+
+msgid "The voice filter did not start, so the voice cannot be highlighted."
+msgstr "Raddsían ræstist ekki, svo ekki er hægt að draga röddina fram."
+
+msgid "Starting the voice filter"
+msgstr "Ræsi raddsíuna"
+
+msgid "Reduces noise and background sounds in {programs}"
+msgstr "Dregur úr suði og bakgrunnshljóðum í {programs}"
+
+msgid "Voice"
+msgstr "Rödd"
+
+msgid "{media} · Paused"
+msgstr "{media} · Í hléi"
+
+msgid "recording of {program}"
+msgstr "upptaka úr {program}"
+
+msgid "Pause {program}"
+msgstr "Gera hlé á {program}"
+
+msgid "Previous track in {program}"
+msgstr "Fyrra lag í {program}"
+
+msgid "Next track in {program}"
+msgstr "Næsta lag í {program}"
+
+msgid "Cover of {media}"
+msgstr "Umslagsmynd fyrir {media}"
+
+msgid "Play {program}"
+msgstr "Spila {program}"
+
+msgid "Clearer voice in {program}"
+msgstr "Skýrari rödd í {program}"
+
+msgid "Turn on the clearer voice every time in every tab of {program}"
+msgstr "Kveikja á skýrari rödd í hvert skipti í öllum flipum {program}"
+
+msgid "Clears the voice in every tab of {program}, now and next time"
+msgstr "Skýrir röddina í öllum flipum {program}, núna og næst"
+
+msgid "Turn on the clearer voice every time in {program}"
+msgstr "Kveikja á skýrari rödd í hvert skipti í {program}"
+
+msgid "None"
+msgstr "Ekkert"
+
+msgid "Cards to check"
+msgstr "Hljóðkort sem þarf að athuga"
+
+msgid "Every mode of each card, in Devices"
+msgstr "Allir hamir hvers korts, á síðunni Tæki"
+
+msgid "Use {profile}"
+msgstr "Nota {profile}"
+
+msgid "Puts {card} on {profile}. Change it back in Devices at any time."
+msgstr ""
+"Setur {card} á {profile}. Þú getur breytt því aftur á síðunni Tæki hvenær "
+"sem er."
+
+msgid ""
+"Puts {card} on {profile}, without the microphone. Change it back in Devices "
+"at any time."
+msgstr ""
+"Setur {card} á {profile}, án hljóðnemans. Þú getur breytt því aftur á "
+"síðunni Tæki hvenær sem er."
+
+msgid "This sound output is off."
+msgstr "Slökkt er á þessu hljóðúttaki."
+
+msgid "It only records now, so it plays no sound."
+msgstr "Það tekur aðeins upp núna, svo það spilar ekkert hljóð."
+
+msgid "It only plays now, so it records no sound."
+msgstr "Það spilar aðeins núna, svo það tekur ekkert hljóð upp."
+
+msgid "It is set for conversation, so the sound is simpler."
+msgstr "Það er stillt fyrir samtöl, svo hljóðið er einfaldara."
+
+msgid "Nothing is plugged in where it plays now."
+msgstr "Ekkert er tengt þar sem það spilar núna."
+
+msgid "What is happening?…"
+msgstr "Hvað er að gerast?…"
+
+msgid "Support report…"
+msgstr "Stuðningsskýrsla…"
+
+msgid "Copy"
+msgstr "Afrita"
+
+msgid "Copied"
+msgstr "Afritað"
+
+msgid "Checking the sound installation…"
+msgstr "Athuga hljóðuppsetninguna…"
+
+msgid "All good with the sound"
+msgstr "Allt í lagi með hljóðið"
+
+msgid "{count} point to check"
+msgid_plural "{count} points to check"
+msgstr[0] "{count} atriði til að athuga"
+msgstr[1] "{count} atriði til að athuga"
+
+msgid "Points to check"
+msgstr "Atriði til að athuga"
+
+msgid "Check again"
+msgstr "Athuga aftur"
+
+msgid ""
+"Your home folder is not set, so your own copies of the configuration were "
+"not checked."
+msgstr ""
+"Heimamappan þín er ekki skilgreind, svo þín eigin afrit af uppsetningunni "
+"voru ekki athuguð."
+
+msgid "BigSound's configuration is not installed."
+msgstr "Uppsetningarskrár BigSound eru ekki uppsettar."
+
+msgid "BigSound's script {file} is not installed."
+msgstr "Skrifta BigSound {file} er ekki uppsett."
+
+msgid "An old copy of BigSound's script {file} hides the current one."
+msgstr "Gamalt afrit af skriftu BigSound {file} skyggir á núverandi útgáfu."
+
+msgid "The script that highlights the voice is not installed."
+msgstr "Skriftan sem dregur röddina fram er ekki uppsett."
+
+msgid ""
+"An old copy of the script that highlights the voice hides the current one."
+msgstr ""
+"Gamalt afrit af skriftunni sem dregur röddina fram skyggir á núverandi "
+"útgáfu."
+
+msgid "An old copy of BigSound's configuration hides the current one."
+msgstr "Gamalt afrit af uppsetningu BigSound skyggir á núverandi útgáfu."
+
+msgid "The sound service did not answer."
+msgstr "Hljóðþjónustan svaraði ekki."
+
+msgid "Part of BigSound's enhancements do not load."
+msgstr "Hluti af endurbótum BigSound hleðst ekki inn."
+
+msgid "The sound service does not find part of BigSound's enhancements."
+msgstr "Hljóðþjónustan finnur ekki hluta af endurbótum BigSound."
+
+msgid "The pipewire-audio package is missing, so no device is processed."
+msgstr "Pakkann pipewire-audio vantar, svo ekkert tæki fær hljóðvinnslu."
+
+msgid ""
+"One of the enhancements stopped working, and the sound plays without it."
+msgstr "Ein af endurbótunum hætti að virka og hljóðið spilast án hennar."
+
+msgid "The device in use plays without BigSound's enhancements."
+msgstr "Tækið í notkun spilar án endurbóta BigSound."
+
+msgid "Some settings did not reach a sound device."
+msgstr "Sumar stillingar náðu ekki til hljóðtækis."
+
+msgid "Whether the device in use plays through BigSound could not be checked."
+msgstr ""
+"Ekki var hægt að athuga hvort tækið í notkun spilar í gegnum BigSound."
+
+msgid ""
+"The device in use plays the original sound, yet BigSound's enhancements "
+"still run on it."
+msgstr ""
+"Tækið í notkun spilar upprunalega hljóðið, en endurbætur BigSound keyra samt"
+" á því."
+
+msgid "Whether the sound breaks up could not be measured."
+msgstr "Ekki var hægt að mæla hvort hljóðið hikstar."
+
+msgid "The sound of a device breaks up now."
+msgstr "Hljóð tækis hikstar núna."
+
+msgid "The diagnostic did not run: {cause}"
+msgstr "Greiningin keyrði ekki: {cause}"
+
+msgid "it ended with status {status}"
+msgstr "hún endaði með stöðunni {status}"
+
+msgid "it was stopped before it finished"
+msgstr "hún var stöðvuð áður en henni lauk"
+
+msgid "Format in use"
+msgstr "Snið í notkun"
+
+msgid "{count} channel"
+msgid_plural "{count} channels"
+msgstr[0] "{count} rás"
+msgstr[1] "{count} rásir"
+
+msgid "Format in use on {device}: {format}"
+msgstr "Snið í notkun á {device}: {format}"
+
+msgid "Listening to {microphone}"
+msgstr "Hlustar á {microphone}"
+
+msgid "Recording what plays on {device}"
+msgstr "Tekur upp það sem spilast á {device}"
+
+msgid "What plays on {device} (without BigSound's enhancements)"
+msgstr "Það sem spilast á {device} (án endurbóta BigSound)"
+
+msgid "without BigSound's enhancements"
+msgstr "án endurbóta BigSound"
+
+msgid "Brings quiet speech and loud scenes to a similar volume"
+msgstr "Færir lágt tal og hávær atriði á svipaðan hljóðstyrk"
+
+msgid "none, nothing playing"
+msgstr "ekkert, ekkert spilast"
+
+msgid "One volume for each side"
+msgstr "Einn hljóðstyrkur fyrir hvora hlið"
+
+msgid "Volume of each speaker"
+msgstr "Hljóðstyrkur hvers hátalara"
+
+msgid "Each speaker"
+msgstr "Hver hátalari"
+
+msgid "Volume of each speaker of {name}"
+msgstr "Hljóðstyrkur hvers hátalara fyrir {name}"
+
+msgid "One volume for each speaker"
+msgstr "Einn hljóðstyrkur fyrir hvern hátalara"
+
+msgid "Volume of each channel"
+msgstr "Hljóðstyrkur hverrar rásar"
+
+msgid "Each channel"
+msgstr "Hver rás"
+
+msgid "Volume of each channel of {name}"
+msgstr "Hljóðstyrkur hverrar rásar fyrir {name}"
+
+msgid "This sound input is off."
+msgstr "Slökkt er á þessu hljóðinntaki."
+
+msgid "Nothing is plugged in where it records now."
+msgstr "Ekkert er tengt þar sem það tekur upp núna."
+
+msgid "Turn on"
+msgstr "Kveikja"
+
+msgid "Turn on {card}"
+msgstr "Kveikja á {card}"
+
+msgid "Listening and speaking"
+msgstr "Hlusta og tala"
+
+msgid "Listening only"
+msgstr "Aðeins hlusta"
+
+msgctxt "card mode"
+msgid "microphone"
+msgstr "hljóðnemi"
+
+msgctxt "card mode"
+msgid "digital input"
+msgstr "stafrænt inntak"
+
+msgid "{output} and {input}"
+msgstr "{output} og {input}"
+
+msgid "Sound only, no microphone"
+msgstr "Aðeins hljóð, enginn hljóðnemi"
+
+msgid "Headphones only, no microphone"
+msgstr "Aðeins heyrnartól, enginn hljóðnemi"
+
+msgid "Only {input}, nothing plays"
+msgstr "Aðeins {input}, ekkert spilast"
+
+msgctxt "bluetooth codec"
+msgid "High quality"
+msgstr "Mikil gæði"
+
+msgctxt "bluetooth codec"
+msgid "Standard: works with every headphone"
+msgstr "Staðlað: virkar með öllum heyrnartólum"
+
+msgctxt "bluetooth codec"
+msgid "Good quality"
+msgstr "Góð gæði"
+
+msgctxt "bluetooth codec"
+msgid "Good quality, uses little battery"
+msgstr "Góð gæði, notar lítið af rafhlöðunni"
+
+msgid "{channels} speakers"
+msgstr "{channels} hátalarar"
+
+msgid "Off so the music plays better"
+msgstr "Slökkt svo tónlistin spilist betur"
+
+msgid "Use this microphone"
+msgstr "Nota þennan hljóðnema"
+
+msgid "Microphone of {device}"
+msgstr "Hljóðnemi í {device}"
+
+msgid "Use the microphone of {device}"
+msgstr "Nota hljóðnemann í {device}"
+
+msgid "Join both sides"
+msgstr "Sameina báðar hliðar"
+
+msgid "With the clearer voice, it plays on the device in use"
+msgstr "Með skýrari rödd spilast það á tækinu í notkun"
+
+msgid "Do you record or stream with this device?"
+msgstr "Tekur þú upp eða streymir með þessu tæki?"
+
+msgid "Recognized as a USB device"
+msgstr "Greint sem USB-tæki"
+
+msgid "Use the original sound"
+msgstr "Nota upprunalega hljóðið"
+
+msgid "Use the original sound on {device}"
+msgstr "Nota upprunalega hljóðið á {device}"
+
+msgid "Dismiss: {device} is not for recording or streaming"
+msgstr "Hunsa: {device} er ekki notað til upptöku eða streymis"
+
+msgid "{device}: plays the original sound"
+msgstr "{device}: spilar upprunalega hljóðið"
+
+msgid "Could not use the original sound"
+msgstr "Ekki tókst að nota upprunalega hljóðið"
+
+msgid "Unmute"
+msgstr "Afþagga"
+
+msgid "Unmute {name}"
+msgstr "Afþagga {name}"
+
+msgid "No sound device found"
+msgstr "Ekkert hljóðtæki fannst"
+
+msgid "See the devices"
+msgstr "Skoða tækin"
+
+msgid "No sound: the sound card {card} is off"
+msgstr "Ekkert hljóð: slökkt er á hljóðkortinu {card}"
+
+msgid "No sound: the sound card {card} only records now"
+msgstr "Ekkert hljóð: hljóðkortið {card} tekur aðeins upp núna"
+
+msgid "No sound: nothing is plugged in where {device} plays"
+msgstr "Ekkert hljóð: ekkert er tengt þar sem {device} spilar"
+
+msgid "No sound: {device} is muted"
+msgstr "Ekkert hljóð: {device} er þaggað"
+
+msgid "No sound: the volume is at 0%"
+msgstr "Ekkert hljóð: hljóðstyrkurinn er 0%"
+
+msgid "{program} is muted"
+msgstr "{program} er þaggað"
+
+msgid "Test the sound"
+msgstr "Prófa hljóðið"
+
+msgid "Test the sound on {device}"
+msgstr "Prófa hljóðið á {device}"
+
+msgid "Plays a short sound, at a moderate volume"
+msgstr "Spilar stutt hljóð á hóflegum hljóðstyrk"
+
+msgid "Did you hear the sound?"
+msgstr "Heyrðirðu hljóðið?"
+
+msgid "Yes"
+msgstr "Já"
+
+msgid "No"
+msgstr "Nei"
+
+msgid "Yes, I heard the sound"
+msgstr "Já, ég heyrði hljóðið"
+
+msgid "No, I did not hear the sound"
+msgstr "Nei, ég heyrði ekki hljóðið"
+
+msgid "Playing a short sound on {device}"
+msgstr "Spila stutt hljóð á {device}"
+
+msgid ""
+"The computer is playing on {device} at {percent}%. Check that the TV, the "
+"speaker or the headphones are on and their volume is up."
+msgstr ""
+"Tölvan spilar á {device} á {percent}% hljóðstyrk. Athugaðu hvort kveikt sé á"
+" sjónvarpinu, hátalaranum eða heyrnartólunum og hvort hljóðstyrkur þeirra sé"
+" hækkaður."
+
+msgid "Try another device"
+msgstr "Prófa annað tæki"
+
+msgid "The test sound did not play on {device}."
+msgstr "Prófunarhljóðið spilaðist ekki á {device}."
+
+msgid "Peak: {level} dBFS"
+msgstr "Toppur: {level} dBFS"
+
+msgid "No sound"
+msgstr "Ekkert hljóð"
+
+msgid "Good level"
+msgstr "Gott hljóðstig"
+
+msgid "Too loud"
+msgstr "Of hátt"
+
+msgid "Too loud on {device}"
+msgstr "Of hátt á {device}"
+
+msgid "The sound is distorting; turn the volume down"
+msgstr "Hljóðið er að bjagast; lækkaðu hljóðstyrkinn"
+
+msgid "Filters of this microphone"
+msgstr "Síur þessa hljóðnema"
+
+msgid "Filters of {device}"
+msgstr "Síur fyrir {device}"
+
+msgid "Follow the filters of every microphone again"
+msgstr "Fylgja aftur síum allra hljóðnema"
+
+msgid "Follows the filters of every microphone"
+msgstr "Fylgir síum allra hljóðnema"
+
+msgid "This microphone's own settings"
+msgstr "Eigin stillingar þessa hljóðnema"
+
+msgid "BigSound's filters do not reach this microphone"
+msgstr "Síur BigSound ná ekki til þessa hljóðnema"
+
+msgid "Could not read the settings."
+msgstr "Ekki tókst að lesa stillingarnar."
+
+msgid "Reading the settings"
+msgstr "Les stillingarnar"
+
+msgid "The filters run after echo cancellation"
+msgstr "Síurnar keyra á eftir bergmálseyðingunni"
+
+msgid "Records without filters"
+msgstr "Tekur upp án sía"
+
+msgid "Takes the noise around your voice out"
+msgstr "Fjarlægir suðið í kringum röddina þína"
+
+msgid "More filters"
+msgstr "Fleiri síur"
+
+msgid "Even out speech, soften harsh S sounds and equalizer"
+msgstr "Jafna tal, mýkja hvöss S-hljóð og tónjafnari"
+
+msgid "Compressor"
+msgstr "Þjappa"
+
+msgid "How much to even out (compressor)"
+msgstr "Hve mikið á að jafna (þjappa)"
+
+msgid "Soften harsh S sounds"
+msgstr "Mýkja hvöss S-hljóð"
+
+msgid "De-esser"
+msgstr "S-deyfir"
+
+msgid "How much to soften (de-esser)"
+msgstr "Hve mikið á að mýkja (S-deyfir)"
+
+msgid "Raises or lowers each band of the voice"
+msgstr "Hækkar eða lækkar hvert tíðnisvið raddarinnar"
+
+msgid "Microphones without filters of their own follow these"
+msgstr "Hljóðnemar án eigin sía fylgja þessum"
+
+msgid "No microphone follows these filters now."
+msgstr "Enginn hljóðnemi fylgir þessum síum núna."
+
+msgid "{count} microphone follows these filters now."
+msgid_plural "{count} microphones follow these filters now."
+msgstr[0] "{count} hljóðnemi fylgir þessum síum núna."
+msgstr[1] "{count} hljóðnemar fylgja þessum síum núna."
+
+msgid "{count} microphone has filters of its own."
+msgid_plural "{count} microphones have filters of their own."
+msgstr[0] "{count} hljóðnemi er með eigin síur."
+msgstr[1] "{count} hljóðnemar eru með eigin síur."
+
+msgid "Voice sound"
+msgstr "Raddhljómur"
+
+msgid "Values set on the command line replace the recommended ones for DFN3."
+msgstr ""
+"Gildi sem eru stillt á skipanalínunni koma í stað þeirra sem mælt er með "
+"fyrir DFN3."
+
+msgid "Mutes leftover noise while you are not talking."
+msgstr "Þaggar suð sem eftir er á meðan þú talar ekki."
+
+msgid "Voice detection"
+msgstr "Raddgreining"
+
+msgid ""
+"Sensitive keeps quiet voices and lets more noise through; strict mutes more "
+"noise and may cut faint words."
+msgstr ""
+"Næm heldur lágværum röddum og hleypir meira suði í gegn; ströng þaggar meira"
+" suð og getur klippt burt dauf orð."
+
+msgid "Very sensitive"
+msgstr "Mjög næm"
+
+msgid "Sensitive"
+msgstr "Næm"
+
+msgid "Normal"
+msgstr "Venjuleg"
+
+msgid "Strict"
+msgstr "Ströng"
+
+msgid "Very strict"
+msgstr "Mjög ströng"
+
+msgid "Podcast"
+msgstr "Hlaðvarp"
+
+msgid "Always"
+msgstr "Alltaf"
+
+msgid "Checking"
+msgstr "Í athugun"
+
+msgid "People on the call do not hear their own voice back"
+msgstr "Viðmælendur heyra ekki eigin rödd koma til baka"
+
+msgid "Off with headphones"
+msgstr "Slökkt með heyrnartólum"
+
+msgid "Not running: no microphone in use"
+msgstr "Keyrir ekki: enginn hljóðnemi í notkun"
+
+msgid "Could not start"
+msgstr "Gat ekki ræst"
+
+msgid "Not running"
+msgstr "Keyrir ekki"
+
+msgid "Off while the microphone filters are off"
+msgstr "Slökkt á meðan slökkt er á hljóðnemasíunum"
+
+msgctxt "echo cancellation"
+msgid "Off"
+msgstr "Slökkt"
+
+msgid "Microphone filters"
+msgstr "Hljóðnemasíur"
+
+msgid ""
+"Turns the filters of every microphone on or off, their own and echo "
+"cancellation included"
+msgstr ""
+"Kveikir eða slekkur á síum allra hljóðnema, að meðtöldum eigin síum þeirra "
+"og bergmálseyðingu"
+
+# === Entrada: volume for the voice ===
+msgid "Volume for your voice"
+msgstr "Hljóðstyrkur fyrir röddina þína"
+
+msgid "Adjust volume"
+msgstr "Stilla hljóðstyrk"
+
+msgid "Adjust the volume of {device}"
+msgstr "Stilla hljóðstyrk fyrir {device}"
+
+msgid "Unmute the microphone to adjust its volume"
+msgstr "Afþaggaðu hljóðnemann til að stilla hljóðstyrk hans"
+
+msgid "Adjusted for your voice"
+msgstr "Stillt fyrir röddina þína"
+
+msgid "Not adjusted yet: measure once for this microphone"
+msgstr "Ekki stillt enn: mældu einu sinni fyrir þennan hljóðnema"
+
+msgid "Adjust the volume for your voice"
+msgstr "Stilla hljóðstyrkinn fyrir röddina þína"
+
+msgid ""
+"Talk normally, and keep talking until the bar fills. The program will set "
+"the volume for this microphone."
+msgstr ""
+"Talaðu eðlilega og haltu áfram að tala þar til stikan fyllist. Forritið "
+"stillir hljóðstyrkinn fyrir þennan hljóðnema."
+
+msgid ""
+"Speak at the volume and distance you normally use in calls and recordings."
+msgstr ""
+"Talaðu með þeim hljóðstyrk og í þeirri fjarlægð sem þú notar venjulega í "
+"símtölum og upptökum."
+
+msgid "Start"
+msgstr "Byrja"
+
+msgid "Listening to your voice"
+msgstr "Hlusta á röddina þína"
+
+msgid "Speak at the volume and distance you normally use."
+msgstr ""
+"Talaðu með þeim hljóðstyrk og í þeirri fjarlægð sem þú notar venjulega."
+
+msgid "Cancelling…"
+msgstr "Hætti við…"
+
+msgid "Your microphone is adjusted"
+msgstr "Hljóðneminn þinn er stilltur"
+
+msgid "The volume was set for your voice and this microphone."
+msgstr "Hljóðstyrkurinn var stilltur fyrir röddina þína og þennan hljóðnema."
+
+msgid "Ready to use"
+msgstr "Tilbúið til notkunar"
+
+msgid "You can test your voice or finish now."
+msgstr "Þú getur prófað röddina þína eða lokið núna."
+
+msgid "Done"
+msgstr "Lokið"
+
+msgid "Adjust again"
+msgstr "Stilla aftur"
+
+msgid "I could not adjust the microphone"
+msgstr "Ég gat ekki stillt hljóðnemann"
+
+msgid ""
+"Check that the right microphone is selected and try again while speaking "
+"normally."
+msgstr ""
+"Athugaðu hvort réttur hljóðnemi sé valinn og reyndu aftur meðan þú talar "
+"eðlilega."
+
+msgid "The microphone app stopped without saying why"
+msgstr "Hljóðnemaforritið stöðvaðist án skýringar"
+
+msgid "The microphone sent no sound"
+msgstr "Hljóðneminn sendi ekkert hljóð"
+
+msgid "The microphone's sound stopped for 3 seconds"
+msgstr "Hljóð hljóðnemans rofnaði í 3 sekúndur"
+
+msgid "The microphone changed while it listened"
+msgstr "Skipt var um hljóðnema á meðan hlustað var"
+
+msgid "The microphone app could not adjust the volume"
+msgstr "Hljóðnemaforritið gat ekki stillt hljóðstyrkinn"
+
+msgid "The microphone app refused the change."
+msgstr "Hljóðnemaforritið hafnaði breytingunni."
+
+msgid "the microphone app did not answer"
+msgstr "hljóðnemaforritið svaraði ekki"
+
+msgid "No voice is recorded"
+msgstr "Engin rödd hefur verið tekin upp"
+
+msgid ""
+"{file} cannot be read, so nothing changed: fix the file or move it away."
+msgstr ""
+"Ekki er hægt að lesa {file}, svo engu var breytt: lagaðu skrána eða færðu "
+"hana annað."
+
+msgid "The microphone app printed no result"
+msgstr "Hljóðnemaforritið skilaði engri niðurstöðu"
+
+msgid "Follow my voice"
+msgstr "Fylgja röddinni minni"
+
+msgid "Minimum volume (%)"
+msgstr "Lágmarkshljóðstyrkur (%)"
+
+msgid "Maximum volume (%)"
+msgstr "Hámarkshljóðstyrkur (%)"
+
+msgid "Apply volume limits"
+msgstr "Beita hljóðstyrksmörkum"
+
+msgid "Moves the volume with your voice, between two limits"
+msgstr "Færir hljóðstyrkinn með röddinni þinni, á milli tveggja marka"
+
+msgid "Adjust the volume first"
+msgstr "Stilltu hljóðstyrkinn fyrst"
+
+msgid "Follows your voice between {low}% and {high}%"
+msgstr "Fylgir röddinni þinni á milli {low}% og {high}%"
+
+msgid "Follows your voice between {low}% and {high}% while in use"
+msgstr ""
+"Fylgir röddinni þinni á milli {low}% og {high}% á meðan hann er í notkun"
+
+msgid "Automatic, {low}–{high}%"
+msgstr "Sjálfvirkt, {low}–{high}%"
+
+msgid "Listen to the microphone"
+msgstr "Hlusta á hljóðnemann"
+
+msgid ""
+"Plays it 2 s later through the output in use. Use headphones: on speakers "
+"the sound goes back into the microphone."
+msgstr ""
+"Spilar það 2 s síðar í gegnum úttakið í notkun. Notaðu heyrnartól: með "
+"hátölurum berst hljóðið aftur inn í hljóðnemann."
+
+msgid "Listen to {device}"
+msgstr "Hlusta á {device}"
+
+msgid "Stopped: {cause}"
+msgstr "Stöðvað: {cause}"
+
+msgid ""
+"Latency is an estimate of processing only; it excludes your device and "
+"applications."
+msgstr ""
+"Töfin er aðeins mat á vinnslunni; tækið þitt og forritin eru ekki talin með."
+
+msgid "Noise filter quality chosen"
+msgstr "Valin gæði suðsíu"
+
+msgid "Noise filter quality in use"
+msgstr "Gæði suðsíu í notkun"
+
+msgid "Estimated latency"
+msgstr "Áætluð töf"
+
+msgid "Unknown"
+msgstr "Óþekkt"
+
+msgid "{name} is taking longer than the time available"
+msgstr "{name} tekur lengri tíma en til er"
+
+msgid "{name} did not finish {count} block of sound in time"
+msgid_plural "{name} did not finish {count} blocks of sound in time"
+msgstr[0] "{name} lauk ekki við {count} hljóðblokk í tæka tíð"
+msgstr[1] "{name} lauk ekki við {count} hljóðblokkir í tæka tíð"
+
+msgid ""
+"Each block of sound has {period} to be ready, and at its worst this one used"
+" {share} of that. It missed {count} block during the test, and a block that "
+"arrives late arrives as a gap."
+msgid_plural ""
+"Each block of sound has {period} to be ready, and at its worst this one used"
+" {share} of that. It missed {count} blocks during the test, and a block that"
+" arrives late arrives as a gap."
+msgstr[0] ""
+"Hver hljóðblokk hefur {period} til að verða tilbúin, og þegar verst lét "
+"notaði það {share} af þeim tíma. Það missti af {count} blokk í prófinu, og "
+"blokk sem berst of seint verður að gati í hljóðinu."
+msgstr[1] ""
+"Hver hljóðblokk hefur {period} til að verða tilbúin, og þegar verst lét "
+"notaði það {share} af þeim tíma. Það missti af {count} blokkum í prófinu, og"
+" blokk sem berst of seint verður að gati í hljóðinu."
+
+msgid "The connection to {name} is unsteady"
+msgstr "Tengingin við {name} er óstöðug"
+
+msgid ""
+"Sound arrived late {count} time during the test. Bluetooth shares its band "
+"with Wi-Fi and microwave ovens, so distance and walls change this a lot."
+msgid_plural ""
+"Sound arrived late {count} times during the test. Bluetooth shares its band "
+"with Wi-Fi and microwave ovens, so distance and walls change this a lot."
+msgstr[0] ""
+"Hljóðið barst of seint {count} sinni í prófinu. Bluetooth deilir tíðnisviði "
+"með Wi-Fi og örbylgjuofnum, svo fjarlægð og veggir hafa mikil áhrif á þetta."
+msgstr[1] ""
+"Hljóðið barst of seint {count} sinnum í prófinu. Bluetooth deilir tíðnisviði"
+" með Wi-Fi og örbylgjuofnum, svo fjarlægð og veggir hafa mikil áhrif á "
+"þetta."
+
+msgid "{name} is delivering some blocks late"
+msgstr "{name} skilar sumum blokkum of seint"
+
+msgid ""
+"The device missed its moment {count} time during the test. Giving it a "
+"larger head start costs a little delay and usually stops the clicks."
+msgid_plural ""
+"The device missed its moment {count} times during the test. Giving it a "
+"larger head start costs a little delay and usually stops the clicks."
+msgstr[0] ""
+"Tækið missti af sínu augnabliki {count} sinni í prófinu. Að gefa því meira "
+"forskot kostar smá seinkun og stöðvar yfirleitt smellina."
+msgstr[1] ""
+"Tækið missti af sínu augnabliki {count} sinnum í prófinu. Að gefa því meira "
+"forskot kostar smá seinkun og stöðvar yfirleitt smellina."
+
+msgid "Nothing was interrupted while we watched"
+msgstr "Ekkert rofnaði á meðan við fylgdumst með"
+
+msgid ""
+"But this computer's sound chip is allowed to power down after {seconds} "
+"seconds of quiet, and waking it up costs the start of the next sound. That "
+"fits clicks you hear when something begins, and not clicks in the middle."
+msgstr ""
+"En hljóðkubbur þessarar tölvu má slökkva á sér eftir {seconds} sekúndna "
+"þögn, og að vekja hann kostar upphaf næsta hljóðs. Það passar við smelli sem"
+" heyrast þegar eitthvað byrjar, en ekki smelli í miðju."
+
+msgid "The sound was interrupted, and nothing here says by what"
+msgstr "Hljóðið rofnaði og ekkert hér segir hvað olli því"
+
+msgid ""
+"{count} interruption during the test, and no single program or device was "
+"behind it. That usually means the whole computer was busy: another program "
+"holding the processor, or a disk that stopped answering."
+msgid_plural ""
+"{count} interruptions during the test, and no single program or device was "
+"behind them. That usually means the whole computer was busy: another program"
+" holding the processor, or a disk that stopped answering."
+msgstr[0] ""
+"{count} rof í prófinu, og ekkert eitt forrit eða tæki stóð að baki því. Það "
+"þýðir yfirleitt að öll tölvan var upptekin: annað forrit sem hélt "
+"örgjörvanum, eða diskur sem hætti að svara."
+msgstr[1] ""
+"{count} rof í prófinu, og ekkert eitt forrit eða tæki stóð að baki þeim. Það"
+" þýðir yfirleitt að öll tölvan var upptekin: annað forrit sem hélt "
+"örgjörvanum, eða diskur sem hætti að svara."
+
+msgid "The sound played without a single interruption"
+msgstr "Hljóðið spilaðist án nokkurs rofs"
+
+msgid ""
+"Nothing was late during the test. If you hear it happen, run this again "
+"while it is happening: a few seconds of the problem is what this needs to "
+"see it."
+msgstr ""
+"Ekkert barst of seint í prófinu. Ef þú heyrir það gerast skaltu keyra þetta "
+"aftur á meðan það gerist: nokkrar sekúndur af vandamálinu duga til að greina"
+" það."
+
+msgid "Listening to the sound service…"
+msgstr "Hlusta á hljóðþjónustuna…"
+
+msgid "Five seconds. Play something while this runs, if you can."
+msgstr "Fimm sekúndur. Spilaðu eitthvað á meðan þetta keyrir, ef þú getur."
+
+msgid "This computer cannot report its sound timings"
+msgstr "Þessi tölva getur ekki gefið upp tímasetningar hljóðsins"
+
+msgid ""
+"The sound service is not publishing them, so there is nothing to measure: "
+"{cause}."
+msgstr "Hljóðþjónustan birtir þær ekki, svo það er ekkert að mæla: {cause}."
+
+msgid "Measure again"
+msgstr "Mæla aftur"
+
+msgid "Nothing played during the test"
+msgstr "Ekkert spilaðist í prófinu"
+
+msgid ""
+"The sound service runs no cycles while nothing plays, so there was nothing "
+"to time. Play something and measure again."
+msgstr ""
+"Hljóðþjónustan keyrir engar lotur á meðan ekkert spilast, svo það var ekkert"
+" að tímamæla. Spilaðu eitthvað og mældu aftur."
+
+msgid "Where the sound goes"
+msgstr "Hvert hljóðið fer"
+
+msgid "What you hear"
+msgstr "Það sem þú heyrir"
+
+msgid ""
+"Sound travels left to right. Anything between the two ends is on the way."
+msgstr ""
+"Hljóðið ferðast frá vinstri til hægri. Allt á milli endanna tveggja er á "
+"leiðinni."
+
+msgid "What is heard from you"
+msgstr "Það sem heyrist frá þér"
+
+msgid "The names the sound service uses"
+msgstr "Heitin sem hljóðþjónustan notar"
+
+msgid "Refresh"
+msgstr "Endurnýja"
+
+msgid "The sound service did not answer"
+msgstr "Hljóðþjónustan svaraði ekki"
+
+msgid "There is nothing to draw until it does."
+msgstr "Það er ekkert að teikna fyrr en hún gerir það."
+
+msgid "{count} thing is connected to it"
+msgid_plural "{count} things are connected to it"
+msgstr[0] "{count} hlutur er tengdur við það"
+msgstr[1] "{count} hlutir eru tengdir við það"
+
+msgid "Nothing is listening"
+msgstr "Ekkert hlustar"
+
+msgid "Nothing is playing"
+msgstr "Ekkert spilast"
+
+msgid "Paths appear here while something is using the sound."
+msgstr "Leiðir birtast hér á meðan eitthvað notar hljóðið."
+
+msgid "No output is in use"
+msgstr "Ekkert úttak er í notkun"
+
+msgid "The sound goes to {name}, which is not a sound card"
+msgstr "Hljóðið fer til {name}, sem er ekki hljóðkort"
+
+msgid ""
+"Whether it plays from there is up to {name}. Where the sound goes shows the "
+"whole path."
+msgstr ""
+"Hvort það spilast þaðan ræðst af {name}. „Hvert hljóðið fer“ sýnir alla "
+"leiðina."
+
+msgid "{name} is playing and turned up"
+msgstr "{name} spilar og er hækkað"
+
+msgid ""
+"The output is fine, so the silence is further in: the program's own volume, "
+"or its own choice of where to play. Programs has a row for each."
+msgstr ""
+"Úttakið er í lagi, svo þögnin er innar: eigin hljóðstyrkur forritsins eða "
+"eigið val þess á því hvar það spilar. Á síðunni Forrit er lína fyrir hvert "
+"þeirra."
+
+msgid "Open Speak"
+msgstr "Opna Tala"
+
+msgid "Open Microphones"
+msgstr "Opna Hljóðnema"
+
+msgid "This computer has no microphone"
+msgstr "Þessi tölva er ekki með hljóðnema"
+
+msgid ""
+"Nothing is offering to record. A headset microphone needs the headset "
+"connected and its card in a mode that records."
+msgstr ""
+"Ekkert býðst til að taka upp. Hljóðnemi á höfuðtóli krefst þess að "
+"höfuðtólið sé tengt og að kort þess sé í ham sem tekur upp."
+
+msgid ""
+"{card} can record, and the mode it is in does not. Microphones offers the "
+"mode that does."
+msgstr ""
+"{card} getur tekið upp, en ekki í hamnum sem það er í. Á síðunni Hljóðnemar "
+"er boðið upp á haminn sem getur það."
+
+msgid "No microphone is in use"
+msgstr "Enginn hljóðnemi er í notkun"
+
+msgid "Microphones exist, but none is chosen. Choose one in Speak."
+msgstr "Hljóðnemar eru til, en enginn er valinn. Veldu einn á síðunni Tala."
+
+msgid "{name} is muted"
+msgstr "{name} er þaggaður"
+
+msgid ""
+"Programs are given this microphone and hear nothing from it. They are not "
+"told it is muted, so they show no error either."
+msgstr ""
+"Forrit fá þennan hljóðnema og heyra ekkert frá honum. Þeim er ekki sagt að "
+"hann sé þaggaður, svo þau sýna heldur enga villu."
+
+msgid "The level of {name} is at 0%"
+msgstr "Hljóðstig fyrir {name} er 0%"
+
+msgid "Not muted, but turned all the way down. Its slider is in Speak."
+msgstr ""
+"Ekki þaggaður, en skrúfaður alveg niður. Sleðinn hans er á síðunni Tala."
+
+msgid "{name} is listening"
+msgstr "{name} hlustar"
+
+msgid "If you meant {card}, it is in a mode with no microphone."
+msgstr "Ef þú áttir við {card} er það í ham án hljóðnema."
+
+msgid ""
+"The microphone is fine here, so the problem is in the program: many ask for "
+"permission the first time, and a browser that was refused once stays "
+"refused."
+msgstr ""
+"Hljóðneminn er í lagi hér, svo vandamálið er í forritinu: mörg biðja um "
+"leyfi í fyrsta skipti, og vafri sem hefur einu sinni verið neitað er áfram "
+"neitað."
+
+msgid "There is no level to be wrong until one is chosen."
+msgstr ""
+"Það er ekkert hljóðstig sem getur verið rangt fyrr en hljóðnemi hefur verið "
+"valinn."
+
+msgid "This microphone does not say what its own level should be"
+msgstr "Þessi hljóðnemi gefur ekki upp hvert eigið hljóðstig hans á að vera"
+
+msgid ""
+"Without it there is no way to tell a quiet setting from a quiet microphone. "
+"The level is in Speak if you want to move it by hand."
+msgstr ""
+"Án þess er engin leið að greina lága stillingu frá lágværum hljóðnema. "
+"Hljóðstigið er á síðunni Tala ef þú vilt færa það handvirkt."
+
+msgid "Set it to what the card was built for"
+msgstr "Stilla á það sem kortið var hannað fyrir"
+
+msgid "The microphone's own level is turned well down"
+msgstr "Eigið hljóðstig hljóðnemans er skrúfað langt niður"
+
+msgid ""
+"It is at {now}% where this card expects {base}%, so everything it picks up "
+"arrives faint, and the noise filter has less to work with."
+msgstr ""
+"Það er í {now}% þar sem þetta kort gerir ráð fyrir {base}%, svo allt sem "
+"hljóðneminn nemur berst dauft og suðsían hefur minna úr að moða."
+
+msgid "The microphone is amplified past what the card does cleanly"
+msgstr "Hljóðneminn er magnaður umfram það sem kortið ræður hreint við"
+
+msgid ""
+"It is at {now}% where this card expects {base}%. Past that point the extra "
+"is added afterwards, and what it adds is hiss and crackle rather than voice."
+msgstr ""
+"Það er í {now}% þar sem þetta kort gerir ráð fyrir {base}%. Umfram þann "
+"punkt er aukningunni bætt við eftir á, og það sem hún bætir við er suð og "
+"brak frekar en rödd."
+
+msgid "The microphone's level is where this card wants it"
+msgstr "Hljóðstig hljóðnemans er þar sem kortið vill hafa það"
+
+msgid ""
+"So a voice that still comes through faint is the microphone itself, how far "
+"away it is, or a filter taking volume with the noise."
+msgstr ""
+"Svo ef röddin berst samt dauft stafar það af hljóðnemanum sjálfum, hve langt"
+" í burtu hann er eða síu sem tekur hljóðstyrk með suðinu."
+
+msgid "I cannot hear any sound"
+msgstr "Ég heyri ekkert hljóð"
+
+msgid "The sound comes out of the wrong place"
+msgstr "Hljóðið kemur úr röngum stað"
+
+msgid "What each program is playing to"
+msgstr "Hvar hvert forrit spilar"
+
+msgid "One program has no sound"
+msgstr "Eitt forrit er án hljóðs"
+
+msgid "My microphone does not work"
+msgstr "Hljóðneminn minn virkar ekki"
+
+msgid "My microphone is too quiet, or it distorts"
+msgstr "Hljóðneminn minn er of lágur eða bjagar"
+
+msgid "The volume is too low even at 100%"
+msgstr "Hljóðstyrkurinn er of lágur, jafnvel í 100%"
+
+msgid "The volume of the device in use"
+msgstr "Hljóðstyrkur tækisins í notkun"
+
+msgid "What is happening?"
+msgstr "Hvað er að gerast?"
+
+msgid "Looking at this computer…"
+msgstr "Skoða þessa tölvu…"
+
+msgid "Nothing about this computer's sound can be checked until it does."
+msgstr ""
+"Ekki er hægt að athuga neitt varðandi hljóð þessarar tölvu fyrr en hún gerir"
+" það."
+
+msgid ""
+"BigSound writes a rule for {device} in the sound service's settings, then "
+"restarts the sound service to use it. The sound stops for a moment: finish "
+"calls and recordings first. You can remove the rule here or from the support"
+" report."
+msgstr ""
+"BigSound skrifar reglu fyrir {device} í stillingar hljóðþjónustunnar og "
+"endurræsir síðan hljóðþjónustuna til að nota hana. Hljóðið stöðvast í "
+"smástund: ljúktu fyrst símtölum og upptökum. Þú getur fjarlægt regluna hér "
+"eða úr stuðningsskýrslunni."
+
+msgid "Write and restart"
+msgstr "Skrifa og endurræsa"
+
+msgid ""
+"BigSound removes its rule for {device} from the sound service's settings, "
+"then restarts the sound service. The sound stops for a moment: finish calls "
+"and recordings first."
+msgstr ""
+"BigSound fjarlægir reglu sína fyrir {device} úr stillingum hljóðþjónustunnar"
+" og endurræsir síðan hljóðþjónustuna. Hljóðið stöðvast í smástund: ljúktu "
+"fyrst símtölum og upptökum."
+
+msgid "Remove and restart"
+msgstr "Fjarlægja og endurræsa"
+
+msgid "Restart the sound service?"
+msgstr "Endurræsa hljóðþjónustuna?"
+
+msgid "Could not change the rule"
+msgstr "Ekki tókst að breyta reglunni"
+
+msgid ""
+"The change is saved and takes effect when the sound service next starts: "
+"{cause}"
+msgstr ""
+"Breytingin er vistuð og tekur gildi næst þegar hljóðþjónustan ræsist: "
+"{cause}"
+
+msgid "Rules BigSound wrote"
+msgstr "Reglur sem BigSound skrifaði"
+
+msgid ""
+"The sound service applies these to the device each names. Removing one "
+"undoes it."
+msgstr ""
+"Hljóðþjónustan beitir þeim á tækið sem hver þeirra nefnir. Ef ein er "
+"fjarlægð er hún afturkölluð."
+
+msgid "The rules BigSound wrote could not be read"
+msgstr "Ekki tókst að lesa reglurnar sem BigSound skrifaði"
+
+msgid "Remove"
+msgstr "Fjarlægja"
+
+msgid "Remove the rule for {device}"
+msgstr "Fjarlægja regluna fyrir {device}"
+
+msgid "Checking…"
+msgstr "Athuga…"
+
+msgid "Undo"
+msgstr "Afturkalla"
+
+msgid "Try it"
+msgstr "Prófa"
+
+msgid "Could not check"
+msgstr "Gat ekki athugað"
+
+msgid "The rule's file could not be read: {cause}"
+msgstr "Ekki tókst að lesa skrá reglunnar: {cause}"
+
+msgid "The rule is removed, and the sound service restarted."
+msgstr "Reglan er fjarlægð og hljóðþjónustan endurræst."
+
+msgid ""
+"The rule is written, and the sound service restarted. Measure again to "
+"compare."
+msgstr ""
+"Reglan er skrifuð og hljóðþjónustan endurræst. Mældu aftur til að bera "
+"saman."
+
+msgid ""
+"Import the ParametricEQ.txt file that autoeq.app makes for your headphone "
+"model"
+msgstr ""
+"Flyttu inn skrána ParametricEQ.txt sem autoeq.app býr til fyrir þína gerð "
+"heyrnartóla"
+
+msgid "Correction for {name} kept, turned off"
+msgstr "Leiðrétting fyrir {name} geymd, slökkt á henni"
+
+msgid "Correction for {name} applied · {count} filter"
+msgid_plural "Correction for {name} applied · {count} filters"
+msgstr[0] "Leiðrétting fyrir {name} virk · {count} sía"
+msgstr[1] "Leiðrétting fyrir {name} virk · {count} síur"
+
+msgid "Correct my headphones"
+msgstr "Leiðrétta heyrnartólin mín"
+
+msgid "Remove the correction"
+msgstr "Fjarlægja leiðréttinguna"
+
+msgid "Import…"
+msgstr "Flytja inn…"
+
+msgid "Replace…"
+msgstr "Skipta út…"
+
+msgid ""
+"Original sound plays no correction; choose another optimization to use one"
+msgstr ""
+"Upprunalegt hljóð spilar enga leiðréttingu; veldu aðra bestun til að nota "
+"hana"
+
+msgid "Import a headphone correction for {device}"
+msgstr "Flytja inn heyrnartólaleiðréttingu fyrir {device}"
+
+msgid "Play the headphone correction on {device}"
+msgstr "Nota heyrnartólaleiðréttinguna á {device}"
+
+msgid "Remove the headphone correction of {device}"
+msgstr "Fjarlægja heyrnartólaleiðréttinguna fyrir {device}"
+
+msgid "Headphone corrections (Equalizer APO)"
+msgstr "Heyrnartólaleiðréttingar (Equalizer APO)"
+
+msgid "Import a headphone correction"
+msgstr "Flytja inn heyrnartólaleiðréttingu"
+
+msgid "Headphone correction applied on {device}"
+msgstr "Heyrnartólaleiðrétting virk á {device}"
+
+msgid "Could not import the headphone correction"
+msgstr "Ekki tókst að flytja inn heyrnartólaleiðréttinguna"
+
+msgid "“{file}” is not an Equalizer APO correction BigSound can play."
+msgstr "„{file}“ er ekki Equalizer APO-leiðrétting sem BigSound getur spilað."
+
+msgid "Adjust to my hearing"
+msgstr "Laga að heyrn minni"
+
+msgid "Remove the hearing adjustment"
+msgstr "Fjarlægja heyrnaraðlögunina"
+
+msgid "Start…"
+msgstr "Byrja…"
+
+msgid ""
+"The volume, the output or its socket changed, so the levels found no longer "
+"compare. Start again with them as they are."
+msgstr ""
+"Hljóðstyrkurinn, úttakið eða tengi þess breyttist, svo stigin sem fundust "
+"eru ekki lengur sambærileg. Byrjaðu aftur með þau eins og þau eru núna."
+
+msgid "The test needs an output with a left and a right channel"
+msgstr "Prófið þarf úttak með vinstri og hægri rás"
+
+msgid ""
+"With headphones, find the quietest tone each ear hears; BigSound evens out "
+"the rest"
+msgstr ""
+"Finndu með heyrnartólum veikasta tóninn sem hvort eyra heyrir; BigSound "
+"jafnar út restina"
+
+msgid "Test again…"
+msgstr "Prófa aftur…"
+
+msgid "Test my hearing with {device}"
+msgstr "Prófa heyrn mína með {device}"
+
+msgid "Remove the hearing adjustment of {device}"
+msgstr "Fjarlægja heyrnaraðlögunina fyrir {device}"
+
+msgid ""
+"Put on the headphones and pause other sound. Keep the volume, the output and"
+" its socket as they are: changing them stops the test. Each tone starts "
+"quiet; raise it until you just hear it."
+msgstr ""
+"Settu á þig heyrnartólin og gerðu hlé á öðru hljóði. Haltu hljóðstyrknum, "
+"úttakinu og tengi þess óbreyttum: ef þeim er breytt stöðvast prófið. Hver "
+"tónn byrjar veikt; hækkaðu hann þar til þú rétt heyrir hann."
+
+msgid "Start the test"
+msgstr "Byrja prófið"
+
+msgid ""
+"This is the loudest the test plays. If you do not hear it, cancel the test."
+msgstr ""
+"Þetta er það hæsta sem prófið spilar. Ef þú heyrir það ekki skaltu hætta við"
+" prófið."
+
+msgid "Quieter"
+msgstr "Lægra"
+
+msgid "Louder"
+msgstr "Hærra"
+
+msgid "Play again"
+msgstr "Spila aftur"
+
+msgid "I hear it"
+msgstr "Ég heyri tóninn"
+
+msgid ""
+"This is not a medical exam: it evens out what each ear hears through these "
+"headphones, and does not measure your hearing."
+msgstr ""
+"Þetta er ekki læknisfræðileg rannsókn: prófið jafnar út það sem hvort eyra "
+"heyrir í gegnum þessi heyrnartól og mælir ekki heyrn þína."
+
+msgid "Left ear · {frequency}"
+msgstr "Vinstra eyra · {frequency}"
+
+msgid "Right ear · {frequency}"
+msgstr "Hægra eyra · {frequency}"
+
+msgid "Tone {number} of {count}"
+msgstr "Tónn {number} af {count}"
+
+msgid "Tone level: {level}"
+msgstr "Styrkur tóns: {level}"
+
+msgid "Adjusted to your hearing"
+msgstr "Lagað að heyrn þinni"
+
+msgid "The hearing test stopped"
+msgstr "Heyrnarprófið stöðvaðist"
+
+msgid ""
+"Adjusted to your hearing · up to {left} on the left, {right} on the right"
+msgstr ""
+"Lagað að heyrn þinni · allt að {left} vinstra megin, {right} hægra megin"
+
+msgid "Play on more than one place at once…"
+msgstr "Spila á fleiri en einum stað í einu…"
+
+msgid "Fix the sync"
+msgstr "Lagfæra samstillingu"
+
+msgid ""
+"Positive plays the other places later; negative plays the output in use "
+"later"
+msgstr ""
+"Jákvætt gildi seinkar hinum stöðunum; neikvætt gildi seinkar úttakinu í "
+"notkun"
+
+msgid "Back to one place only"
+msgstr "Aftur á aðeins einn stað"
+
+msgid ""
+"The sound may be a little out of sync between them; adjust it in Fix the "
+"sync"
+msgstr ""
+"Hljóðið getur verið aðeins ósamstillt á milli þeirra; stilltu það í Lagfæra "
+"samstillingu"
+
+msgid "Choose 2 places or more"
+msgstr "Veldu 2 staði eða fleiri"
+
+msgid "{ms} ms"
+msgstr "{ms} ms"
+
+msgid "Low"
+msgstr "Lágt"
+
+msgid "Almost too loud"
+msgstr "Næstum of hátt"
+
+msgid "Home"
+msgstr "Heim"
+
+msgid "Sound service stopped"
+msgstr "Hljóðþjónustan stöðvuð"
+
+msgid "Enhancements not loaded"
+msgstr "Endurbætur ekki hlaðnar"
+
+msgid "Voice enhancements stopped"
+msgstr "Raddendurbætur stöðvaðar"
+
+msgid "Enhancements stopped"
+msgstr "Endurbætur stöðvaðar"
+
+msgid "No sound: muted"
+msgstr "Ekkert hljóð: þaggað"
+
+msgid "All good"
+msgstr "Allt í lagi"
+
+msgid "{program} is playing, but nothing comes out"
+msgstr "{program} spilar, en ekkert kemur út"
+
+msgid "The sound service stopped"
+msgstr "Hljóðþjónustan stöðvaðist"
+
+msgid ""
+"Nothing carries the sound from programs to the speakers and headphones now, "
+"so nothing plays or records."
+msgstr ""
+"Ekkert flytur hljóðið frá forritum til hátalara og heyrnartóla núna, svo "
+"ekkert er spilað eða tekið upp."
+
+msgid "Restart the sound service"
+msgstr "Endurræsa hljóðþjónustuna"
+
+msgid "Restarting the sound service…"
+msgstr "Endurræsi hljóðþjónustuna…"
+
+msgid "Could not restart the sound service"
+msgstr "Ekki tókst að endurræsa hljóðþjónustuna"
+
+msgid "systemd did not finish within {seconds} seconds"
+msgstr "systemd lauk ekki innan {seconds} sekúndna"
+
+msgid "Restart again"
+msgstr "Endurræsa aftur"
+
+msgid "Sound service unstable"
+msgstr "Hljóðþjónustan óstöðug"
+
+msgid "The sound service keeps restarting"
+msgstr "Hljóðþjónustan endurræsist í sífellu"
+
+msgid ""
+"The sound service went down {count} time in the last minute. The sound may "
+"cut out or disappear."
+msgid_plural ""
+"The sound service went down {count} times in the last minute. The sound may "
+"cut out or disappear."
+msgstr[0] ""
+"Hljóðþjónustan hrundi {count} sinni á síðustu mínútu. Hljóðið getur rofnað "
+"eða horfið."
+msgstr[1] ""
+"Hljóðþjónustan hrundi {count} sinnum á síðustu mínútu. Hljóðið getur rofnað "
+"eða horfið."
+
+msgid "Restarting did not help"
+msgstr "Endurræsing hjálpaði ekki"
+
+msgid ""
+"The sound service keeps going down after restarting. Ask for help: BigSound "
+"prepares a summary without personal data."
+msgstr ""
+"Hljóðþjónustan heldur áfram að hrynja eftir endurræsingu. Biddu um hjálp: "
+"BigSound útbýr samantekt án persónuupplýsinga."
+
+msgid "Unstable"
+msgstr "Óstöðugt"
+
+msgid "{device} · unstable"
+msgstr "{device} · óstöðugt"
+
+msgid "The enhancements were not loaded"
+msgstr "Endurbæturnar voru ekki hlaðnar"
+
+msgid ""
+"The sound service started without BigSound's configuration. The sound plays "
+"without enhancements and voices cannot be highlighted."
+msgstr ""
+"Hljóðþjónustan ræstist án uppsetningar BigSound. Hljóðið spilast án "
+"endurbóta og ekki er hægt að draga raddir fram."
+
+msgid "The sound enhancements stopped"
+msgstr "Hljóðendurbæturnar stöðvuðust"
+
+msgid "The sound goes on without them"
+msgstr "Hljóðið heldur áfram án þeirra"
+
+msgid "The voice enhancements stopped"
+msgstr "Raddendurbæturnar stöðvuðust"
+
+msgid "Your microphone keeps working without them"
+msgstr "Hljóðneminn þinn virkar áfram án þeirra"
+
+msgid "Listen"
+msgstr "Hlusta"
+
+msgid "Speak"
+msgstr "Tala"
+
+msgid "Change where the sound plays"
+msgstr "Breyta hvar hljóðið spilast"
+
+msgid "Change the microphone"
+msgstr "Skipta um hljóðnema"
+
+msgid "Speak through"
+msgstr "Tala í gegnum"
+
+msgid "Nothing playing"
+msgstr "Ekkert spilast"
+
+msgid "Microphone not in use now"
+msgstr "Hljóðnemi ekki í notkun núna"
+
+msgid "Muted"
+msgstr "Þaggað"
+
+msgid "No sound service"
+msgstr "Engin hljóðþjónusta"
+
+msgid "Sound level of {device}"
+msgstr "Hljóðstig fyrir {device}"
+
+msgid "Improve the sound"
+msgstr "Bæta hljóðið"
+
+msgid "Automatic: tuned for laptop speakers"
+msgstr "Sjálfvirkt: stillt fyrir fartölvuhátalara"
+
+msgid "Automatic: tuned for headphones"
+msgstr "Sjálfvirkt: stillt fyrir heyrnartól"
+
+msgid "Automatic: tuned for a Bluetooth speaker"
+msgstr "Sjálfvirkt: stillt fyrir Bluetooth-hátalara"
+
+msgid "Automatic: tuned for a TV or monitor"
+msgstr "Sjálfvirkt: stillt fyrir sjónvarp eða skjá"
+
+msgid "Automatic: tuned for speakers"
+msgstr "Sjálfvirkt: stillt fyrir hátalara"
+
+msgid "Automatic: original sound"
+msgstr "Sjálfvirkt: upprunalegt hljóð"
+
+msgid "Remove background noise"
+msgstr "Fjarlægja bakgrunnssuð"
+
+msgid "Removes fan, keyboard and other noises."
+msgstr "Fjarlægir hljóð frá viftum, lyklaborði og annað suð."
+
+msgid "Hear my voice"
+msgstr "Heyra röddina mína"
+
+msgid "Stop listening"
+msgstr "Hætta að hlusta"
+
+msgid "Something wrong with the sound?"
+msgstr "Eitthvað að hljóðinu?"
+
+msgid "Say what happens and see what to do"
+msgstr "Segðu hvað gerist og sjáðu hvað er hægt að gera"
+
+msgid "The sound arrives a little late, and the maximum volume is limited"
+msgstr "Hljóðið berst aðeins seint og hámarkshljóðstyrkur er takmarkaður"
+
+msgid "The sound may be a little out of sync between them."
+msgstr "Hljóðið getur verið aðeins ósamstillt á milli þeirra."
+
+msgid "Play on {count}"
+msgid_plural "Play on {count}"
+msgstr[0] "Spila á {count}"
+msgstr[1] "Spila á {count}"
+
+msgid "Playing on:"
+msgstr "Spilast á:"
+
+msgid "Details"
+msgstr "Nánar"
+
+msgid "Show the analyzer's details: dB, ruler and frequencies"
+msgstr "Sýna nánari upplýsingar greiningartækisins: dB, kvarða og tíðnir"
+
+msgid "Hide the analyzer's details"
+msgstr "Fela nánari upplýsingar greiningartækisins"
+
+msgid "Too loud: it may distort."
+msgstr "Of hátt: hljóðið getur bjagast."
+
+msgid "Turn it down here and up on the receiver or the speaker."
+msgstr "Lækkaðu hér og hækkaðu á magnaranum eða hátalaranum."
+
+msgid "{list} and {last}"
+msgstr "{list} og {last}"
+
+msgid "Where the sound plays"
+msgstr "Hvar hljóðið spilast"
+
+msgid "Playing on {count} place"
+msgid_plural "Playing on {count} places"
+msgstr[0] "Spilast á {count} stað"
+msgstr[1] "Spilast á {count} stöðum"
+
+msgid "{places}, at the same time"
+msgstr "{places}, samtímis"
+
+msgid "Now / Peak"
+msgstr "Núna / Toppur"
+
+msgid "Now {now} dB, peak {peak} dB"
+msgstr "Núna {now} dB, toppur {peak} dB"
+
+msgid "Show the volume"
+msgstr "Sýna hljóðstyrkinn"
+
+msgid "Check the sound card"
+msgstr "Athuga hljóðkortið"
+
+msgid "Receiver formats and speaker test, in Sound outputs"
+msgstr "Snið magnara og hátalarapróf, í hlutanum Hljóðúttök"
+
+msgid "Type of sound"
+msgstr "Tegund hljóðs"
+
+msgid "Adjust to my taste"
+msgstr "Laga að mínum smekk"
+
+msgid "Sound outputs"
+msgstr "Hljóðúttök"
+
+msgid "{count} place"
+msgid_plural "{count} places"
+msgstr[0] "{count} staður"
+msgstr[1] "{count} staðir"
+
+msgid "More bass, clear voices and steady volume"
+msgstr "Meiri bassi, skýrar raddir og stöðugur hljóðstyrkur"
+
+msgid "Bass, clarity, equalizer, profiles and more options"
+msgstr "Bassi, skýrleiki, tónjafnari, forstillingar og fleiri valkostir"
+
+msgid "Six points, from 100 Hz to 12 kHz"
+msgstr "Sex punktar, frá 100 Hz upp í 12 kHz"
+
+msgid "Bass boost, clarity, stereo, depth and protection"
+msgstr "Bassaaukning, skýrleiki, steríó, dýpt og vörn"
+
+msgid ""
+"Each side's volume, connector, sync with the picture, formats, and the "
+"corrections of headphones and hearing"
+msgstr ""
+"Hljóðstyrkur hvorrar hliðar, tengi, samstilling við mynd, snið og "
+"leiðréttingar fyrir heyrnartól og heyrn"
+
+msgid "More options"
+msgstr "Fleiri valkostir"
+
+msgid "Echo removal could not start."
+msgstr "Ekki tókst að ræsa bergmálseyðingu."
+
+msgid "Stopped working: use Try again above"
+msgstr "Hætti að virka: notaðu Reyna aftur hér fyrir ofan"
+
+msgid "Choose the type: speakers, headphones, TV…"
+msgstr "Veldu tegundina: hátalarar, heyrnartól, sjónvarp…"
+
+msgid ""
+"Devices exist, but none is chosen, so a program asking for the speakers is "
+"given nothing. Choose one in Listen."
+msgstr ""
+"Tæki eru til, en ekkert er valið, svo forrit sem biður um hátalarana fær "
+"ekkert. Veldu eitt á síðunni Hlusta."
+
+msgid "Choose an output"
+msgstr "Veldu úttak"
+
+msgid ""
+"A program remembers where it was last playing, even after that device is "
+"gone. Listen sets the usual device; Programs sets the exception."
+msgstr ""
+"Forrit man hvar það spilaði síðast, jafnvel eftir að tækið er horfið. Hlusta"
+" ákveður venjulega tækið; Forrit ákveður undantekninguna."
+
+msgid ""
+"Some recordings are simply quiet, and some devices are. The volume in Listen"
+" goes past 100% for those, at the cost of distortion at the top."
+msgstr ""
+"Sumar upptökur eru einfaldlega lágværar, og sum tæki líka. Hljóðstyrkurinn á"
+" síðunni Hlusta fer yfir 100% fyrir slík tilvik, á kostnað bjögunar efst."
+
+msgid "Analyzer of the sound that plays"
+msgstr "Greiningartæki fyrir hljóðið sem spilast"
+
+# === Falar ===
+msgid "You speak through this microphone"
+msgstr "Þú talar í gegnum þennan hljóðnema"
+
+msgid "You speak through this microphone · {model}"
+msgstr "Þú talar í gegnum þennan hljóðnema · {model}"
+
+msgid "Adjust each microphone…"
+msgstr "Stilla hvern hljóðnema…"
+
+msgid "Microphone in use"
+msgstr "Hljóðnemi í notkun"
+
+msgid "Analyzer of the microphone's sound"
+msgstr "Greiningartæki fyrir hljóð hljóðnemans"
+
+msgid "Adjust volume for my voice"
+msgstr "Stilla hljóðstyrk fyrir röddina mína"
+
+msgid "Voice cleaning"
+msgstr "Raddhreinsun"
+
+msgid "Noise filter quality"
+msgstr "Gæði suðsíu"
+
+msgid "Noise filter intensity"
+msgstr "Styrkleiki suðsíu"
+
+msgid "Which to choose?"
+msgstr "Hvort á að velja?"
+
+msgid "fast, removes common noise."
+msgstr "hraðvirkt, fjarlægir algengt suð."
+
+msgid "removes more, uses more of the computer."
+msgstr "fjarlægir meira, notar meira af tölvunni."
+
+msgid "Technical details"
+msgstr "Tæknilegar upplýsingar"
+
+msgid "Remove echo"
+msgstr "Fjarlægja bergmál"
+
+msgid "Only for {device}, which has filters of its own"
+msgstr "Aðeins fyrir {device}, sem er með eigin síur"
+
+msgid ""
+"When to remove the echo, silence when I'm not speaking, even out loud and "
+"quiet speech, and each microphone"
+msgstr ""
+"Hvenær á að fjarlægja bergmál, þögn þegar ég tala ekki, jöfnun á háværu og "
+"lágu tali, og hver hljóðnemi"
+
+msgid "Your voice as it is"
+msgstr "Röddin þín eins og hún er"
+
+msgid "More body and brightness, as on the radio"
+msgstr "Meiri fylling og birta, eins og í útvarpi"
+
+msgid "Adjusted by you in the bands below"
+msgstr "Stillt af þér á tíðnisviðunum hér fyrir neðan"
+
+msgid "Even out loud and quiet speech"
+msgstr "Jafna hávært og lágt tal"
+
+msgid "Silence when I'm not speaking"
+msgstr "Þögn þegar ég tala ekki"
+
+msgid "When to remove the echo"
+msgstr "Hvenær á að fjarlægja bergmál"
+
+msgid ""
+"Automatic removes it when the microphone can hear the speakers, not with "
+"headphones"
+msgstr ""
+"Með Sjálfvirkt er það fjarlægt þegar hljóðneminn heyrir í hátölurunum, en "
+"ekki með heyrnartólum"
+
+msgid "Every microphone"
+msgstr "Allir hljóðnemar"
+
+msgid ""
+"Each microphone's volume, connector, volume for your voice and own filters, "
+"and the sound that plays, for recording"
+msgstr ""
+"Hljóðstyrkur hvers hljóðnema, tengi, hljóðstyrkur fyrir röddina þína og "
+"eigin síur, og hljóðið sem spilast, til upptöku"
+
+msgid "Playing"
+msgstr "Spilar"
+
+msgid "Recording"
+msgstr "Tekur upp"
+
+msgid "Silent"
+msgstr "Hljóðlaust"
+
+msgid "Computer alerts"
+msgstr "Viðvörunarhljóð tölvunnar"
+
+msgid "Alerts and notifications"
+msgstr "Viðvaranir og tilkynningar"
+
+msgid "Open: {name}"
+msgstr "Opna: {name}"
+
+msgid "Collapse: {name}"
+msgstr "Fella saman: {name}"
+
+msgid "Playing on: {device}"
+msgstr "Spilast á: {device}"
+
+msgid "Change where {program} plays"
+msgstr "Breyta hvar {program} spilar"
+
+msgid "Removes noise and background music · Voice filter"
+msgstr "Fjarlægir suð og bakgrunnstónlist · Raddsía"
+
+msgid "Turn on every time in this program"
+msgstr "Kveikja í hvert skipti í þessu forriti"
+
+msgid "Clears the voice every time it plays"
+msgstr "Skýrir röddina í hvert skipti sem það spilar"
+
+msgid "Record from: {device}"
+msgstr "Taka upp með: {device}"
+
+msgid "Volume of this recording · How much {program} hears of what plays"
+msgstr ""
+"Hljóðstyrkur þessarar upptöku · Hve mikið {program} heyrir af því sem "
+"spilast"
+
+msgid "Volume of this recording · How much {program} hears of you"
+msgstr "Hljóðstyrkur þessarar upptöku · Hve mikið {program} heyrir í þér"
+
+msgid ""
+"Programs show here when they play or record sound, each with its volume and "
+"where it plays."
+msgstr ""
+"Forrit birtast hér þegar þau spila eða taka upp hljóð, hvert með sinn "
+"hljóðstyrk og hvar það spilar."
+
+#, rust-format
+msgid "{count} recording"
+msgid_plural "{count} recording"
+msgstr[0] "{count} tekur upp"
+msgstr[1] "{count} taka upp"
+
+msgid "Only my voice"
+msgstr "Aðeins mín rödd"
+
+msgid "experimental"
+msgstr "á tilraunastigi"
+
+msgid "Keeps only your voice: other voices near you and the TV are removed."
+msgstr ""
+"Heldur aðeins eftir röddinni þinni: aðrar raddir nálægt þér og sjónvarpið "
+"eru fjarlægð."
+
+msgid "Record again"
+msgstr "Taka upp aftur"
+
+msgid "Record your voice again"
+msgstr "Taka röddina þína upp aftur"
+
+msgid "Delete my voice"
+msgstr "Eyða röddinni minni"
+
+msgid "Delete the recording of your voice"
+msgstr "Eyða upptökunni af röddinni þinni"
+
+msgid "The check stopped unexpectedly"
+msgstr "Athugunin stöðvaðist óvænt"
+
+msgid "Could not check this computer: {cause}"
+msgstr "Ekki tókst að athuga þessa tölvu: {cause}"
+
+msgid "Not installed"
+msgstr "Ekki uppsett"
+
+msgid "Could not measure this computer: {error}"
+msgstr "Ekki tókst að mæla þessa tölvu: {error}"
+
+msgid "This computer cannot use this without delaying the sound"
+msgstr "Þessi tölva getur ekki notað þetta án þess að seinka hljóðinu"
+
+msgid "Only my voice: {reason}."
+msgstr "Aðeins mín rödd: {reason}."
+
+msgid "Could not use Only my voice"
+msgstr "Ekki tókst að nota Aðeins mín rödd"
+
+msgid "Record your voice"
+msgstr "Taka upp röddina þína"
+
+msgid ""
+"BigSound learns your voice to remove the others. Read aloud, alone, for "
+"about 8 seconds."
+msgstr ""
+"BigSound lærir á röddina þína til að fjarlægja hinar. Lestu upphátt, án "
+"annarra í kring, í um 8 sekúndur."
+
+msgid ""
+"“Today is a beautiful day. I will read this text calmly, in my usual voice, "
+"so the computer learns how I speak.”"
+msgstr ""
+"„Í dag er fallegur dagur. Ég les þennan texta í rólegheitum, með minni "
+"venjulegu rödd, svo tölvan læri hvernig ég tala.“"
+
+msgid "Waiting for your voice"
+msgstr "Bíð eftir röddinni þinni"
+
+msgid "Level of your voice"
+msgstr "Hljóðstig raddarinnar þinnar"
+
+msgid "Recorded voice"
+msgstr "Hljóðrituð rödd"
+
+msgid "Getting the microphone ready…"
+msgstr "Geri hljóðnemann tilbúinn…"
+
+msgid "Your voice was recorded"
+msgstr "Röddin þín var tekin upp"
+
+msgid ""
+"From now on, only your voice gets through. The recording stays on this "
+"computer only."
+msgstr ""
+"Héðan í frá kemst aðeins röddin þín í gegn. Upptakan er aðeins geymd á "
+"þessari tölvu."
+
+msgid "Use"
+msgstr "Nota"
+
+msgid "Use Only my voice"
+msgstr "Nota Aðeins mín rödd"
+
+msgid "Your voice was not recorded"
+msgstr "Röddin þín var ekki tekin upp"
+
+msgid "Speak a little louder"
+msgstr "Talaðu aðeins hærra"
+
+msgid "Listening to your voice…"
+msgstr "Hlusta á röddina þína…"
+
+msgid ""
+"BigSound heard too little of your voice. Read the text aloud, close to the "
+"microphone, and try again."
+msgstr ""
+"BigSound heyrði of lítið af röddinni þinni. Lestu textann upphátt, nálægt "
+"hljóðnemanum, og reyndu aftur."
+
+msgid "Something went wrong while recording your voice."
+msgstr "Eitthvað fór úrskeiðis við upptöku raddarinnar þinnar."
+
+msgid "Delete your voice?"
+msgstr "Eyða röddinni þinni?"
+
+msgid "Only my voice turns off. To use it again, record your voice once more."
+msgstr ""
+"Slökkt verður á Aðeins mín rödd. Til að nota það aftur þarftu að taka "
+"röddina þína upp á ný."
+
+msgid "The deletion stopped unexpectedly"
+msgstr "Eyðingin stöðvaðist óvænt"
+
+msgid "Could not delete your voice"
+msgstr "Ekki tókst að eyða röddinni þinni"
+
+msgctxt "voice print"
+msgid "Delete"
+msgstr "Eyða"
+
+msgid "Other voices get through: no voice is recorded for Only my voice."
+msgstr ""
+"Aðrar raddir komast í gegn: engin rödd hefur verið tekin upp fyrir Aðeins "
+"mín rödd."
+
+msgid ""
+"Other voices get through: Only my voice is not installed (the voxlock-native"
+" package)."
+msgstr ""
+"Aðrar raddir komast í gegn: Aðeins mín rödd er ekki uppsett (pakkinn "
+"voxlock-native)."
+
+msgid "Other voices get through: {reason}"
+msgstr "Aðrar raddir komast í gegn: {reason}"
+
+msgctxt "thousands separator"
+msgid ","
+msgstr "."
+
+msgid "[IP removed]"
+msgstr "[IP fjarlægt]"
+
+msgid "[MAC removed]"
+msgstr "[MAC fjarlægt]"
+
+msgid "[computer]"
+msgstr "[tölva]"
+
+msgid "[user]"
+msgstr "[notandi]"
+
+msgid "[serial number removed]"
+msgstr "[raðnúmer fjarlægt]"
+
+msgid "Devices: the sound service did not answer"
+msgstr "Tæki: hljóðþjónustan svaraði ekki"
+
+msgid "none"
+msgstr "ekkert"
+
+msgid "Default output: {device}"
+msgstr "Sjálfgefið úttak: {device}"
+
+msgid "Default input: {device}"
+msgstr "Sjálfgefið inntak: {device}"
+
+msgid "{card}, mode \"{mode}\""
+msgstr "{card}, hamur „{mode}“"
+
+msgid "Rate {rate} Hz, quantum {quantum}"
+msgstr "Sýnatökutíðni {rate} Hz, quantum {quantum}"
+
+msgid "unknown"
+msgstr "óþekkt"
+
+msgid "System"
+msgstr "Kerfi"
+
+msgid "{system}, kernel {kernel}"
+msgstr "{system}, kjarni {kernel}"
+
+msgid "Points with a problem: none"
+msgstr "Atriði með vandamál: engin"
+
+msgid "Points with a problem"
+msgstr "Atriði með vandamál"
+
+msgid "Units"
+msgstr "Systemd-einingar"
+
+msgid "Units: systemd did not say"
+msgstr "Systemd-einingar: systemd gaf ekkert upp"
+
+msgid "Units: could not be read ({cause})"
+msgstr "Systemd-einingar: ekki tókst að lesa ({cause})"
+
+msgid "BigSound plugin faults: none"
+msgstr "Villur í viðbótum BigSound: engar"
+
+msgid "BigSound plugin faults"
+msgstr "Villur í viðbótum BigSound"
+
+msgid "This session's journal: no warning or error"
+msgstr "Atvikaskrá þessarar setu: engin viðvörun eða villa"
+
+msgid "This session's journal: could not be read ({cause})"
+msgstr "Atvikaskrá þessarar setu: ekki tókst að lesa ({cause})"
+
+msgid ""
+"Analyze this and suggest solutions step by step. I am not technical: say "
+"what to click or type at each step."
+msgstr ""
+"Greindu þetta og stingdu upp á lausnum skref fyrir skref. Ég kann lítið á "
+"tækni: segðu hvað ég á að smella á eða slá inn í hverju skrefi."
+
+msgid "What I notice: {symptom}."
+msgstr "Það sem ég tek eftir: {symptom}."
+
+msgid "Preparing the text…"
+msgstr "Undirbý textann…"
+
+msgid "Text for the AI assistant"
+msgstr "Texti fyrir gervigreindaraðstoð"
+
+msgid ""
+"Paste this text into an AI site to get suggestions. Check it first: this is "
+"exactly what will be copied."
+msgstr ""
+"Límdu þennan texta inn á gervigreindarvef til að fá tillögur. Athugaðu hann "
+"fyrst: þetta er nákvæmlega það sem verður afritað."
+
+msgid ""
+"Removed: IP and MAC addresses, the computer's and the user's name, the home "
+"folder (it became ~), serial numbers."
+msgstr ""
+"Fjarlægt: IP- og MAC-vistföng, heiti tölvunnar og notandans, heimamappan "
+"(hún varð ~), raðnúmer."
+
+msgid "it did not answer in time"
+msgstr "það svaraði ekki í tæka tíð"
+
+msgid "The text could not be prepared."
+msgstr "Ekki tókst að undirbúa textann."
+
+msgid "Copy for an AI assistant"
+msgstr "Afrita fyrir gervigreindaraðstoð"
+
+msgid "This session's journal, warnings and errors (last {count} line)"
+msgid_plural ""
+"This session's journal, warnings and errors (last {count} lines)"
+msgstr[0] ""
+"Atvikaskrá þessarar setu, viðvaranir og villur (síðasta {count} lína)"
+msgstr[1] ""
+"Atvikaskrá þessarar setu, viðvaranir og villur (síðustu {count} línur)"
+
+msgid "{count} character · fits in a conversation"
+msgid_plural "{count} characters · fits in a conversation"
+msgstr[0] "{count} stafur · passar í samtal"
+msgstr[1] "{count} stafir · passar í samtal"
+
+msgid "The sound stutters or takes a moment to start"
+msgstr "Hljóðið hikstar eða er lengi að byrja"
+
+msgid "I hear from one side only"
+msgstr "Ég heyri aðeins öðrum megin"
+
+msgid "The Bluetooth headphones sound bad"
+msgstr "Bluetooth-heyrnartólin hljóma illa"
+
+msgid "The TV or the monitor (HDMI) does not appear"
+msgstr "Sjónvarpið eða skjárinn (HDMI) birtist ekki"
+
+msgid "The sound stopped after suspending the computer"
+msgstr "Hljóðið hætti eftir að tölvan fór í biðstöðu"
+
+msgid "See where the sound plays and the volume"
+msgstr "Sjá hvar hljóðið spilast og hljóðstyrkinn"
+
+msgid "Opens Listen: the place, the volume and the mute"
+msgstr "Opnar Hlusta: staðinn, hljóðstyrkinn og þöggunina"
+
+msgid "See the microphone in Speak"
+msgstr "Sjá hljóðnemann á síðunni Tala"
+
+msgid "Which microphone is in use, the volume and the mute"
+msgstr "Hvaða hljóðnemi er í notkun, hljóðstyrkurinn og þöggunin"
+
+msgid "Play the same sound on both sides"
+msgstr "Spila sama hljóðið á báðum hliðum"
+
+msgid "Opens Devices at that setting"
+msgstr "Opnar Tæki við þá stillingu"
+
+msgid "See the program in Programs"
+msgstr "Sjá forritið á síðunni Forrit"
+
+msgid "Opens its row, with the volume and where it plays"
+msgstr "Opnar línu þess, með hljóðstyrknum og hvar það spilar"
+
+msgid "See the headphones' mode in Devices"
+msgstr "Sjá ham heyrnartólanna á síðunni Tæki"
+
+msgid "Listening only has the best sound"
+msgstr "Aðeins hlusta gefur besta hljóðið"
+
+msgid "See the card's mode in Devices"
+msgstr "Sjá ham kortsins á síðunni Tæki"
+
+msgid "The TV needs a mode with HDMI"
+msgstr "Sjónvarpið þarf ham með HDMI"
+
+msgid "Restart"
+msgstr "Endurræsa"
+
+msgid "Restarted"
+msgstr "Endurræst"
+
+msgid "The sound service restarted"
+msgstr "Hljóðþjónustan var endurræst"
+
+msgid "Programs stop playing for a moment"
+msgstr "Forrit hætta að spila í smástund"
+
+msgid "Use headphones"
+msgstr "Nota heyrnartól"
+
+msgid "Adjust"
+msgstr "Stilla"
+
+msgid "BigSound listens to you and sets the microphone's volume"
+msgstr "BigSound hlustar á þig og stillir hljóðstyrk hljóðnemans"
+
+msgid "Plays a short sound on {device}"
+msgstr "Spilar stutt hljóð á {device}"
+
+msgid "None of this solved it?"
+msgstr "Leysti ekkert af þessu vandann?"
+
+msgid "Ask an AI for help"
+msgstr "Biðja gervigreind um hjálp"
+
+msgid "BigSound saw WirePlumber go down {count} time in the last minute."
+msgid_plural ""
+"BigSound saw WirePlumber go down {count} times in the last minute."
+msgstr[0] "BigSound sá WirePlumber hrynja {count} sinni á síðustu mínútu."
+msgstr[1] "BigSound sá WirePlumber hrynja {count} sinnum á síðustu mínútu."
+
+msgid ""
+"Pick what you notice. What BigSound detects by itself already shows on Home."
+msgstr ""
+"Veldu það sem þú tekur eftir. Það sem BigSound greinir sjálft birtist þegar "
+"á síðunni Heim."
+
+msgid "Leave what usually fails playing. BigSound measures for 5 seconds."
+msgstr "Láttu spila það sem venjulega bilar. BigSound mælir í 5 sekúndur."
+
+msgid "Measure 5 seconds"
+msgstr "Mæla í 5 sekúndur"
+
+msgid "Make the sound steadier (with a little delay)"
+msgstr "Gera hljóðið stöðugra (með smá seinkun)"
+
+msgid "More buffer"
+msgstr "Stærra biðminni"
+
+msgid "Do not let the speaker switch itself off"
+msgstr "Ekki leyfa hátalaranum að slökkva á sér"
+
+msgid "Keeps {device} on between one sound and the next"
+msgstr "Heldur kveikt á {device} á milli hljóða"
+
+msgid "Support report"
+msgstr "Stuðningsskýrsla"
+
+msgid "Copy the report"
+msgstr "Afrita skýrsluna"
+
+msgid ""
+"Copy it and send it to whoever is helping you. Addresses, names and serial "
+"numbers leave before it is copied."
+msgstr ""
+"Afritaðu hana og sendu þeim sem hjálpar þér. Vistföng, heiti og raðnúmer eru"
+" fjarlægð áður en hún er afrituð."
+
+msgid "Each path, from the program to the speaker or the headphones"
+msgstr "Hver leið, frá forritinu til hátalarans eða heyrnartólanna"
+
+msgid "None now"
+msgstr "Engar núna"
+
+msgid "Versions, modules and original messages"
+msgstr "Útgáfur, einingar og upprunaleg skilaboð"
+
+msgid "No one to help right now?"
+msgstr "Enginn til að hjálpa núna?"
+
+msgid "Ask an AI for help, with a summary without personal data"
+msgstr "Biðja gervigreind um hjálp, með samantekt án persónuupplýsinga"
+
+msgid "Text of the support report"
+msgstr "Texti stuðningsskýrslunnar"
+
+msgid "this session could not be read"
+msgstr "ekki tókst að lesa þessa setu"
+
+msgid "{count} rule"
+msgid_plural "{count} rules"
+msgstr[0] "{count} regla"
+msgstr[1] "{count} reglur"
+
+msgid "Remove noise, Light"
+msgstr "Fjarlægja suð, Létt"
+
+msgid "Remove noise, High quality"
+msgstr "Fjarlægja suð, Mikil gæði"
+
+msgid "localai-org; GTCRN architecture by Xiaobin Rong and colleagues"
+msgstr "localai-org; GTCRN-högun eftir Xiaobin Rong og samstarfsfólk"
+
+msgid "Only my voice, when its optional package is installed"
+msgstr "Aðeins mín rödd, þegar valfrjáls pakki þess er uppsettur"
+
+msgid "Engines that run the models"
+msgstr "Vélar sem keyra líkönin"
+
+msgid "Psychoacoustic bass synthesis (BigBass)"
+msgstr "Sálhljóðfræðileg bassasmíð (BigBass)"
+
+msgid "Exciter topology (BigClarity)"
+msgstr "Exciter-högun (BigClarity)"
+
+msgid "Stereo crossfeed (BigCross)"
+msgstr "Steríó-krossblöndun (BigCross)"
+
+msgid "RBJ biquad cookbook (all filters)"
+msgstr "RBJ biquad cookbook (allar síur)"
+
+msgid ""
+"The voice cleaning uses models created and published by the projects in the "
+"credits. Thank you to those who made them."
+msgstr ""
+"Raddhreinsunin notar líkön sem verkefnin á þakkarlistanum bjuggu til og gáfu"
+" út. Takk til þeirra sem gerðu þau."
+
+msgid "Voice filters"
+msgstr "Raddsíur"
+
+msgid "Head measurements"
+msgstr "Höfuðmælingar"
+
+msgid "Sound server"
+msgstr "Hljóðþjónn"
+
+msgid "Transforms"
+msgstr "Ummyndanir"
+
+msgctxt "card mode"
+msgid "Off"
+msgstr "Slökkt"
+
+msgctxt "card mode"
+msgid "Headphones"
+msgstr "Heyrnartól"
+
+msgctxt "card mode"
+msgid "Sound"
+msgstr "Hljóð"
+
+msgctxt "card mode"
+msgid "Stereo"
+msgstr "Steríó"
+
+msgid "Stereo, output {number}"
+msgstr "Steríó, úttak {number}"
+
+msgid "{channels} surround"
+msgstr "{channels} umhverfishljóð"
+
+msgid "{channels} surround, output {number}"
+msgstr "{channels} umhverfishljóð, úttak {number}"
+
+msgid "{channels} surround for a receiver"
+msgstr "{channels} umhverfishljóð fyrir magnara"
+
+msgid "{channels} surround for a receiver, other format"
+msgstr "{channels} umhverfishljóð fyrir magnara, annað snið"
+
+msgid "{channels} surround for a receiver, other format, output {number}"
+msgstr "{channels} umhverfishljóð fyrir magnara, annað snið, úttak {number}"
+
+msgid "Digital stereo output"
+msgstr "Stafrænt steríóúttak"
+
+msgid "Separate channels (advanced)"
+msgstr "Aðskildar rásir (ítarlegt)"
+
+msgid "For calls; the sound loses quality"
+msgstr "Fyrir símtöl; hljóðið tapar gæðum"
+
+msgid "This mode has no microphone: your voice does not reach calls."
+msgstr "Þessi hamur er ekki með hljóðnema: röddin þín berst ekki í símtöl."
+
+msgctxt "bluetooth codec"
+msgid "Best quality near the headphones; uses more battery"
+msgstr "Bestu gæði nálægt heyrnartólunum; notar meira af rafhlöðunni"
+
+msgctxt "bluetooth codec"
+msgid "Little delay, for games and videos"
+msgstr "Lítil seinkun, fyrir leiki og myndbönd"
+
+msgctxt "bluetooth codec"
+msgid "Little delay, plain sound"
+msgstr "Lítil seinkun, einfalt hljóð"
+
+msgctxt "bluetooth codec"
+msgid "Better than the standard one; some headphones fail"
+msgstr "Betra en staðlaða; sum heyrnartól ráða ekki við það"
+
+msgctxt "bluetooth codec"
+msgid "Voice in calls, good"
+msgstr "Rödd í símtölum, góð"
+
+msgctxt "bluetooth codec"
+msgid "Voice in calls, better"
+msgstr "Rödd í símtölum, betri"
+
+msgctxt "bluetooth codec"
+msgid "Voice in calls, basic"
+msgstr "Rödd í símtölum, grunngæði"
+
+msgid "Keep talking"
+msgstr "Haltu áfram að tala"
+
+msgid ""
+"The bar fills while you talk. Only your voice counts: the noise filter and "
+"the voice detector are on while the volume is set."
+msgstr ""
+"Stikan fyllist á meðan þú talar. Aðeins röddin þín telst með: suðsían og "
+"raddgreiningin eru virkar á meðan hljóðstyrkurinn er stilltur."
+
+msgid "Voice heard"
+msgstr "Rödd heyrðist"
+
+msgid "Setting the volume…"
+msgstr "Stilli hljóðstyrkinn…"
+
+msgctxt "volume"
+msgid "Muted"
+msgstr "Þaggað"
+
+msgid "Volume of {name}, in percent"
+msgstr "Hljóðstyrkur fyrir {name}, í prósentum"
+
+msgid "Fix the sync, in milliseconds"
+msgstr "Lagfæra samstillingu, í millisekúndum"
+
+msgid "degrees"
+msgstr "gráður"
+
+msgid "What Light and High quality are"
+msgstr "Hvað Létt og Mikil gæði eru"
+
+msgid ""
+"Light uses DeepFilterNet3 (about 40 ms of delay). High quality uses "
+"DPDFNet-2 at 48 kHz (about 60 ms; some 5 times the processing)."
+msgstr ""
+"Létt notar DeepFilterNet3 (um 40 ms seinkun). Mikil gæði nota DPDFNet-2 við "
+"48 kHz (um 60 ms; um 5 sinnum meiri vinnsla)."
+
+msgid "{program} is running"
+msgstr "{program} er í gangi"
+
+msgid ""
+"{program} also changes the sound of the system, so its effects add up with "
+"BigSound's and BigSound may not sound as you set it. Turn {program} off "
+"while you use BigSound, or remove it from the system."
+msgstr ""
+"{program} breytir líka hljóði kerfisins, svo áhrif þess bætast við áhrif "
+"BigSound og BigSound hljómar ef til vill ekki eins og þú stilltir það. "
+"Slökktu á {program} á meðan þú notar BigSound, eða fjarlægðu það úr kerfinu."
+
+msgid ""
+"{program} also changes the sound of the system, so its effects add up with "
+"BigSound's and BigSound may not sound as you set it. Turn {program} off "
+"while you use BigSound."
+msgstr ""
+"{program} breytir líka hljóði kerfisins, svo áhrif þess bætast við áhrif "
+"BigSound og BigSound hljómar ef til vill ekki eins og þú stilltir það. "
+"Slökktu á {program} á meðan þú notar BigSound."
+
+msgid "Don't warn again"
+msgstr "Ekki vara við aftur"
+
+msgid "Remove {program}"
+msgstr "Fjarlægja {program}"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Enhance the sound of your speakers and headphones"
+msgstr "Bætir hljóðið í hátölurum og heyrnartólum"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "BigSound improves the sound of the speakers or headphones chosen in the system sound menu and cleans the microphone: richer bass on small speakers, clearer treble, a wider or more natural stereo image, steadier playback, and a voice without background noise or echo before any program records it. Each kind of output device gets a profile tuned for it when you switch to it."
+msgstr "BigSound bætir hljóðið í hátölurunum eða heyrnartólunum sem eru valin í hljóðvalmynd kerfisins og hreinsar hljóðnemann: fyllri bassi í litlum hátölurum, skýrari diskant, breiðari eða eðlilegri steríómynd, stöðugri afspilun og rödd án bakgrunnssuðs eða bergmáls áður en nokkurt forrit tekur hana upp. Hver tegund úttakstækis fær forstillingu sem er sniðin að henni þegar þú skiptir yfir í hana."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Features:"
+msgstr "Eiginleikar:"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A home page that says whether the sound works and offers the fix when it does not"
+msgstr "Upphafssíða sem segir hvort hljóðið virkar og býður lausnina þegar það gerir það ekki"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Psychoacoustic bass, a treble exciter, stereo widening, headphone crossfeed and HRTF spatialization"
+msgstr "Sálhljóðfræðilegur bassi, diskantörvun, steríóbreikkun, krossblöndun fyrir heyrnartól og HRTF-rýmishljóð"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A six-band equalizer, headphone correction and a compressor with a true-peak limiter"
+msgstr "Tónjafnari með sex tíðnisviðum, heyrnartólaleiðrétting og þjappa með true-peak takmarkara"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "An automatic profile for laptop speakers, headphones, Bluetooth, TV and desktop speakers, or one you choose per device, and presets of your own"
+msgstr "Sjálfvirk forstilling fyrir fartölvuhátalara, heyrnartól, Bluetooth, sjónvörp og borðhátalara, eða ein sem þú velur fyrir hvert tæki, auk þinna eigin forstillinga"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Microphone noise removal and echo cancellation, and an optional filter that lets through only your recorded voice"
+msgstr "Suðeyðing og bergmálseyðing fyrir hljóðnemann, og valfrjáls sía sem hleypir aðeins hljóðritaðri rödd þinni í gegn"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Volume, output and voice cleanup for each program and browser tab"
+msgstr "Hljóðstyrkur, úttak og raddhreinsun fyrir hvert forrit og hvern vafraflipa"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A symptom guide and a summary without personal data to paste into an AI assistant"
+msgstr "Leiðarvísir eftir einkennum og samantekt án persónuupplýsinga til að líma inn í gervigreindaraðstoð"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Whether the sound works, with the output and the microphone in use"
+msgstr "Hvort hljóðið virkar, með úttakinu og hljóðnemanum í notkun"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Listening: the output in use, its profile and quick adjustments"
+msgstr "Hlusta: úttakið í notkun, forstilling þess og flýtistillingar"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Speaking: the microphone, its noise removal and echo cancellation"
+msgstr "Tala: hljóðneminn, suðeyðing hans og bergmálseyðing"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Programs playing and recording, each with its volume, device and voice highlighting"
+msgstr "Forrit sem spila og taka upp, hvert með sinn hljóðstyrk, tæki og raddáherslu"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A new window and a new icon, and no service of its own: WirePlumber loads the processing into each output."
+msgstr "Nýr gluggi og nýtt tákn, og engin sérstök þjónusta: WirePlumber hleður vinnslunni inn í hvert úttak."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Pages for listening, speaking, programs and devices, with a status card that says why there is no sound and how to fix it."
+msgstr "Síður til að hlusta og tala og fyrir forrit og tæki, með stöðuspjaldi sem segir hvers vegna ekkert hljóð heyrist og hvernig á að laga það."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Natural depth places the sound in front while keeping each side in its place; it is the default."
+msgstr "Dýptin Náttúrulegt setur hljóðið fyrir framan þig en heldur hvorri hlið á sínum stað; hún er sjálfgefin."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Each microphone runs its own filters: noise reduction, a voice print that keeps only your voice, a de-esser and echo cancellation."
+msgstr "Hver hljóðnemi keyrir sínar eigin síur: suðeyðingu, raddfar sem heldur aðeins eftir röddinni þinni, s-deyfi og bergmálseyðingu."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Headphone correction adjusted to each ear, or imported from an Equalizer APO file."
+msgstr "Heyrnartólaleiðrétting stillt fyrir hvort eyra eða flutt inn úr Equalizer APO-skrá."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Head models loaded from SOFA files, and sound played on several outputs at once."
+msgstr "Höfuðmælingar hlaðnar úr SOFA-skrám og hljóð spilað á mörgum úttökum í einu."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A support report in plain words, with fixes and a text ready for an AI assistant."
+msgstr "Stuðningsskýrsla á einföldu máli, með lagfæringum og texta tilbúnum fyrir gervigreindaraðstoð."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Processing follows the system when it switches outputs, and the daemon starts at login and on demand."
+msgstr "Vinnslan fylgir kerfinu þegar það skiptir um úttak og bakgrunnsferlið ræsist við innskráningu og eftir þörfum."

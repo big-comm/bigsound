@@ -26,6 +26,16 @@ else
 fi
 scripts/test-install.sh | tee "$evidence_dir/install.txt"
 msgfmt --check -o "$evidence_dir/pt_BR.mo" crates/gtk-app/po/pt_BR.po
+# Every catalog of the window ships, so each holds pt_BR's messages, all
+# translated and none fuzzy.
+for catalog in crates/gtk-app/po/*.po; do
+    msgfmt --check -o /dev/null "$catalog"
+    msgcmp --use-untranslated "$catalog" crates/gtk-app/po/pt_BR.po
+    if [[ -n $(msgattrib --untranslated "$catalog")$(msgattrib --only-fuzzy "$catalog") ]]; then
+        printf '%s: untranslated or fuzzy messages\n' "$catalog" >&2
+        exit 1
+    fi
+done
 # The Plasma applet and the microphone filter keep their own domain: every
 # catalog is checked alone, the reviewed ones in LINGUAS against the sources
 # too.
@@ -36,6 +46,10 @@ python3 scripts/microphone/validate-translations.py \
     --report "$evidence_dir/microphone-translations.json" >/dev/null
 desktop-file-validate crates/gtk-app/data/com.bigcommunity.BigSound.desktop
 appstreamcli validate --no-net crates/gtk-app/data/com.bigcommunity.BigSound.metainfo.xml
+# The listing as the package installs it, translated from the window's catalogs.
+msgfmt --xml --template=crates/gtk-app/data/com.bigcommunity.BigSound.metainfo.xml \
+    -d crates/gtk-app/po -o "$evidence_dir/com.bigcommunity.BigSound.metainfo.xml"
+appstreamcli validate --no-net "$evidence_dir/com.bigcommunity.BigSound.metainfo.xml"
 python3 -m pytest -q -p no:cacheprovider scripts/microphone/test_release_tools.py \
     | tee "$evidence_dir/microphone-release-tools.txt"
 if command -v lizard >/dev/null && command -v jscpd >/dev/null; then

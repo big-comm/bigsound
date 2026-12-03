@@ -1,0 +1,3466 @@
+# BigSound translation.
+# This file is distributed under the same license as BigSound.
+msgid ""
+msgstr ""
+"Project-Id-Version: bigsound\n"
+"Report-Msgid-Bugs-To: https://github.com/biglinux/bigsound/issues\n"
+"Language: ja\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Also changes everything below 100 Hz"
+msgstr "100 Hz未満の音もすべて変わります"
+
+msgid "Also changes everything above 12 kHz"
+msgstr "12 kHzを超える音もすべて変わります"
+
+msgid "Bass frequency"
+msgstr "低音の周波数"
+
+msgid ""
+"Where the speaker stops playing bass; below it the bass is recreated from "
+"harmonics"
+msgstr "スピーカーが低音を再生できなくなる周波数です。これより下の低音は倍音から再現されます"
+
+msgid "Clarity frequency"
+msgstr "明瞭度の周波数"
+
+msgid "From here up, treble harmonics add brightness"
+msgstr "ここから上は高音の倍音が明るさを加えます"
+
+msgid "Stereo width"
+msgstr "ステレオ幅"
+
+msgid "Opens the sides; 1.0 leaves it as it is. Raise it with care."
+msgstr "左右を広げます。1.0で元のままです。上げるときは慎重に。"
+
+msgid "Bass center"
+msgstr "低音のセンター"
+
+msgid "Below this frequency the bass stays in the center, without widening"
+msgstr "この周波数より下の低音は広げずに中央に保ちます"
+
+msgid "Input gain"
+msgstr "入力ゲイン"
+
+msgid "Volume before the protection; careful with distortion"
+msgstr "保護の前の音量です。歪みに注意してください"
+
+msgid "Output ceiling"
+msgstr "出力の上限"
+
+msgid "The highest level that reaches the output"
+msgstr "出力に届く最大レベル"
+
+msgid "Protection release"
+msgstr "保護のリリース"
+
+msgid "Shorter sounds denser and louder, longer sounds cleaner"
+msgstr "短いほど密度が高く大きな音に、長いほどクリーンな音になります"
+
+msgid "Flat"
+msgstr "フラット"
+
+msgid "From the optimization"
+msgstr "最適化に合わせる"
+
+msgid "Custom"
+msgstr "カスタム"
+
+msgid "Save as profile…"
+msgstr "プロファイルとして保存…"
+
+msgid "Bass boost"
+msgstr "低音ブースト"
+
+msgid "Filter original bass"
+msgstr "元の低音をカット"
+
+msgid "Removes the bass the speaker cannot play, after recreating it"
+msgstr "スピーカーで再生できない低音を、再現した後に取り除きます"
+
+msgid "Clarity"
+msgstr "明瞭度"
+
+msgid "Stereo"
+msgstr "ステレオ"
+
+msgid "Depth"
+msgstr "奥行き"
+
+msgid "Depth simulation (HRTF)"
+msgstr "奥行きシミュレーション（HRTF）"
+
+msgid "Own file: {name}"
+msgstr "独自のファイル：{name}"
+
+msgid "Load your head measurements (SOFA)…"
+msgstr "自分の頭部測定データ（SOFA）を読み込む…"
+
+msgid "Load your head measurements (SOFA)"
+msgstr "自分の頭部測定データ（SOFA）を読み込む"
+
+msgid "Head measurements (SOFA)"
+msgstr "頭部測定データ（SOFA）"
+
+msgid ""
+"“{file}” is not a file on this computer. Choose a head measurements file "
+"(SOFA) saved here."
+msgstr ""
+"「{file}」はこのコンピューター上のファイルではありません。このコンピューターに保存されている頭部測定データ（SOFA）ファイルを選択してください。"
+
+msgid "Preparing the depth simulation from “{file}”…"
+msgstr "「{file}」から奥行きシミュレーションを準備しています…"
+
+msgid "Your head measurements “{file}” in use"
+msgstr "自分の頭部測定データ「{file}」を使用中"
+
+msgid ""
+"Measurements used in Soft, Natural and Intense. Changing it pauses the sound"
+" for a moment."
+msgstr "「控えめ」「自然」「強め」で使われる測定データです。変更すると音が一瞬止まります。"
+
+msgid "Neumann KU100 (default)"
+msgstr "Neumann KU100（デフォルト）"
+
+msgid "Speaker angle"
+msgstr "スピーカーの角度"
+
+msgid ""
+"How far to each side of the front the virtual speakers stand: wider opens "
+"the stage. Changing it pauses the sound for a moment."
+msgstr "仮想スピーカーを正面から左右にどれだけ離して置くかです。広くするほど音場が広がります。変更すると音が一瞬止まります。"
+
+msgid "Speaker height"
+msgstr "スピーカーの高さ"
+
+msgid ""
+"How far above or below your ears the virtual speakers stand. Changing it "
+"pauses the sound for a moment."
+msgstr "仮想スピーカーを耳よりどれだけ上または下に置くかです。変更すると音が一瞬止まります。"
+
+msgid ""
+"Amount, speaker angle and height apply with Soft, Natural or Intense depth"
+msgstr "効果量、スピーカーの角度と高さは、奥行きが「控えめ」「自然」「強め」のときに適用されます"
+
+msgid "Loading the sound at the new angle"
+msgstr "新しい角度の音を読み込んでいます"
+
+msgid "Could not move the virtual speakers"
+msgstr "仮想スピーカーを移動できませんでした"
+
+msgid "Equalizer"
+msgstr "イコライザー"
+
+msgid "Raises or lowers what is already in the music, in six bands"
+msgstr "音楽にもともと含まれる音を6つの帯域で上げ下げします"
+
+msgid "Volume and protection"
+msgstr "音量と保護"
+
+msgid "Clipping protection"
+msgstr "クリッピング保護"
+
+msgid "Holds peaks before they distort"
+msgstr "歪む前にピークを抑えます"
+
+msgid ""
+"They apply to {device}. The groups follow the order the sound passes through"
+" them."
+msgstr "{device}に適用されます。各グループは音が通過する順に並んでいます。"
+
+msgid "Ceiling and release apply with the protection on"
+msgstr "上限とリリースは保護がオンのときに適用されます"
+
+msgid "Equalizer, {band}"
+msgstr "イコライザー、{band}"
+
+msgid "Adjust equalizer"
+msgstr "イコライザーを調整"
+
+msgid "Back to default"
+msgstr "デフォルトに戻す"
+
+msgid ""
+"The line shows how the sound comes out with the six bands together: as it "
+"is."
+msgstr "線は6つの帯域を合わせた音の出方を示しています：元のまま。"
+
+msgid ""
+"The line shows how the sound comes out with the six bands together: from "
+"{low} to {high}."
+msgstr "線は6つの帯域を合わせた音の出方を示しています：{low}から{high}まで。"
+
+msgid "Back to the equalizer of {target}"
+msgstr "{target}のイコライザーに戻す"
+
+msgid "Bluetooth headphones"
+msgstr "Bluetoothヘッドホン"
+
+msgid "Bluetooth speaker"
+msgstr "Bluetoothスピーカー"
+
+msgid "Bluetooth device"
+msgstr "Bluetoothデバイス"
+
+msgid "USB headset"
+msgstr "USBヘッドセット"
+
+msgid "Webcam"
+msgstr "Webカメラ"
+
+msgid "USB microphone"
+msgstr "USBマイク"
+
+msgid "TV or monitor"
+msgstr "テレビまたはモニター"
+
+msgid "{profile} (unavailable)"
+msgstr "{profile}（利用不可）"
+
+msgid "Mode of {card}"
+msgstr "{card}のモード"
+
+msgid "Wireless sound quality of {card}"
+msgstr "{card}のワイヤレス音質"
+
+msgid "Sound card mode"
+msgstr "サウンドカードのモード"
+
+msgid "The mode decides which outputs and inputs the card offers"
+msgstr "モードによって、カードが提供する出力と入力が決まります"
+
+msgid "Best sound, no microphone"
+msgstr "最高音質、マイクなし"
+
+msgid ""
+"This mode is not available now. Turn on the TV or the receiver and check the"
+" HDMI cable."
+msgstr "このモードは現在利用できません。テレビまたはレシーバーの電源を入れ、HDMIケーブルを確認してください。"
+
+msgid ""
+"This mode is not available now. Connect the headphones again, or choose "
+"another mode."
+msgstr "このモードは現在利用できません。ヘッドホンを接続し直すか、別のモードを選択してください。"
+
+msgid ""
+"This mode is not available now. Check that the cable is plugged in, or "
+"choose another mode."
+msgstr "このモードは現在利用できません。ケーブルが差し込まれているか確認するか、別のモードを選択してください。"
+
+msgid "Wireless sound quality (codec)"
+msgstr "ワイヤレス音質（コーデック）"
+
+msgid "When a program asks for it. Music loses quality while it records"
+msgstr "プログラムが要求したときにオンになります。録音中は音楽の音質が下がります"
+
+msgid ""
+"When a program asks for it, on every Bluetooth headset. Music loses quality "
+"while it records"
+msgstr "プログラムが要求したときに、すべてのBluetoothヘッドセットでオンになります。録音中は音楽の音質が下がります"
+
+msgid "Connect Bluetooth headphones…"
+msgstr "Bluetoothヘッドホンを接続…"
+
+msgid "Opens the system's Bluetooth"
+msgstr "システムのBluetooth設定を開きます"
+
+msgid "Could not open the Bluetooth settings"
+msgstr "Bluetooth設定を開けませんでした"
+
+msgid "No sound device"
+msgstr "サウンドデバイスがありません"
+
+msgid ""
+"The computer found no sound card, speaker or headphones. Connect speakers, "
+"headphones or Bluetooth headphones."
+msgstr "サウンドカード、スピーカー、ヘッドホンが見つかりません。スピーカー、ヘッドホン、またはBluetoothヘッドホンを接続してください。"
+
+msgid "None connected"
+msgstr "接続なし"
+
+#, rust-format
+msgid "{count} connected"
+msgid_plural "{count} connected"
+msgstr[0] "{count}台接続中"
+
+msgid "All outputs in mono"
+msgstr "すべての出力をモノラルに"
+
+msgid ""
+"Both sides play the same sound; useful for whoever hears with one ear only"
+msgstr "左右から同じ音が出ます。片耳でしか聞こえない方に便利です"
+
+msgid "Turn on the headset's microphone by itself"
+msgstr "ヘッドセットのマイクを自動でオンにする"
+
+msgid "The sound service is not answering. BigSound tries again on its own."
+msgstr "サウンドサービスが応答していません。BigSoundが自動的に再試行します。"
+
+# === State ===
+msgid "Reading BigSound's settings"
+msgstr "BigSoundの設定を読み込んでいます"
+
+msgid "Could not read BigSound's settings"
+msgstr "BigSoundの設定を読み込めませんでした"
+
+msgid "BigSound could not read its settings."
+msgstr "BigSoundが自身の設定を読み込めませんでした。"
+
+msgid "BigSound reads its settings and the sound service to adjust the sound."
+msgstr "BigSoundは設定とサウンドサービスを読み取って音を調整します。"
+
+msgid "Try again"
+msgstr "再試行"
+
+msgid "BigSound has not finished the earlier changes. Try again once it does."
+msgstr "BigSoundは前の変更をまだ完了していません。完了してからもう一度お試しください。"
+
+msgid ""
+"No sound card or Bluetooth device is in use: the system output is something "
+"else, so nothing changed."
+msgstr "使用中のサウンドカードやBluetoothデバイスがありません。システムの出力が別のものになっているため、何も変更されていません。"
+
+msgid ""
+"The sound service is not running BigSound's configuration, so nothing "
+"changed. Restart the sound service to load it."
+msgstr ""
+"サウンドサービスがBigSoundの構成で動作していないため、何も変更されていません。構成を読み込むには、サウンドサービスを再起動してください。"
+
+msgid ""
+"{file} was saved by a newer BigSound, which this one does not change, so "
+"nothing changed."
+msgstr "{file}は新しいバージョンのBigSoundで保存されており、このBigSoundでは変更しないため、何も変更されていません。"
+
+msgid ""
+"Another program has been changing BigSound's settings for {seconds} seconds,"
+" so nothing changed. Try again."
+msgstr "別のプログラムが{seconds}秒間BigSoundの設定を変更し続けているため、何も変更されていません。もう一度お試しください。"
+
+msgid "Could not put the output back after the hearing test"
+msgstr "聴力テストの後、出力を元に戻せませんでした"
+
+msgid "No voice was heard while it listened"
+msgstr "聞き取り中に声が聞こえませんでした"
+
+msgid "playing it back ended unexpectedly"
+msgstr "再生が予期せず終了しました"
+
+msgid "The change is saved, but the microphones do not follow it yet."
+msgstr "変更は保存されましたが、マイクにはまだ反映されていません。"
+
+msgid "Stopped"
+msgstr "停止中"
+
+msgid ""
+"The sound service has not loaded BigSound's configuration, so no device is "
+"processed."
+msgstr "サウンドサービスがBigSoundの構成を読み込んでいないため、どのデバイスも処理されていません。"
+
+msgid "{modules} stopped working on a device: its sound plays without them."
+msgstr "あるデバイスで{modules}が動作を停止しました。そのデバイスの音はそれらの機能なしで再生されます。"
+
+msgid ""
+"Bass stopped working on a device: its sound plays without the recreated "
+"bass."
+msgstr "あるデバイスで低音が動作を停止しました。そのデバイスの音は再現された低音なしで再生されます。"
+
+msgid ""
+"Clarity stopped working on a device: its sound plays without the added "
+"brightness."
+msgstr "あるデバイスで明瞭度が動作を停止しました。そのデバイスの音は加えられた明るさなしで再生されます。"
+
+msgid ""
+"Stereo width stopped working on a device: its sound plays without widening."
+msgstr "あるデバイスでステレオ幅が動作を停止しました。そのデバイスの音は広がりなしで再生されます。"
+
+msgid "Depth stopped working on a device: its sound plays without depth."
+msgstr "あるデバイスで奥行きが動作を停止しました。そのデバイスの音は奥行きなしで再生されます。"
+
+msgid ""
+"The equalizer stopped working on a device: its sound plays without "
+"equalization."
+msgstr "あるデバイスでイコライザーが動作を停止しました。そのデバイスの音はイコライザーなしで再生されます。"
+
+msgid ""
+"Clipping protection stopped working on a device: its sound plays without "
+"protection."
+msgstr "あるデバイスでクリッピング保護が動作を停止しました。そのデバイスの音は保護なしで再生されます。"
+
+msgid ""
+"An enhancement stopped working on a device: its sound plays without it."
+msgstr "あるデバイスで音質向上機能の1つが動作を停止しました。そのデバイスの音はその機能なしで再生されます。"
+
+msgid ""
+"The noise filter stopped working on a microphone: it records without noise "
+"reduction."
+msgstr "あるマイクでノイズフィルターが動作を停止しました。ノイズ除去なしで録音されます。"
+
+msgid ""
+"Only my voice stopped working on a microphone: it records other voices too."
+msgstr "あるマイクで「自分の声だけ」が動作を停止しました。ほかの人の声も録音されます。"
+
+msgid ""
+"The microphone's clipping protection stopped working: the microphone records"
+" without protection."
+msgstr "マイクのクリッピング保護が動作を停止しました。マイクは保護なしで録音します。"
+
+msgid "Echo removal stopped working: the microphone records with its echo."
+msgstr "エコー除去が動作を停止しました。マイクはエコーを含んだまま録音します。"
+
+msgid ""
+"Softening harsh S sounds stopped working: the microphone records without it."
+msgstr "歯擦音の軽減が動作を停止しました。マイクはこの機能なしで録音します。"
+
+msgid "Noise filter"
+msgstr "ノイズフィルター"
+
+msgid "Microphone's clipping protection"
+msgstr "マイクのクリッピング保護"
+
+msgid "Echo removal"
+msgstr "エコー除去"
+
+msgid "One of the enhancements"
+msgstr "音質向上機能の1つ"
+
+msgid ""
+"{module} stopped working, so the device in use plays without BigSound's "
+"enhancements until you try again."
+msgstr "{module}が動作を停止したため、再試行するまで、使用中のデバイスはBigSoundの音質向上なしで再生します。"
+
+msgid ""
+"Only my voice stopped working, perhaps because this computer lacks the "
+"processing power for it, so the microphone records without its filters until"
+" you try again."
+msgstr ""
+"「自分の声だけ」が動作を停止しました。このコンピューターの処理能力が足りないのかもしれません。再試行するまで、マイクはフィルターなしで録音します。"
+
+msgid ""
+"Echo removal stopped working, so the microphone records with its echo until "
+"you try again."
+msgstr "エコー除去が動作を停止したため、再試行するまで、マイクはエコーを含んだまま録音します。"
+
+msgid ""
+"{module} stopped working, so the microphone records without its filters "
+"until you try again."
+msgstr "{module}が動作を停止したため、再試行するまで、マイクはフィルターなしで録音します。"
+
+msgid "hertz"
+msgstr "ヘルツ"
+
+msgid "kilohertz"
+msgstr "キロヘルツ"
+
+msgid "times"
+msgstr "倍"
+
+msgid "decibels"
+msgstr "デシベル"
+
+msgid "milliseconds"
+msgstr "ミリ秒"
+
+msgid "percent"
+msgstr "パーセント"
+
+msgctxt "decimal separator"
+msgid "."
+msgstr "."
+
+msgid "{title}: {value} of 100"
+msgstr "{title}：{value}/100"
+
+msgid "Optimization value: {value}"
+msgstr "最適化の値：{value}"
+
+msgid "{title}, in {unit}: {value}"
+msgstr "{title}（{unit}）：{value}"
+
+msgid "The maximum is {max}"
+msgstr "最大値は{max}です"
+
+msgid "The minimum is {min}"
+msgstr "最小値は{min}です"
+
+msgid "From {min} to {max}"
+msgstr "{min}から{max}まで"
+
+msgid "Click to type"
+msgstr "クリックして入力"
+
+msgid "Less"
+msgstr "減らす"
+
+msgid "More"
+msgstr "増やす"
+
+msgid "Bluetooth headphone microphone"
+msgstr "Bluetoothヘッドホンのマイク"
+
+msgid "BT headphones"
+msgstr "BTヘッドホン"
+
+msgid "BT speaker"
+msgstr "BTスピーカー"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "USB headset microphone"
+msgstr "USBヘッドセットのマイク"
+
+msgid "USB headphones"
+msgstr "USBヘッドホン"
+
+msgid "Webcam microphone"
+msgstr "Webカメラのマイク"
+
+msgid "USB mic."
+msgstr "USBマイク"
+
+msgid "Headphones on the microphone"
+msgstr "マイクに接続したヘッドホン"
+
+msgid "Microphone jack"
+msgstr "マイクのヘッドホン端子"
+
+msgid "USB sound card"
+msgstr "USBサウンドカード"
+
+msgid "USB"
+msgstr "USB"
+
+msgid "USB input"
+msgstr "USB入力"
+
+msgid "TV"
+msgstr "テレビ"
+
+msgid "Laptop speakers"
+msgstr "ノートパソコンのスピーカー"
+
+msgid "Laptop"
+msgstr "ノートパソコン"
+
+msgid "Headphones"
+msgstr "ヘッドホン"
+
+msgid "Speakers"
+msgstr "スピーカー"
+
+msgid "Internal microphone"
+msgstr "内蔵マイク"
+
+msgid "Internal mic."
+msgstr "内蔵マイク"
+
+msgid "Microphone"
+msgstr "マイク"
+
+msgid "More settings"
+msgstr "その他の設定"
+
+msgid "Connector"
+msgstr "コネクター"
+
+msgid "Decrease the delay"
+msgstr "遅延を減らす"
+
+msgid "Increase the delay"
+msgstr "遅延を増やす"
+
+msgid "Sync with the picture"
+msgstr "映像と同期"
+
+msgid "Delays or advances the sound to match the picture"
+msgstr "映像に合わせて音を遅らせたり早めたりします"
+
+msgid "Regular sound (PCM) always passes"
+msgstr "通常の音声（PCM）は常に通過します"
+
+msgid "Formats the receiver decodes"
+msgstr "レシーバーがデコードする形式"
+
+msgid "They pass straight to the receiver, without conversion"
+msgstr "変換せずにそのままレシーバーへ送られます"
+
+msgid "Looks like headphones?"
+msgstr "ヘッドホンですか？"
+
+msgid "Optimize for headphones"
+msgstr "ヘッドホン向けに最適化"
+
+msgid "{device}: optimized for headphones"
+msgstr "{device}：ヘッドホン向けに最適化済み"
+
+msgid "Use {device}"
+msgstr "{device}を使用"
+
+msgid "{connector} (nothing plugged in)"
+msgstr "{connector}（未接続）"
+
+msgid "Sync {device} with the picture, in milliseconds: {value}"
+msgstr "{device}の映像との同期（ミリ秒）：{value}"
+
+msgid "Formats {device} decodes"
+msgstr "{device}がデコードする形式"
+
+msgid "More settings of {device}"
+msgstr "{device}のその他の設定"
+
+msgid "{device} was recognized as a Bluetooth speaker."
+msgstr "{device}はBluetoothスピーカーとして認識されました。"
+
+msgid "Optimize {device} for headphones"
+msgstr "{device}をヘッドホン向けに最適化"
+
+msgid "Dismiss: {device} is not headphones"
+msgstr "閉じる：{device}はヘッドホンではありません"
+
+msgid "Choose it as the input of a program in Programs"
+msgstr "「プログラム」で、プログラムの入力として選択してください"
+
+msgid "Recorded now by {programs}"
+msgstr "現在{programs}が録音中"
+
+msgid "What plays on {device}"
+msgstr "{device}で再生される音"
+
+msgid "Play on"
+msgstr "再生先"
+
+msgid "Record from"
+msgstr "録音元"
+
+msgid "Output in use"
+msgstr "使用中の出力"
+
+msgid ""
+"Programs play on the device in use, unless you choose another in Programs"
+msgstr "「プログラム」で別のデバイスを選ばない限り、プログラムは使用中のデバイスで再生します"
+
+msgid ""
+"Programs record from the device in use, unless you choose another in "
+"Programs"
+msgstr "「プログラム」で別のデバイスを選ばない限り、プログラムは使用中のデバイスから録音します"
+
+msgid "The sound that plays, for recording"
+msgstr "録音用の再生音"
+
+msgid "To record it, choose the program's input in Programs"
+msgstr "録音するには、「プログラム」でそのプログラムの入力を選択してください"
+
+msgid ""
+"Programs such as OBS can record what plays on each output. Mute an output "
+"here so they record silence."
+msgstr "OBSなどのプログラムは、各出力で再生される音を録音できます。ここで出力をミュートすると、無音が録音されます。"
+
+msgid "No sound output"
+msgstr "サウンド出力がありません"
+
+msgid "No sound input"
+msgstr "サウンド入力がありません"
+
+msgid "No output"
+msgstr "出力なし"
+
+msgid "No input"
+msgstr "入力なし"
+
+msgid "{device} · muted"
+msgstr "{device} · ミュート中"
+
+msgid "Programs"
+msgstr "プログラム"
+
+msgid "Devices"
+msgstr "デバイス"
+
+# === Error messages ===
+msgid "Close"
+msgstr "閉じる"
+
+msgid "Could not apply the change"
+msgstr "変更を適用できませんでした"
+
+msgid "Could not optimize for headphones"
+msgstr "ヘッドホン向けに最適化できませんでした"
+
+msgid "{uri} is not a file on this computer."
+msgstr "{uri}はこのコンピューター上のファイルではありません。"
+
+msgid "Could not save the profile"
+msgstr "プロファイルを保存できませんでした"
+
+msgid "Could not rename the profile"
+msgstr "プロファイルの名前を変更できませんでした"
+
+msgid "Delete “{name}”?"
+msgstr "「{name}」を削除しますか？"
+
+msgid "Its settings are lost."
+msgstr "このプロファイルの設定は失われます。"
+
+msgid "Could not delete the profile"
+msgstr "プロファイルを削除できませんでした"
+
+msgid "Could not read “{file}”."
+msgstr "「{file}」を読み込めませんでした。"
+
+msgid "The name cannot have line breaks or tabs"
+msgstr "名前に改行やタブは使用できません"
+
+msgid "“{file}” is not a profile BigSound can use."
+msgstr "「{file}」はBigSoundで使用できるプロファイルではありません。"
+
+msgid "The file is damaged or is not a BigSound profile."
+msgstr "ファイルが破損しているか、BigSoundのプロファイルではありません。"
+
+msgid "The file was saved by a newer BigSound. Update BigSound to import it."
+msgstr "このファイルは新しいバージョンのBigSoundで保存されています。インポートするにはBigSoundを更新してください。"
+
+msgid "The file is larger than a BigSound profile can be."
+msgstr "ファイルがBigSoundのプロファイルとしては大きすぎます。"
+
+msgid "The file holds settings this BigSound cannot use."
+msgstr "このファイルには、このBigSoundでは使用できない設定が含まれています。"
+
+msgid "Could not import the profile"
+msgstr "プロファイルをインポートできませんでした"
+
+msgid "Could not export the profile"
+msgstr "プロファイルをエクスポートできませんでした"
+
+msgid "“{file}” is not a head measurements file (SOFA) BigSound can use."
+msgstr "「{file}」はBigSoundで使用できる頭部測定データ（SOFA）ファイルではありません。"
+
+msgid "Could not load the head measurements"
+msgstr "頭部測定データを読み込めませんでした"
+
+msgid ""
+"The sound service has not loaded BigSound's configuration, so the voice "
+"cannot be highlighted."
+msgstr "サウンドサービスがBigSoundの構成を読み込んでいないため、声を強調できません。"
+
+msgid ""
+"System-wide audio processing for BigCommunity. A Rust DSP chain runs inside "
+"the output device in use: bass and treble harmonics, stereo width, depth for"
+" speakers and headphones, a six-band equalizer and a peak limiter, tuned for"
+" laptop speakers, headphones, Bluetooth, TV and desktop speakers. It also "
+"cleans the voices of the programs you choose."
+msgstr ""
+"BigCommunityのためのシステム全体のオーディオ処理です。使用中の出力デバイス内でRust製のDSPチェーンが動作します：低音と高音の倍音、ステレオ幅、スピーカーとヘッドホン向けの奥行き、6バンドイコライザー、ピークリミッターを備え、ノートパソコンのスピーカー、ヘッドホン、Bluetooth、テレビ、デスクトップスピーカー向けに調整されています。選択したプログラムの声をクリーンにすることもできます。"
+
+# === About dialog credit section titles ===
+msgid "Sound processing techniques (DSP)"
+msgstr "音声処理技術（DSP）"
+
+msgid "Built on"
+msgstr "使用技術"
+
+msgid "Translation"
+msgstr "翻訳"
+
+msgid "Main menu"
+msgstr "メインメニュー"
+
+msgid "Advanced settings"
+msgstr "詳細設定"
+
+msgctxt "processing"
+msgid "Off"
+msgstr "オフ"
+
+#, rust-format
+msgid "{count} playing"
+msgid_plural "{count} playing"
+msgstr[0] "{count}件再生中"
+
+msgid "Left"
+msgstr "左"
+
+msgid "Right"
+msgstr "右"
+
+msgid "Front left"
+msgstr "フロント左"
+
+msgid "Front right"
+msgstr "フロント右"
+
+msgid "Center"
+msgstr "センター"
+
+msgid "Subwoofer"
+msgstr "サブウーファー"
+
+msgid "Rear left"
+msgstr "リア左"
+
+msgid "Rear right"
+msgstr "リア右"
+
+msgid "Rear center"
+msgstr "リアセンター"
+
+msgid "Side left"
+msgstr "サイド左"
+
+msgid "Side right"
+msgstr "サイド右"
+
+msgid "Mono"
+msgstr "モノラル"
+
+msgid "Channel {number}"
+msgstr "チャンネル{number}"
+
+msgid "Click to type · {decibels}"
+msgstr "クリックして入力 · {decibels}"
+
+msgid "In use"
+msgstr "使用中"
+
+msgid "Each side"
+msgstr "左右別"
+
+msgid "Volume of each side"
+msgstr "左右別の音量"
+
+msgid "Mute"
+msgstr "ミュート"
+
+msgid "One volume for each channel"
+msgstr "チャンネルごとに個別の音量"
+
+msgid "Above 100%, the sound may distort."
+msgstr "100%を超えると音が歪むことがあります。"
+
+msgid "Mute {name}"
+msgstr "{name}をミュート"
+
+msgid "Volume of each side of {name}"
+msgstr "{name}の左右別の音量"
+
+msgid "Channels of {name}"
+msgstr "{name}のチャンネル"
+
+msgid "Volume of {name}"
+msgstr "{name}の音量"
+
+msgid "Volume"
+msgstr "音量"
+
+msgid "Volume, in percent"
+msgstr "音量（パーセント）"
+
+msgid "Test"
+msgstr "テスト"
+
+msgid "Playing…"
+msgstr "再生中…"
+
+msgid "Play a test sound on this channel only"
+msgstr "このチャンネルだけでテスト音を再生します"
+
+msgid "{channel}: {name}"
+msgstr "{channel}：{name}"
+
+msgid "Test {channel} on {name}"
+msgstr "{name}の{channel}をテスト"
+
+msgid "Playing on {channel}"
+msgstr "{channel}で再生中"
+
+msgid "Rename…"
+msgstr "名前を変更…"
+
+msgid "Export…"
+msgstr "エクスポート…"
+
+msgid "Delete"
+msgstr "削除"
+
+msgid "Import profile…"
+msgstr "プロファイルをインポート…"
+
+msgid "Export profile…"
+msgstr "プロファイルをエクスポート…"
+
+# === Slider subtitles ===
+# === Tooltips ===
+msgid "About BigSound"
+msgstr "BigSoundについて"
+
+msgid "Give the profile a name"
+msgstr "プロファイルに名前を付けてください"
+
+msgid "A profile with this name already exists"
+msgstr "この名前のプロファイルはすでに存在します"
+
+msgid "My profile {number}"
+msgstr "マイプロファイル{number}"
+
+msgid "Profile name"
+msgstr "プロファイル名"
+
+msgid "Cancel"
+msgstr "キャンセル"
+
+msgid "Save as profile"
+msgstr "プロファイルとして保存"
+
+msgid ""
+"Keeps the optimization, the depth, the quick and advanced settings, the "
+"equalizer and the depth simulation. Volumes and devices are left out."
+msgstr "最適化、奥行き、クイック調整と詳細設定、イコライザー、奥行きシミュレーションを保存します。音量とデバイスは含まれません。"
+
+msgid "Save"
+msgstr "保存"
+
+msgid "Profile “{name}” saved and in use on {device}"
+msgstr "プロファイル「{name}」を保存し、{device}で使用中"
+
+msgid "Rename profile"
+msgstr "プロファイル名を変更"
+
+msgid "Rename"
+msgstr "名前を変更"
+
+msgid "BigSound profiles"
+msgstr "BigSoundプロファイル"
+
+msgid "Import profile"
+msgstr "プロファイルをインポート"
+
+msgid "“{name}” imported to My profiles"
+msgstr "「{name}」を「マイプロファイル」にインポートしました"
+
+msgid "Choose another"
+msgstr "別のものを選択"
+
+msgid "Open on the Speak page"
+msgstr "「話す」ページで開く"
+
+msgid "Export profile"
+msgstr "プロファイルをエクスポート"
+
+msgid "What to export"
+msgstr "エクスポートする内容"
+
+msgid "Current settings"
+msgstr "現在の設定"
+
+msgid "Export"
+msgstr "エクスポート"
+
+msgid "“{file}” exported to {folder}"
+msgstr "「{file}」を{folder}にエクスポートしました"
+
+msgctxt "depth"
+msgid "Off"
+msgstr "オフ"
+
+msgid "Sound as it was recorded"
+msgstr "録音されたままの音"
+
+msgid "Soft"
+msgstr "控えめ"
+
+msgid "Natural"
+msgstr "自然"
+
+msgid "Like two speakers in front of you"
+msgstr "目の前に2台のスピーカーがあるように"
+
+msgid "Intense"
+msgstr "強め"
+
+msgid "The sound seems to come from the front, more open"
+msgstr "音が正面から、より開放的に聞こえます"
+
+msgid "Fuller sound from the front, each side in its place"
+msgstr "正面からのより豊かな音、左右はそれぞれの位置に"
+
+msgid "Automatic choice"
+msgstr "自動選択"
+
+msgid "Reload"
+msgstr "再読み込み"
+
+msgid "You changed these settings."
+msgstr "これらの設定は手動で変更されています。"
+
+msgid ""
+"Bluetooth: the maximum volume is limited and the sound arrives a little "
+"late. To play or record live, use a cable."
+msgstr "Bluetooth：最大音量が制限され、音が少し遅れて届きます。ライブで再生または録音するには、ケーブルを使用してください。"
+
+msgid "Recognized as a Bluetooth speaker"
+msgstr "Bluetoothスピーカーとして認識"
+
+msgid ""
+"Turn on Improve the sound to choose the optimization and the other settings."
+msgstr "最適化やその他の設定を選ぶには、「音質を向上」をオンにしてください。"
+
+msgid "Automatic"
+msgstr "自動"
+
+msgid "Choose"
+msgstr "選択"
+
+msgid "How to choose the optimization"
+msgstr "最適化の選び方"
+
+msgid "Remembered for each device"
+msgstr "デバイスごとに記憶されます"
+
+msgid "Optimized for"
+msgstr "最適化の対象"
+
+msgid "My profiles"
+msgstr "マイプロファイル"
+
+msgid "Enveloping sound"
+msgstr "包み込むような音"
+
+msgid "Amount"
+msgstr "効果量"
+
+msgid ""
+"How far the sound moves out of your head: the direct sound mixed with the "
+"virtual speakers"
+msgstr "音が頭の外へ広がる度合いです：直接音と仮想スピーカーの音を混ぜます"
+
+msgid "Amount of depth"
+msgstr "奥行きの効果量"
+
+msgid "Quick adjustments"
+msgstr "クイック調整"
+
+# === Slider titles ===
+msgid "Bass"
+msgstr "低音"
+
+msgid "Fuller bass on small speakers"
+msgstr "小型スピーカーでもより豊かな低音"
+
+msgid "Clearer voices and details"
+msgstr "声や細部をよりクリアに"
+
+msgid "Even volume"
+msgstr "音量の均一化"
+
+msgid "A compressor: keeps ads and loud scenes from shouting"
+msgstr "コンプレッサー：広告や大音量のシーンが急に大きく鳴るのを防ぎます"
+
+msgid "Options of {preset}"
+msgstr "{preset}のオプション"
+
+msgid "Profile saved by you"
+msgstr "保存したプロファイル"
+
+msgid ""
+"The system output is not a sound card or Bluetooth device. Choose one in the"
+" system sound menu."
+msgstr "システムの出力がサウンドカードでもBluetoothデバイスでもありません。システムのサウンドメニューでどちらかを選択してください。"
+
+msgid "Back to the default of {target}"
+msgstr "{target}のデフォルトに戻す"
+
+msgid "Stronger bass and steady volume for small speakers"
+msgstr "小型スピーカー向けの力強い低音と安定した音量"
+
+msgid "Sound in front of you, as from speakers"
+msgstr "スピーカーで聴いているような、正面からの音"
+
+msgid "More bass and treble, without distortion at full volume"
+msgstr "最大音量でも歪まずに、低音と高音を強化"
+
+msgid "Light enhancement that leaves a soundbar or receiver alone"
+msgstr "サウンドバーやレシーバーの処理に任せる軽めの音質向上"
+
+msgid "Balanced enhancement for desktop, USB and other speakers"
+msgstr "デスクトップ、USB、その他のスピーカー向けのバランスの取れた音質向上"
+
+msgid "Original sound (no enhancements)"
+msgstr "原音（音質向上なし）"
+
+msgid "BigSound leaves the sound of this device alone; no delay"
+msgstr "BigSoundはこのデバイスの音に手を加えません。遅延もありません"
+
+msgid "No enhancements; only Bluetooth's protection against distortion stays"
+msgstr "音質向上なし。Bluetoothの歪み防止だけは残ります"
+
+msgid "No enhancements on this device, by your choice."
+msgstr "選択により、このデバイスでは音質向上を行いません。"
+
+msgid "This device plays the original sound."
+msgstr "このデバイスは原音を再生します。"
+
+msgid "In use · Original sound"
+msgstr "使用中 · 原音"
+
+msgid "Intensity"
+msgstr "強度"
+
+msgid "Always the device in use (now {device})"
+msgstr "常に使用中のデバイス（現在は{device}）"
+
+msgid "Microphones"
+msgstr "マイク"
+
+msgid "What plays"
+msgstr "再生中の音"
+
+msgid "Clearer voice"
+msgstr "声をクリアに"
+
+msgid "Quality"
+msgstr "品質"
+
+msgid "Light"
+msgstr "軽量"
+
+msgid "Uses less processing"
+msgstr "処理の負荷が少なめ"
+
+msgid "High quality"
+msgstr "高品質"
+
+msgid "Cleans the voice better"
+msgstr "声をよりきれいにします"
+
+msgid "Quality of the voice highlighting of the programs"
+msgstr "プログラムの音声強調の品質"
+
+msgid "Joins both sides into one and uses half the processing"
+msgstr "左右を1つにまとめ、処理を半分に抑えます"
+
+msgid "Join both sides in the filter"
+msgstr "フィルターで左右をまとめる"
+
+msgid "Intensity of the voice highlighting of the programs"
+msgstr "プログラムの音声強調の強度"
+
+msgid "Settings of the voice highlighting of the programs"
+msgstr "プログラムの音声強調の設定"
+
+msgid "Unknown program"
+msgstr "不明なプログラム"
+
+msgid "{program} – audio {number}"
+msgstr "{program} – 音声{number}"
+
+msgid "The voice filter stopped working, so the voice cannot be highlighted."
+msgstr "音声フィルターが動作を停止したため、声を強調できません。"
+
+msgid "The voice filter did not start, so the voice cannot be highlighted."
+msgstr "音声フィルターが起動しなかったため、声を強調できません。"
+
+msgid "Starting the voice filter"
+msgstr "音声フィルターを起動しています"
+
+msgid "Reduces noise and background sounds in {programs}"
+msgstr "{programs}のノイズや背景音を減らします"
+
+msgid "Voice"
+msgstr "声"
+
+msgid "{media} · Paused"
+msgstr "{media} · 一時停止中"
+
+msgid "recording of {program}"
+msgstr "{program}の録音"
+
+msgid "Pause {program}"
+msgstr "{program}を一時停止"
+
+msgid "Previous track in {program}"
+msgstr "{program}の前のトラック"
+
+msgid "Next track in {program}"
+msgstr "{program}の次のトラック"
+
+msgid "Cover of {media}"
+msgstr "{media}のカバー"
+
+msgid "Play {program}"
+msgstr "{program}を再生"
+
+msgid "Clearer voice in {program}"
+msgstr "{program}の声をクリアに"
+
+msgid "Turn on the clearer voice every time in every tab of {program}"
+msgstr "{program}のすべてのタブで毎回「声をクリアに」をオンにする"
+
+msgid "Clears the voice in every tab of {program}, now and next time"
+msgstr "{program}のすべてのタブで、今回も次回以降も声をクリアにします"
+
+msgid "Turn on the clearer voice every time in {program}"
+msgstr "{program}で毎回「声をクリアに」をオンにする"
+
+msgid "None"
+msgstr "なし"
+
+msgid "Cards to check"
+msgstr "確認するカード"
+
+msgid "Every mode of each card, in Devices"
+msgstr "「デバイス」にある各カードのすべてのモード"
+
+msgid "Use {profile}"
+msgstr "{profile}を使用"
+
+msgid "Puts {card} on {profile}. Change it back in Devices at any time."
+msgstr "{card}を{profile}に切り替えます。「デバイス」でいつでも元に戻せます。"
+
+msgid ""
+"Puts {card} on {profile}, without the microphone. Change it back in Devices "
+"at any time."
+msgstr "{card}をマイクなしの{profile}に切り替えます。「デバイス」でいつでも元に戻せます。"
+
+msgid "This sound output is off."
+msgstr "このサウンド出力はオフです。"
+
+msgid "It only records now, so it plays no sound."
+msgstr "現在は録音専用のため、音は再生されません。"
+
+msgid "It only plays now, so it records no sound."
+msgstr "現在は再生専用のため、音は録音されません。"
+
+msgid "It is set for conversation, so the sound is simpler."
+msgstr "通話用に設定されているため、音が簡素になっています。"
+
+msgid "Nothing is plugged in where it plays now."
+msgstr "現在の再生先には何も接続されていません。"
+
+msgid "What is happening?…"
+msgstr "何が起きていますか？…"
+
+msgid "Support report…"
+msgstr "サポートレポート…"
+
+msgid "Copy"
+msgstr "コピー"
+
+msgid "Copied"
+msgstr "コピーしました"
+
+msgid "Checking the sound installation…"
+msgstr "サウンドのインストール状態を確認しています…"
+
+msgid "All good with the sound"
+msgstr "サウンドに問題はありません"
+
+msgid "{count} point to check"
+msgid_plural "{count} points to check"
+msgstr[0] "確認が必要な項目：{count}件"
+
+msgid "Points to check"
+msgstr "確認が必要な項目"
+
+msgid "Check again"
+msgstr "再確認"
+
+msgid ""
+"Your home folder is not set, so your own copies of the configuration were "
+"not checked."
+msgstr "ホームフォルダーが設定されていないため、構成の個人用コピーは確認されませんでした。"
+
+msgid "BigSound's configuration is not installed."
+msgstr "BigSoundの構成がインストールされていません。"
+
+msgid "BigSound's script {file} is not installed."
+msgstr "BigSoundのスクリプト{file}がインストールされていません。"
+
+msgid "An old copy of BigSound's script {file} hides the current one."
+msgstr "BigSoundのスクリプト{file}の古いコピーが、現在のものを隠しています。"
+
+msgid "The script that highlights the voice is not installed."
+msgstr "声を強調するスクリプトがインストールされていません。"
+
+msgid ""
+"An old copy of the script that highlights the voice hides the current one."
+msgstr "声を強調するスクリプトの古いコピーが、現在のものを隠しています。"
+
+msgid "An old copy of BigSound's configuration hides the current one."
+msgstr "BigSoundの構成の古いコピーが、現在のものを隠しています。"
+
+msgid "The sound service did not answer."
+msgstr "サウンドサービスが応答しませんでした。"
+
+msgid "Part of BigSound's enhancements do not load."
+msgstr "BigSoundの音質向上機能の一部が読み込まれません。"
+
+msgid "The sound service does not find part of BigSound's enhancements."
+msgstr "サウンドサービスがBigSoundの音質向上機能の一部を見つけられません。"
+
+msgid "The pipewire-audio package is missing, so no device is processed."
+msgstr "pipewire-audioパッケージがないため、どのデバイスも処理されていません。"
+
+msgid ""
+"One of the enhancements stopped working, and the sound plays without it."
+msgstr "音質向上機能の1つが動作を停止し、音はその機能なしで再生されています。"
+
+msgid "The device in use plays without BigSound's enhancements."
+msgstr "使用中のデバイスはBigSoundの音質向上なしで再生しています。"
+
+msgid "Some settings did not reach a sound device."
+msgstr "一部の設定がサウンドデバイスに届きませんでした。"
+
+msgid "Whether the device in use plays through BigSound could not be checked."
+msgstr "使用中のデバイスがBigSoundを通して再生しているか確認できませんでした。"
+
+msgid ""
+"The device in use plays the original sound, yet BigSound's enhancements "
+"still run on it."
+msgstr "使用中のデバイスは原音を再生する設定ですが、BigSoundの音質向上がまだ動作しています。"
+
+msgid "Whether the sound breaks up could not be measured."
+msgstr "音が途切れるかどうかを測定できませんでした。"
+
+msgid "The sound of a device breaks up now."
+msgstr "あるデバイスの音が現在途切れています。"
+
+msgid "The diagnostic did not run: {cause}"
+msgstr "診断を実行できませんでした：{cause}"
+
+msgid "it ended with status {status}"
+msgstr "ステータス{status}で終了しました"
+
+msgid "it was stopped before it finished"
+msgstr "完了する前に停止されました"
+
+msgid "Format in use"
+msgstr "使用中の形式"
+
+msgid "{count} channel"
+msgid_plural "{count} channels"
+msgstr[0] "{count}チャンネル"
+
+msgid "Format in use on {device}: {format}"
+msgstr "{device}で使用中の形式：{format}"
+
+msgid "Listening to {microphone}"
+msgstr "{microphone}を聞いています"
+
+msgid "Recording what plays on {device}"
+msgstr "{device}で再生される音を録音中"
+
+msgid "What plays on {device} (without BigSound's enhancements)"
+msgstr "{device}で再生される音（BigSoundの音質向上なし）"
+
+msgid "without BigSound's enhancements"
+msgstr "BigSoundの音質向上なし"
+
+msgid "Brings quiet speech and loud scenes to a similar volume"
+msgstr "小さな話し声と大音量のシーンを同程度の音量にそろえます"
+
+msgid "none, nothing playing"
+msgstr "なし（何も再生されていません）"
+
+msgid "One volume for each side"
+msgstr "左右ごとに個別の音量"
+
+msgid "Volume of each speaker"
+msgstr "スピーカーごとの音量"
+
+msgid "Each speaker"
+msgstr "スピーカー別"
+
+msgid "Volume of each speaker of {name}"
+msgstr "{name}のスピーカーごとの音量"
+
+msgid "One volume for each speaker"
+msgstr "スピーカーごとに個別の音量"
+
+msgid "Volume of each channel"
+msgstr "チャンネルごとの音量"
+
+msgid "Each channel"
+msgstr "チャンネル別"
+
+msgid "Volume of each channel of {name}"
+msgstr "{name}のチャンネルごとの音量"
+
+msgid "This sound input is off."
+msgstr "このサウンド入力はオフです。"
+
+msgid "Nothing is plugged in where it records now."
+msgstr "現在の録音元には何も接続されていません。"
+
+msgid "Turn on"
+msgstr "オンにする"
+
+msgid "Turn on {card}"
+msgstr "{card}をオンにする"
+
+msgid "Listening and speaking"
+msgstr "聴く・話す"
+
+msgid "Listening only"
+msgstr "聴くだけ"
+
+msgctxt "card mode"
+msgid "microphone"
+msgstr "マイク"
+
+msgctxt "card mode"
+msgid "digital input"
+msgstr "デジタル入力"
+
+msgid "{output} and {input}"
+msgstr "{output}と{input}"
+
+msgid "Sound only, no microphone"
+msgstr "音声のみ、マイクなし"
+
+msgid "Headphones only, no microphone"
+msgstr "ヘッドホンのみ、マイクなし"
+
+msgid "Only {input}, nothing plays"
+msgstr "{input}のみ、再生なし"
+
+msgctxt "bluetooth codec"
+msgid "High quality"
+msgstr "高品質"
+
+msgctxt "bluetooth codec"
+msgid "Standard: works with every headphone"
+msgstr "標準：すべてのヘッドホンで動作"
+
+msgctxt "bluetooth codec"
+msgid "Good quality"
+msgstr "良好な品質"
+
+msgctxt "bluetooth codec"
+msgid "Good quality, uses little battery"
+msgstr "良好な品質、バッテリー消費が少ない"
+
+msgid "{channels} speakers"
+msgstr "{channels}スピーカー"
+
+msgid "Off so the music plays better"
+msgstr "音楽の再生を優先するためオフ"
+
+msgid "Use this microphone"
+msgstr "このマイクを使用"
+
+msgid "Microphone of {device}"
+msgstr "{device}のマイク"
+
+msgid "Use the microphone of {device}"
+msgstr "{device}のマイクを使用"
+
+msgid "Join both sides"
+msgstr "左右をまとめる"
+
+msgid "With the clearer voice, it plays on the device in use"
+msgstr "「声をクリアに」がオンの間は、使用中のデバイスで再生されます"
+
+msgid "Do you record or stream with this device?"
+msgstr "このデバイスで録音や配信をしますか？"
+
+msgid "Recognized as a USB device"
+msgstr "USBデバイスとして認識"
+
+msgid "Use the original sound"
+msgstr "原音を使用"
+
+msgid "Use the original sound on {device}"
+msgstr "{device}で原音を使用"
+
+msgid "Dismiss: {device} is not for recording or streaming"
+msgstr "閉じる：{device}は録音や配信には使いません"
+
+msgid "{device}: plays the original sound"
+msgstr "{device}：原音を再生"
+
+msgid "Could not use the original sound"
+msgstr "原音を使用できませんでした"
+
+msgid "Unmute"
+msgstr "ミュート解除"
+
+msgid "Unmute {name}"
+msgstr "{name}のミュートを解除"
+
+msgid "No sound device found"
+msgstr "サウンドデバイスが見つかりません"
+
+msgid "See the devices"
+msgstr "デバイスを表示"
+
+msgid "No sound: the sound card {card} is off"
+msgstr "音が出ません：サウンドカード{card}がオフです"
+
+msgid "No sound: the sound card {card} only records now"
+msgstr "音が出ません：サウンドカード{card}は現在録音専用です"
+
+msgid "No sound: nothing is plugged in where {device} plays"
+msgstr "音が出ません：{device}の再生先に何も接続されていません"
+
+msgid "No sound: {device} is muted"
+msgstr "音が出ません：{device}はミュート中です"
+
+msgid "No sound: the volume is at 0%"
+msgstr "音が出ません：音量が0%です"
+
+msgid "{program} is muted"
+msgstr "{program}はミュート中です"
+
+msgid "Test the sound"
+msgstr "音をテスト"
+
+msgid "Test the sound on {device}"
+msgstr "{device}で音をテスト"
+
+msgid "Plays a short sound, at a moderate volume"
+msgstr "適度な音量で短い音を再生します"
+
+msgid "Did you hear the sound?"
+msgstr "音が聞こえましたか？"
+
+msgid "Yes"
+msgstr "はい"
+
+msgid "No"
+msgstr "いいえ"
+
+msgid "Yes, I heard the sound"
+msgstr "はい、音が聞こえました"
+
+msgid "No, I did not hear the sound"
+msgstr "いいえ、音は聞こえませんでした"
+
+msgid "Playing a short sound on {device}"
+msgstr "{device}で短い音を再生しています"
+
+msgid ""
+"The computer is playing on {device} at {percent}%. Check that the TV, the "
+"speaker or the headphones are on and their volume is up."
+msgstr ""
+"コンピューターは{device}で{percent}%の音量で再生しています。テレビ、スピーカー、ヘッドホンの電源が入っていて、音量が上がっているか確認してください。"
+
+msgid "Try another device"
+msgstr "別のデバイスを試す"
+
+msgid "The test sound did not play on {device}."
+msgstr "{device}でテスト音が再生されませんでした。"
+
+msgid "Peak: {level} dBFS"
+msgstr "ピーク：{level} dBFS"
+
+msgid "No sound"
+msgstr "音なし"
+
+msgid "Good level"
+msgstr "適正レベル"
+
+msgid "Too loud"
+msgstr "大きすぎ"
+
+msgid "Too loud on {device}"
+msgstr "{device}の音が大きすぎます"
+
+msgid "The sound is distorting; turn the volume down"
+msgstr "音が歪んでいます。音量を下げてください"
+
+msgid "Filters of this microphone"
+msgstr "このマイクのフィルター"
+
+msgid "Filters of {device}"
+msgstr "{device}のフィルター"
+
+msgid "Follow the filters of every microphone again"
+msgstr "再びすべてのマイク共通のフィルターに従う"
+
+msgid "Follows the filters of every microphone"
+msgstr "すべてのマイク共通のフィルターに従います"
+
+msgid "This microphone's own settings"
+msgstr "このマイク独自の設定"
+
+msgid "BigSound's filters do not reach this microphone"
+msgstr "BigSoundのフィルターはこのマイクに適用されません"
+
+msgid "Could not read the settings."
+msgstr "設定を読み込めませんでした。"
+
+msgid "Reading the settings"
+msgstr "設定を読み込んでいます"
+
+msgid "The filters run after echo cancellation"
+msgstr "フィルターはエコー除去の後に適用されます"
+
+msgid "Records without filters"
+msgstr "フィルターなしで録音します"
+
+msgid "Takes the noise around your voice out"
+msgstr "声の周りのノイズを取り除きます"
+
+msgid "More filters"
+msgstr "その他のフィルター"
+
+msgid "Even out speech, soften harsh S sounds and equalizer"
+msgstr "話し声の均一化、歯擦音の軽減、イコライザー"
+
+msgid "Compressor"
+msgstr "コンプレッサー"
+
+msgid "How much to even out (compressor)"
+msgstr "均一化の強さ（コンプレッサー）"
+
+msgid "Soften harsh S sounds"
+msgstr "歯擦音を和らげる"
+
+msgid "De-esser"
+msgstr "ディエッサー"
+
+msgid "How much to soften (de-esser)"
+msgstr "和らげる強さ（ディエッサー）"
+
+msgid "Raises or lowers each band of the voice"
+msgstr "声の各帯域を上げ下げします"
+
+msgid "Microphones without filters of their own follow these"
+msgstr "独自のフィルターがないマイクは、これらに従います"
+
+msgid "No microphone follows these filters now."
+msgstr "現在これらのフィルターに従っているマイクはありません。"
+
+msgid "{count} microphone follows these filters now."
+msgid_plural "{count} microphones follow these filters now."
+msgstr[0] "現在{count}台のマイクがこれらのフィルターに従っています。"
+
+msgid "{count} microphone has filters of its own."
+msgid_plural "{count} microphones have filters of their own."
+msgstr[0] "{count}台のマイクに独自のフィルターがあります。"
+
+msgid "Voice sound"
+msgstr "声の音質"
+
+msgid "Values set on the command line replace the recommended ones for DFN3."
+msgstr "コマンドラインで設定した値が、DFN3の推奨値の代わりに使われます。"
+
+msgid "Mutes leftover noise while you are not talking."
+msgstr "話していない間は、残ったノイズをミュートします。"
+
+msgid "Voice detection"
+msgstr "音声検出"
+
+msgid ""
+"Sensitive keeps quiet voices and lets more noise through; strict mutes more "
+"noise and may cut faint words."
+msgstr "「敏感」は小さな声を残しますがノイズも通しやすく、「厳格」はノイズをより多くミュートしますが、かすかな言葉が途切れることがあります。"
+
+msgid "Very sensitive"
+msgstr "非常に敏感"
+
+msgid "Sensitive"
+msgstr "敏感"
+
+msgid "Normal"
+msgstr "標準"
+
+msgid "Strict"
+msgstr "厳格"
+
+msgid "Very strict"
+msgstr "非常に厳格"
+
+msgid "Podcast"
+msgstr "ポッドキャスト"
+
+msgid "Always"
+msgstr "常に"
+
+msgid "Checking"
+msgstr "確認中"
+
+msgid "People on the call do not hear their own voice back"
+msgstr "通話相手に自分の声が返って聞こえなくなります"
+
+msgid "Off with headphones"
+msgstr "ヘッドホン使用時はオフ"
+
+msgid "Not running: no microphone in use"
+msgstr "動作していません：使用中のマイクがありません"
+
+msgid "Could not start"
+msgstr "開始できませんでした"
+
+msgid "Not running"
+msgstr "動作していません"
+
+msgid "Off while the microphone filters are off"
+msgstr "マイクのフィルターがオフの間はオフ"
+
+msgctxt "echo cancellation"
+msgid "Off"
+msgstr "オフ"
+
+msgid "Microphone filters"
+msgstr "マイクのフィルター"
+
+msgid ""
+"Turns the filters of every microphone on or off, their own and echo "
+"cancellation included"
+msgstr "すべてのマイクのフィルター（独自のフィルターとエコー除去を含む）をオンまたはオフにします"
+
+# === Entrada: volume for the voice ===
+msgid "Volume for your voice"
+msgstr "声に合わせた音量"
+
+msgid "Adjust volume"
+msgstr "音量を調整"
+
+msgid "Adjust the volume of {device}"
+msgstr "{device}の音量を調整"
+
+msgid "Unmute the microphone to adjust its volume"
+msgstr "音量を調整するには、マイクのミュートを解除してください"
+
+msgid "Adjusted for your voice"
+msgstr "声に合わせて調整済み"
+
+msgid "Not adjusted yet: measure once for this microphone"
+msgstr "未調整：このマイクで一度測定してください"
+
+msgid "Adjust the volume for your voice"
+msgstr "声に合わせて音量を調整"
+
+msgid ""
+"Talk normally, and keep talking until the bar fills. The program will set "
+"the volume for this microphone."
+msgstr "普段どおりに話し、バーがいっぱいになるまで話し続けてください。プログラムがこのマイクの音量を設定します。"
+
+msgid ""
+"Speak at the volume and distance you normally use in calls and recordings."
+msgstr "通話や録音で普段使う声の大きさと距離で話してください。"
+
+msgid "Start"
+msgstr "開始"
+
+msgid "Listening to your voice"
+msgstr "声を聞いています"
+
+msgid "Speak at the volume and distance you normally use."
+msgstr "普段の声の大きさと距離で話してください。"
+
+msgid "Cancelling…"
+msgstr "キャンセルしています…"
+
+msgid "Your microphone is adjusted"
+msgstr "マイクの調整が完了しました"
+
+msgid "The volume was set for your voice and this microphone."
+msgstr "声とこのマイクに合わせて音量を設定しました。"
+
+msgid "Ready to use"
+msgstr "使用する準備ができました"
+
+msgid "You can test your voice or finish now."
+msgstr "声をテストするか、ここで終了できます。"
+
+msgid "Done"
+msgstr "完了"
+
+msgid "Adjust again"
+msgstr "再調整"
+
+msgid "I could not adjust the microphone"
+msgstr "マイクを調整できませんでした"
+
+msgid ""
+"Check that the right microphone is selected and try again while speaking "
+"normally."
+msgstr "正しいマイクが選択されているか確認し、普段どおりに話しながらもう一度お試しください。"
+
+msgid "The microphone app stopped without saying why"
+msgstr "マイクアプリが理由を示さずに停止しました"
+
+msgid "The microphone sent no sound"
+msgstr "マイクから音が送られてきませんでした"
+
+msgid "The microphone's sound stopped for 3 seconds"
+msgstr "マイクの音が3秒間途切れました"
+
+msgid "The microphone changed while it listened"
+msgstr "聞き取り中にマイクが変わりました"
+
+msgid "The microphone app could not adjust the volume"
+msgstr "マイクアプリが音量を調整できませんでした"
+
+msgid "The microphone app refused the change."
+msgstr "マイクアプリが変更を拒否しました。"
+
+msgid "the microphone app did not answer"
+msgstr "マイクアプリが応答しませんでした"
+
+msgid "No voice is recorded"
+msgstr "声が録音されていません"
+
+msgid ""
+"{file} cannot be read, so nothing changed: fix the file or move it away."
+msgstr "{file}を読み込めないため、何も変更されていません：ファイルを修正するか、別の場所へ移動してください。"
+
+msgid "The microphone app printed no result"
+msgstr "マイクアプリが結果を出力しませんでした"
+
+msgid "Follow my voice"
+msgstr "声に追従"
+
+msgid "Minimum volume (%)"
+msgstr "最小音量（%）"
+
+msgid "Maximum volume (%)"
+msgstr "最大音量（%）"
+
+msgid "Apply volume limits"
+msgstr "音量の範囲を適用"
+
+msgid "Moves the volume with your voice, between two limits"
+msgstr "上限と下限の範囲内で、声に合わせて音量を動かします"
+
+msgid "Adjust the volume first"
+msgstr "先に音量を調整してください"
+
+msgid "Follows your voice between {low}% and {high}%"
+msgstr "{low}%～{high}%の範囲で声に追従します"
+
+msgid "Follows your voice between {low}% and {high}% while in use"
+msgstr "使用中は{low}%～{high}%の範囲で声に追従します"
+
+msgid "Automatic, {low}–{high}%"
+msgstr "自動、{low}～{high}%"
+
+msgid "Listen to the microphone"
+msgstr "マイクの音を聴く"
+
+msgid ""
+"Plays it 2 s later through the output in use. Use headphones: on speakers "
+"the sound goes back into the microphone."
+msgstr "2秒遅れで使用中の出力から再生します。ヘッドホンを使用してください。スピーカーだと音がマイクに戻ってしまいます。"
+
+msgid "Listen to {device}"
+msgstr "{device}の音を聴く"
+
+msgid "Stopped: {cause}"
+msgstr "停止しました：{cause}"
+
+msgid ""
+"Latency is an estimate of processing only; it excludes your device and "
+"applications."
+msgstr "レイテンシーは処理のみの推定値で、デバイスやアプリケーションによる遅延は含みません。"
+
+msgid "Noise filter quality chosen"
+msgstr "選択したノイズフィルターの品質"
+
+msgid "Noise filter quality in use"
+msgstr "使用中のノイズフィルターの品質"
+
+msgid "Estimated latency"
+msgstr "推定レイテンシー"
+
+msgid "Unknown"
+msgstr "不明"
+
+msgid "{name} is taking longer than the time available"
+msgstr "{name}の処理が許容時間を超えています"
+
+msgid "{name} did not finish {count} block of sound in time"
+msgid_plural "{name} did not finish {count} blocks of sound in time"
+msgstr[0] "{name}は{count}個の音声ブロックを時間内に処理できませんでした"
+
+msgid ""
+"Each block of sound has {period} to be ready, and at its worst this one used"
+" {share} of that. It missed {count} block during the test, and a block that "
+"arrives late arrives as a gap."
+msgid_plural ""
+"Each block of sound has {period} to be ready, and at its worst this one used"
+" {share} of that. It missed {count} blocks during the test, and a block that"
+" arrives late arrives as a gap."
+msgstr[0] ""
+"各音声ブロックは{period}以内に準備する必要がありますが、これは最も遅いときでその{share}を使っていました。テスト中に{count}個のブロックが間に合わず、遅れて届いたブロックは音の途切れになります。"
+
+msgid "The connection to {name} is unsteady"
+msgstr "{name}との接続が不安定です"
+
+msgid ""
+"Sound arrived late {count} time during the test. Bluetooth shares its band "
+"with Wi-Fi and microwave ovens, so distance and walls change this a lot."
+msgid_plural ""
+"Sound arrived late {count} times during the test. Bluetooth shares its band "
+"with Wi-Fi and microwave ovens, so distance and walls change this a lot."
+msgstr[0] ""
+"テスト中に音が{count}回遅れて届きました。BluetoothはWi-Fiや電子レンジと同じ周波数帯を使うため、距離や壁によって大きく変わります。"
+
+msgid "{name} is delivering some blocks late"
+msgstr "{name}が一部のブロックを遅れて送っています"
+
+msgid ""
+"The device missed its moment {count} time during the test. Giving it a "
+"larger head start costs a little delay and usually stops the clicks."
+msgid_plural ""
+"The device missed its moment {count} times during the test. Giving it a "
+"larger head start costs a little delay and usually stops the clicks."
+msgstr[0] ""
+"テスト中にデバイスがタイミングを{count}回逃しました。より早めに準備させると少し遅延が増えますが、たいていはクリック音が止まります。"
+
+msgid "Nothing was interrupted while we watched"
+msgstr "監視中に途切れはありませんでした"
+
+msgid ""
+"But this computer's sound chip is allowed to power down after {seconds} "
+"seconds of quiet, and waking it up costs the start of the next sound. That "
+"fits clicks you hear when something begins, and not clicks in the middle."
+msgstr ""
+"ただし、このコンピューターのサウンドチップは{seconds}秒間無音が続くと省電力状態になるよう許可されており、復帰する際に次の音の冒頭が失われます。何かが始まるときに聞こえるクリック音とは一致しますが、途中のクリック音とは一致しません。"
+
+msgid "The sound was interrupted, and nothing here says by what"
+msgstr "音が途切れましたが、原因はここでは特定できません"
+
+msgid ""
+"{count} interruption during the test, and no single program or device was "
+"behind it. That usually means the whole computer was busy: another program "
+"holding the processor, or a disk that stopped answering."
+msgid_plural ""
+"{count} interruptions during the test, and no single program or device was "
+"behind them. That usually means the whole computer was busy: another program"
+" holding the processor, or a disk that stopped answering."
+msgstr[0] ""
+"テスト中に{count}回の途切れがありましたが、特定のプログラムやデバイスが原因ではありませんでした。通常は、コンピューター全体が忙しかったことを意味します。別のプログラムがプロセッサーを占有していたか、ディスクが応答しなくなっていた可能性があります。"
+
+msgid "The sound played without a single interruption"
+msgstr "音は一度も途切れずに再生されました"
+
+msgid ""
+"Nothing was late during the test. If you hear it happen, run this again "
+"while it is happening: a few seconds of the problem is what this needs to "
+"see it."
+msgstr ""
+"テスト中に遅れはありませんでした。途切れが聞こえたら、それが起きている間にもう一度実行してください。問題が起きている数秒間を捉える必要があります。"
+
+msgid "Listening to the sound service…"
+msgstr "サウンドサービスを監視しています…"
+
+msgid "Five seconds. Play something while this runs, if you can."
+msgstr "5秒間です。可能なら、実行中に何かを再生してください。"
+
+msgid "This computer cannot report its sound timings"
+msgstr "このコンピューターはサウンドのタイミングを報告できません"
+
+msgid ""
+"The sound service is not publishing them, so there is nothing to measure: "
+"{cause}."
+msgstr "サウンドサービスがタイミングを公開していないため、測定するものがありません：{cause}。"
+
+msgid "Measure again"
+msgstr "再測定"
+
+msgid "Nothing played during the test"
+msgstr "テスト中に何も再生されませんでした"
+
+msgid ""
+"The sound service runs no cycles while nothing plays, so there was nothing "
+"to time. Play something and measure again."
+msgstr "何も再生されていない間、サウンドサービスはサイクルを実行しないため、計測するものがありませんでした。何かを再生してから再測定してください。"
+
+msgid "Where the sound goes"
+msgstr "音の行き先"
+
+msgid "What you hear"
+msgstr "聞こえる音"
+
+msgid ""
+"Sound travels left to right. Anything between the two ends is on the way."
+msgstr "音は左から右へ流れます。両端の間にあるものは経路の途中にあります。"
+
+msgid "What is heard from you"
+msgstr "相手に届く自分の音"
+
+msgid "The names the sound service uses"
+msgstr "サウンドサービスが使用する名前"
+
+msgid "Refresh"
+msgstr "更新"
+
+msgid "The sound service did not answer"
+msgstr "サウンドサービスが応答しませんでした"
+
+msgid "There is nothing to draw until it does."
+msgstr "応答があるまで表示できるものはありません。"
+
+msgid "{count} thing is connected to it"
+msgid_plural "{count} things are connected to it"
+msgstr[0] "{count}個が接続されています"
+
+msgid "Nothing is listening"
+msgstr "聞いているものはありません"
+
+msgid "Nothing is playing"
+msgstr "再生しているものはありません"
+
+msgid "Paths appear here while something is using the sound."
+msgstr "何かがサウンドを使用している間、ここに経路が表示されます。"
+
+msgid "No output is in use"
+msgstr "使用中の出力がありません"
+
+msgid "The sound goes to {name}, which is not a sound card"
+msgstr "音は{name}に送られていますが、これはサウンドカードではありません"
+
+msgid ""
+"Whether it plays from there is up to {name}. Where the sound goes shows the "
+"whole path."
+msgstr "そこから再生されるかどうかは{name}次第です。「音の行き先」に経路全体が表示されます。"
+
+msgid "{name} is playing and turned up"
+msgstr "{name}は再生中で、音量も上がっています"
+
+msgid ""
+"The output is fine, so the silence is further in: the program's own volume, "
+"or its own choice of where to play. Programs has a row for each."
+msgstr ""
+"出力に問題はないため、無音の原因はその先にあります：プログラム自体の音量か、プログラムが選んだ再生先です。「プログラム」にそれぞれの行があります。"
+
+msgid "Open Speak"
+msgstr "「話す」を開く"
+
+msgid "Open Microphones"
+msgstr "「マイク」を開く"
+
+msgid "This computer has no microphone"
+msgstr "このコンピューターにはマイクがありません"
+
+msgid ""
+"Nothing is offering to record. A headset microphone needs the headset "
+"connected and its card in a mode that records."
+msgstr "録音可能なものがありません。ヘッドセットのマイクを使うには、ヘッドセットを接続し、そのカードを録音できるモードにする必要があります。"
+
+msgid ""
+"{card} can record, and the mode it is in does not. Microphones offers the "
+"mode that does."
+msgstr "{card}は録音できますが、現在のモードでは録音できません。「マイク」で録音できるモードを選べます。"
+
+msgid "No microphone is in use"
+msgstr "使用中のマイクがありません"
+
+msgid "Microphones exist, but none is chosen. Choose one in Speak."
+msgstr "マイクはありますが、どれも選択されていません。「話す」で選択してください。"
+
+msgid "{name} is muted"
+msgstr "{name}はミュート中です"
+
+msgid ""
+"Programs are given this microphone and hear nothing from it. They are not "
+"told it is muted, so they show no error either."
+msgstr ""
+"プログラムにはこのマイクが割り当てられていますが、何も聞こえません。ミュート中であることはプログラムに伝わらないため、エラーも表示されません。"
+
+msgid "The level of {name} is at 0%"
+msgstr "{name}のレベルが0%です"
+
+msgid "Not muted, but turned all the way down. Its slider is in Speak."
+msgstr "ミュートではありませんが、一番下まで下げられています。スライダーは「話す」にあります。"
+
+msgid "{name} is listening"
+msgstr "{name}は聞き取り中です"
+
+msgid "If you meant {card}, it is in a mode with no microphone."
+msgstr "{card}のつもりなら、マイクのないモードになっています。"
+
+msgid ""
+"The microphone is fine here, so the problem is in the program: many ask for "
+"permission the first time, and a browser that was refused once stays "
+"refused."
+msgstr ""
+"ここではマイクに問題はないため、問題はプログラム側にあります。多くのプログラムは初回に許可を求めます。また、一度拒否したブラウザーは拒否されたままになります。"
+
+msgid "There is no level to be wrong until one is chosen."
+msgstr "マイクが選択されるまで、レベルの良し悪しは判断できません。"
+
+msgid "This microphone does not say what its own level should be"
+msgstr "このマイクは自身の適正レベルを示していません"
+
+msgid ""
+"Without it there is no way to tell a quiet setting from a quiet microphone. "
+"The level is in Speak if you want to move it by hand."
+msgstr "それがないと、設定が低いのかマイク自体の音が小さいのかを区別できません。手動で動かしたい場合、レベルは「話す」にあります。"
+
+msgid "Set it to what the card was built for"
+msgstr "カードの設計どおりの値に設定"
+
+msgid "The microphone's own level is turned well down"
+msgstr "マイク自体のレベルがかなり下げられています"
+
+msgid ""
+"It is at {now}% where this card expects {base}%, so everything it picks up "
+"arrives faint, and the noise filter has less to work with."
+msgstr ""
+"このカードの想定は{base}%ですが、現在は{now}%です。そのため拾った音はすべて小さく届き、ノイズフィルターが扱える情報も少なくなります。"
+
+msgid "The microphone is amplified past what the card does cleanly"
+msgstr "マイクがカードできれいに扱える範囲を超えて増幅されています"
+
+msgid ""
+"It is at {now}% where this card expects {base}%. Past that point the extra "
+"is added afterwards, and what it adds is hiss and crackle rather than voice."
+msgstr ""
+"このカードの想定は{base}%ですが、現在は{now}%です。それを超えた分は後から足されるもので、加わるのは声ではなく、ヒスノイズやパチパチ音です。"
+
+msgid "The microphone's level is where this card wants it"
+msgstr "マイクのレベルはこのカードの想定どおりです"
+
+msgid ""
+"So a voice that still comes through faint is the microphone itself, how far "
+"away it is, or a filter taking volume with the noise."
+msgstr "それでも声が小さく聞こえるなら、原因はマイク自体、マイクとの距離、またはノイズと一緒に音量を削っているフィルターです。"
+
+msgid "I cannot hear any sound"
+msgstr "音がまったく聞こえない"
+
+msgid "The sound comes out of the wrong place"
+msgstr "音が違う場所から出る"
+
+msgid "What each program is playing to"
+msgstr "各プログラムの再生先"
+
+msgid "One program has no sound"
+msgstr "1つのプログラムだけ音が出ない"
+
+msgid "My microphone does not work"
+msgstr "マイクが動作しない"
+
+msgid "My microphone is too quiet, or it distorts"
+msgstr "マイクの音が小さすぎる、または歪む"
+
+msgid "The volume is too low even at 100%"
+msgstr "100%にしても音量が小さすぎる"
+
+msgid "The volume of the device in use"
+msgstr "使用中のデバイスの音量"
+
+msgid "What is happening?"
+msgstr "何が起きていますか？"
+
+msgid "Looking at this computer…"
+msgstr "このコンピューターを調べています…"
+
+msgid "Nothing about this computer's sound can be checked until it does."
+msgstr "応答があるまで、このコンピューターのサウンドは何も確認できません。"
+
+msgid ""
+"BigSound writes a rule for {device} in the sound service's settings, then "
+"restarts the sound service to use it. The sound stops for a moment: finish "
+"calls and recordings first. You can remove the rule here or from the support"
+" report."
+msgstr ""
+"BigSoundはサウンドサービスの設定に{device}用のルールを書き込み、それを使うためにサウンドサービスを再起動します。音が一瞬止まるので、通話や録音を先に終えてください。ルールはここまたはサポートレポートから削除できます。"
+
+msgid "Write and restart"
+msgstr "書き込んで再起動"
+
+msgid ""
+"BigSound removes its rule for {device} from the sound service's settings, "
+"then restarts the sound service. The sound stops for a moment: finish calls "
+"and recordings first."
+msgstr ""
+"BigSoundはサウンドサービスの設定から{device}用のルールを削除し、サウンドサービスを再起動します。音が一瞬止まるので、通話や録音を先に終えてください。"
+
+msgid "Remove and restart"
+msgstr "削除して再起動"
+
+msgid "Restart the sound service?"
+msgstr "サウンドサービスを再起動しますか？"
+
+msgid "Could not change the rule"
+msgstr "ルールを変更できませんでした"
+
+msgid ""
+"The change is saved and takes effect when the sound service next starts: "
+"{cause}"
+msgstr "変更は保存され、次回サウンドサービスが起動したときに有効になります：{cause}"
+
+msgid "Rules BigSound wrote"
+msgstr "BigSoundが書き込んだルール"
+
+msgid ""
+"The sound service applies these to the device each names. Removing one "
+"undoes it."
+msgstr "サウンドサービスは、各ルールが指定するデバイスにそのルールを適用します。削除すると元に戻ります。"
+
+msgid "The rules BigSound wrote could not be read"
+msgstr "BigSoundが書き込んだルールを読み込めませんでした"
+
+msgid "Remove"
+msgstr "削除"
+
+msgid "Remove the rule for {device}"
+msgstr "{device}のルールを削除"
+
+msgid "Checking…"
+msgstr "確認しています…"
+
+msgid "Undo"
+msgstr "元に戻す"
+
+msgid "Try it"
+msgstr "試す"
+
+msgid "Could not check"
+msgstr "確認できませんでした"
+
+msgid "The rule's file could not be read: {cause}"
+msgstr "ルールのファイルを読み込めませんでした：{cause}"
+
+msgid "The rule is removed, and the sound service restarted."
+msgstr "ルールを削除し、サウンドサービスを再起動しました。"
+
+msgid ""
+"The rule is written, and the sound service restarted. Measure again to "
+"compare."
+msgstr "ルールを書き込み、サウンドサービスを再起動しました。再測定して比較してください。"
+
+msgid ""
+"Import the ParametricEQ.txt file that autoeq.app makes for your headphone "
+"model"
+msgstr "autoeq.appがお使いのヘッドホンの機種用に作成するParametricEQ.txtファイルをインポートします"
+
+msgid "Correction for {name} kept, turned off"
+msgstr "{name}の補正を保持（オフ）"
+
+msgid "Correction for {name} applied · {count} filter"
+msgid_plural "Correction for {name} applied · {count} filters"
+msgstr[0] "{name}の補正を適用中 · フィルター{count}個"
+
+msgid "Correct my headphones"
+msgstr "ヘッドホンを補正"
+
+msgid "Remove the correction"
+msgstr "補正を削除"
+
+msgid "Import…"
+msgstr "インポート…"
+
+msgid "Replace…"
+msgstr "置き換え…"
+
+msgid ""
+"Original sound plays no correction; choose another optimization to use one"
+msgstr "原音では補正は適用されません。補正を使うには別の最適化を選択してください"
+
+msgid "Import a headphone correction for {device}"
+msgstr "{device}のヘッドホン補正をインポート"
+
+msgid "Play the headphone correction on {device}"
+msgstr "{device}でヘッドホン補正を適用"
+
+msgid "Remove the headphone correction of {device}"
+msgstr "{device}のヘッドホン補正を削除"
+
+msgid "Headphone corrections (Equalizer APO)"
+msgstr "ヘッドホン補正（Equalizer APO）"
+
+msgid "Import a headphone correction"
+msgstr "ヘッドホン補正をインポート"
+
+msgid "Headphone correction applied on {device}"
+msgstr "{device}にヘッドホン補正を適用しました"
+
+msgid "Could not import the headphone correction"
+msgstr "ヘッドホン補正をインポートできませんでした"
+
+msgid "“{file}” is not an Equalizer APO correction BigSound can play."
+msgstr "「{file}」はBigSoundで再生できるEqualizer APOの補正ではありません。"
+
+msgid "Adjust to my hearing"
+msgstr "聴力に合わせて調整"
+
+msgid "Remove the hearing adjustment"
+msgstr "聴力に合わせた調整を削除"
+
+msgid "Start…"
+msgstr "開始…"
+
+msgid ""
+"The volume, the output or its socket changed, so the levels found no longer "
+"compare. Start again with them as they are."
+msgstr "音量、出力、または端子が変わったため、これまでに測定したレベルは比較できなくなりました。現在の状態でもう一度始めてください。"
+
+msgid "The test needs an output with a left and a right channel"
+msgstr "このテストには左右のチャンネルがある出力が必要です"
+
+msgid ""
+"With headphones, find the quietest tone each ear hears; BigSound evens out "
+"the rest"
+msgstr "ヘッドホンで、それぞれの耳に聞こえる最も小さな音を探します。残りはBigSoundが均等にそろえます"
+
+msgid "Test again…"
+msgstr "再テスト…"
+
+msgid "Test my hearing with {device}"
+msgstr "{device}で聴力をテスト"
+
+msgid "Remove the hearing adjustment of {device}"
+msgstr "{device}の聴力に合わせた調整を削除"
+
+msgid ""
+"Put on the headphones and pause other sound. Keep the volume, the output and"
+" its socket as they are: changing them stops the test. Each tone starts "
+"quiet; raise it until you just hear it."
+msgstr ""
+"ヘッドホンを着けて、ほかの音を一時停止してください。音量、出力、端子はそのままにしてください。変更するとテストが止まります。各音は小さく始まります。ちょうど聞こえるところまで上げてください。"
+
+msgid "Start the test"
+msgstr "テストを開始"
+
+msgid ""
+"This is the loudest the test plays. If you do not hear it, cancel the test."
+msgstr "これがテストで再生される最大の音量です。聞こえない場合は、テストをキャンセルしてください。"
+
+msgid "Quieter"
+msgstr "小さく"
+
+msgid "Louder"
+msgstr "大きく"
+
+msgid "Play again"
+msgstr "もう一度再生"
+
+msgid "I hear it"
+msgstr "聞こえる"
+
+msgid ""
+"This is not a medical exam: it evens out what each ear hears through these "
+"headphones, and does not measure your hearing."
+msgstr "これは医学的な検査ではありません。このヘッドホンで各耳に聞こえる音を均等にそろえるもので、聴力を測定するものではありません。"
+
+msgid "Left ear · {frequency}"
+msgstr "左耳 · {frequency}"
+
+msgid "Right ear · {frequency}"
+msgstr "右耳 · {frequency}"
+
+msgid "Tone {number} of {count}"
+msgstr "音{number}/{count}"
+
+msgid "Tone level: {level}"
+msgstr "音のレベル：{level}"
+
+msgid "Adjusted to your hearing"
+msgstr "聴力に合わせて調整済み"
+
+msgid "The hearing test stopped"
+msgstr "聴力テストが停止しました"
+
+msgid ""
+"Adjusted to your hearing · up to {left} on the left, {right} on the right"
+msgstr "聴力に合わせて調整済み · 左は最大{left}、右は最大{right}"
+
+msgid "Play on more than one place at once…"
+msgstr "複数の場所で同時に再生…"
+
+msgid "Fix the sync"
+msgstr "同期を補正"
+
+msgid ""
+"Positive plays the other places later; negative plays the output in use "
+"later"
+msgstr "プラスにするとほかの場所が遅れて再生され、マイナスにすると使用中の出力が遅れて再生されます"
+
+msgid "Back to one place only"
+msgstr "1か所だけに戻す"
+
+msgid ""
+"The sound may be a little out of sync between them; adjust it in Fix the "
+"sync"
+msgstr "場所によって音が少しずれることがあります。「同期を補正」で調整してください"
+
+msgid "Choose 2 places or more"
+msgstr "2か所以上を選択してください"
+
+msgid "{ms} ms"
+msgstr "{ms} ms"
+
+msgid "Low"
+msgstr "小さい"
+
+msgid "Almost too loud"
+msgstr "やや大きすぎ"
+
+msgid "Home"
+msgstr "ホーム"
+
+msgid "Sound service stopped"
+msgstr "サウンドサービス停止"
+
+msgid "Enhancements not loaded"
+msgstr "音質向上が読み込まれていません"
+
+msgid "Voice enhancements stopped"
+msgstr "音声補正が停止"
+
+msgid "Enhancements stopped"
+msgstr "音質向上が停止"
+
+msgid "No sound: muted"
+msgstr "音が出ません：ミュート中"
+
+msgid "All good"
+msgstr "問題なし"
+
+msgid "{program} is playing, but nothing comes out"
+msgstr "{program}が再生中ですが、音が出ていません"
+
+msgid "The sound service stopped"
+msgstr "サウンドサービスが停止しました"
+
+msgid ""
+"Nothing carries the sound from programs to the speakers and headphones now, "
+"so nothing plays or records."
+msgstr "現在、プログラムからスピーカーやヘッドホンへ音を届けるものがないため、何も再生も録音もされません。"
+
+msgid "Restart the sound service"
+msgstr "サウンドサービスを再起動"
+
+msgid "Restarting the sound service…"
+msgstr "サウンドサービスを再起動しています…"
+
+msgid "Could not restart the sound service"
+msgstr "サウンドサービスを再起動できませんでした"
+
+msgid "systemd did not finish within {seconds} seconds"
+msgstr "systemdが{seconds}秒以内に完了しませんでした"
+
+msgid "Restart again"
+msgstr "もう一度再起動"
+
+msgid "Sound service unstable"
+msgstr "サウンドサービスが不安定"
+
+msgid "The sound service keeps restarting"
+msgstr "サウンドサービスが再起動を繰り返しています"
+
+msgid ""
+"The sound service went down {count} time in the last minute. The sound may "
+"cut out or disappear."
+msgid_plural ""
+"The sound service went down {count} times in the last minute. The sound may "
+"cut out or disappear."
+msgstr[0] "直近1分間にサウンドサービスが{count}回停止しました。音が途切れたり、消えたりすることがあります。"
+
+msgid "Restarting did not help"
+msgstr "再起動しても解決しませんでした"
+
+msgid ""
+"The sound service keeps going down after restarting. Ask for help: BigSound "
+"prepares a summary without personal data."
+msgstr "再起動してもサウンドサービスが停止し続けます。サポートを求めてください：BigSoundが個人データを含まない概要を用意します。"
+
+msgid "Unstable"
+msgstr "不安定"
+
+msgid "{device} · unstable"
+msgstr "{device} · 不安定"
+
+msgid "The enhancements were not loaded"
+msgstr "音質向上機能が読み込まれませんでした"
+
+msgid ""
+"The sound service started without BigSound's configuration. The sound plays "
+"without enhancements and voices cannot be highlighted."
+msgstr "サウンドサービスがBigSoundの構成なしで起動しました。音は音質向上なしで再生され、声を強調することもできません。"
+
+msgid "The sound enhancements stopped"
+msgstr "音質向上機能が停止しました"
+
+msgid "The sound goes on without them"
+msgstr "音はそれらの機能なしで再生され続けます"
+
+msgid "The voice enhancements stopped"
+msgstr "音声補正機能が停止しました"
+
+msgid "Your microphone keeps working without them"
+msgstr "マイクはそれらの機能なしで動作し続けます"
+
+msgid "Listen"
+msgstr "聴く"
+
+msgid "Speak"
+msgstr "話す"
+
+msgid "Change where the sound plays"
+msgstr "音の再生先を変更"
+
+msgid "Change the microphone"
+msgstr "マイクを変更"
+
+msgid "Speak through"
+msgstr "音声の入力先"
+
+msgid "Nothing playing"
+msgstr "何も再生していません"
+
+msgid "Microphone not in use now"
+msgstr "現在マイクは使用されていません"
+
+msgid "Muted"
+msgstr "ミュート中"
+
+msgid "No sound service"
+msgstr "サウンドサービスなし"
+
+msgid "Sound level of {device}"
+msgstr "{device}のサウンドレベル"
+
+msgid "Improve the sound"
+msgstr "音質を向上"
+
+msgid "Automatic: tuned for laptop speakers"
+msgstr "自動：ノートパソコンのスピーカー向けに調整"
+
+msgid "Automatic: tuned for headphones"
+msgstr "自動：ヘッドホン向けに調整"
+
+msgid "Automatic: tuned for a Bluetooth speaker"
+msgstr "自動：Bluetoothスピーカー向けに調整"
+
+msgid "Automatic: tuned for a TV or monitor"
+msgstr "自動：テレビまたはモニター向けに調整"
+
+msgid "Automatic: tuned for speakers"
+msgstr "自動：スピーカー向けに調整"
+
+msgid "Automatic: original sound"
+msgstr "自動：原音"
+
+msgid "Remove background noise"
+msgstr "背景ノイズを除去"
+
+msgid "Removes fan, keyboard and other noises."
+msgstr "ファン、キーボードなどのノイズを取り除きます。"
+
+msgid "Hear my voice"
+msgstr "自分の声を聴く"
+
+msgid "Stop listening"
+msgstr "聴くのをやめる"
+
+msgid "Something wrong with the sound?"
+msgstr "音に問題がありますか？"
+
+msgid "Say what happens and see what to do"
+msgstr "起きていることを選んで、対処法を確認"
+
+msgid "The sound arrives a little late, and the maximum volume is limited"
+msgstr "音が少し遅れて届き、最大音量が制限されます"
+
+msgid "The sound may be a little out of sync between them."
+msgstr "場所によって音が少しずれることがあります。"
+
+msgid "Play on {count}"
+msgid_plural "Play on {count}"
+msgstr[0] "{count}か所で再生"
+
+msgid "Playing on:"
+msgstr "再生先："
+
+msgid "Details"
+msgstr "詳細"
+
+msgid "Show the analyzer's details: dB, ruler and frequencies"
+msgstr "アナライザーの詳細を表示：dB、目盛り、周波数"
+
+msgid "Hide the analyzer's details"
+msgstr "アナライザーの詳細を隠す"
+
+msgid "Too loud: it may distort."
+msgstr "大きすぎます：歪むおそれがあります。"
+
+msgid "Turn it down here and up on the receiver or the speaker."
+msgstr "ここで下げて、レシーバーやスピーカー側で上げてください。"
+
+msgid "{list} and {last}"
+msgstr "{list}と{last}"
+
+msgid "Where the sound plays"
+msgstr "音の再生先"
+
+msgid "Playing on {count} place"
+msgid_plural "Playing on {count} places"
+msgstr[0] "{count}か所で再生中"
+
+msgid "{places}, at the same time"
+msgstr "{places}（同時）"
+
+msgid "Now / Peak"
+msgstr "現在／ピーク"
+
+msgid "Now {now} dB, peak {peak} dB"
+msgstr "現在{now} dB、ピーク{peak} dB"
+
+msgid "Show the volume"
+msgstr "音量を表示"
+
+msgid "Check the sound card"
+msgstr "サウンドカードを確認"
+
+msgid "Receiver formats and speaker test, in Sound outputs"
+msgstr "レシーバーの形式とスピーカーテスト（「サウンド出力」内）"
+
+msgid "Type of sound"
+msgstr "サウンドの種類"
+
+msgid "Adjust to my taste"
+msgstr "好みに合わせて調整"
+
+msgid "Sound outputs"
+msgstr "サウンド出力"
+
+msgid "{count} place"
+msgid_plural "{count} places"
+msgstr[0] "{count}か所"
+
+msgid "More bass, clear voices and steady volume"
+msgstr "豊かな低音、クリアな声、安定した音量"
+
+msgid "Bass, clarity, equalizer, profiles and more options"
+msgstr "低音、明瞭度、イコライザー、プロファイルなどのオプション"
+
+msgid "Six points, from 100 Hz to 12 kHz"
+msgstr "100 Hz～12 kHzの6つのポイント"
+
+msgid "Bass boost, clarity, stereo, depth and protection"
+msgstr "低音ブースト、明瞭度、ステレオ、奥行き、保護"
+
+msgid ""
+"Each side's volume, connector, sync with the picture, formats, and the "
+"corrections of headphones and hearing"
+msgstr "左右の音量、コネクター、映像との同期、形式、ヘッドホン補正と聴力に合わせた調整"
+
+msgid "More options"
+msgstr "その他のオプション"
+
+msgid "Echo removal could not start."
+msgstr "エコー除去を開始できませんでした。"
+
+msgid "Stopped working: use Try again above"
+msgstr "動作停止：上の「再試行」を使用してください"
+
+msgid "Choose the type: speakers, headphones, TV…"
+msgstr "種類を選択：スピーカー、ヘッドホン、テレビ…"
+
+msgid ""
+"Devices exist, but none is chosen, so a program asking for the speakers is "
+"given nothing. Choose one in Listen."
+msgstr "デバイスはありますが、どれも選択されていないため、スピーカーを要求するプログラムには何も割り当てられません。「聴く」で選択してください。"
+
+msgid "Choose an output"
+msgstr "出力を選択"
+
+msgid ""
+"A program remembers where it was last playing, even after that device is "
+"gone. Listen sets the usual device; Programs sets the exception."
+msgstr "プログラムは、デバイスがなくなった後も最後に再生していた場所を覚えています。「聴く」で通常のデバイスを、「プログラム」で例外を設定します。"
+
+msgid ""
+"Some recordings are simply quiet, and some devices are. The volume in Listen"
+" goes past 100% for those, at the cost of distortion at the top."
+msgstr ""
+"録音そのものの音が小さいこともあれば、デバイスの音が小さいこともあります。そのような場合、「聴く」の音量は100%を超えて上げられますが、上のほうでは音が歪みます。"
+
+msgid "Analyzer of the sound that plays"
+msgstr "再生音のアナライザー"
+
+# === Falar ===
+msgid "You speak through this microphone"
+msgstr "このマイクで話しています"
+
+msgid "You speak through this microphone · {model}"
+msgstr "このマイクで話しています · {model}"
+
+msgid "Adjust each microphone…"
+msgstr "マイクごとに調整…"
+
+msgid "Microphone in use"
+msgstr "使用中のマイク"
+
+msgid "Analyzer of the microphone's sound"
+msgstr "マイクの音のアナライザー"
+
+msgid "Adjust volume for my voice"
+msgstr "声に合わせて音量を調整"
+
+msgid "Voice cleaning"
+msgstr "声のクリーニング"
+
+msgid "Noise filter quality"
+msgstr "ノイズフィルターの品質"
+
+msgid "Noise filter intensity"
+msgstr "ノイズフィルターの強度"
+
+msgid "Which to choose?"
+msgstr "どちらを選べばよいですか？"
+
+msgid "fast, removes common noise."
+msgstr "高速で、一般的なノイズを除去します。"
+
+msgid "removes more, uses more of the computer."
+msgstr "より多く除去しますが、コンピューターの負荷が増えます。"
+
+msgid "Technical details"
+msgstr "技術的な詳細"
+
+msgid "Remove echo"
+msgstr "エコーを除去"
+
+msgid "Only for {device}, which has filters of its own"
+msgstr "独自のフィルターを持つ{device}のみ"
+
+msgid ""
+"When to remove the echo, silence when I'm not speaking, even out loud and "
+"quiet speech, and each microphone"
+msgstr "エコーを除去するタイミング、話していないときの無音化、話し声の大小の均一化、マイクごとの設定"
+
+msgid "Your voice as it is"
+msgstr "ありのままの声"
+
+msgid "More body and brightness, as on the radio"
+msgstr "ラジオのように、より厚みと明るさのある声"
+
+msgid "Adjusted by you in the bands below"
+msgstr "下の帯域で自分で調整"
+
+msgid "Even out loud and quiet speech"
+msgstr "話し声の大小を均一化"
+
+msgid "Silence when I'm not speaking"
+msgstr "話していないときは無音にする"
+
+msgid "When to remove the echo"
+msgstr "エコーを除去するタイミング"
+
+msgid ""
+"Automatic removes it when the microphone can hear the speakers, not with "
+"headphones"
+msgstr "「自動」では、マイクにスピーカーの音が聞こえるときに除去し、ヘッドホンでは除去しません"
+
+msgid "Every microphone"
+msgstr "すべてのマイク"
+
+msgid ""
+"Each microphone's volume, connector, volume for your voice and own filters, "
+"and the sound that plays, for recording"
+msgstr "各マイクの音量、コネクター、声に合わせた音量、独自のフィルター、録音用の再生音"
+
+msgid "Playing"
+msgstr "再生中"
+
+msgid "Recording"
+msgstr "録音中"
+
+msgid "Silent"
+msgstr "無音"
+
+msgid "Computer alerts"
+msgstr "コンピューターの通知音"
+
+msgid "Alerts and notifications"
+msgstr "警告音と通知"
+
+msgid "Open: {name}"
+msgstr "展開：{name}"
+
+msgid "Collapse: {name}"
+msgstr "折りたたむ：{name}"
+
+msgid "Playing on: {device}"
+msgstr "再生先：{device}"
+
+msgid "Change where {program} plays"
+msgstr "{program}の再生先を変更"
+
+msgid "Removes noise and background music · Voice filter"
+msgstr "ノイズと背景音楽を除去 · 音声フィルター"
+
+msgid "Turn on every time in this program"
+msgstr "このプログラムで毎回オンにする"
+
+msgid "Clears the voice every time it plays"
+msgstr "再生するたびに声をクリアにします"
+
+msgid "Record from: {device}"
+msgstr "録音元：{device}"
+
+msgid "Volume of this recording · How much {program} hears of what plays"
+msgstr "この録音の音量 · {program}に再生音がどれだけ聞こえるか"
+
+msgid "Volume of this recording · How much {program} hears of you"
+msgstr "この録音の音量 · {program}に自分の声がどれだけ聞こえるか"
+
+msgid ""
+"Programs show here when they play or record sound, each with its volume and "
+"where it plays."
+msgstr "音を再生または録音しているプログラムが、それぞれの音量と再生先とともにここに表示されます。"
+
+#, rust-format
+msgid "{count} recording"
+msgid_plural "{count} recording"
+msgstr[0] "{count}件録音中"
+
+msgid "Only my voice"
+msgstr "自分の声だけ"
+
+msgid "experimental"
+msgstr "試験的"
+
+msgid "Keeps only your voice: other voices near you and the TV are removed."
+msgstr "自分の声だけを残します：近くにいるほかの人の声やテレビの音は取り除かれます。"
+
+msgid "Record again"
+msgstr "再録音"
+
+msgid "Record your voice again"
+msgstr "声を録音し直す"
+
+msgid "Delete my voice"
+msgstr "自分の声を削除"
+
+msgid "Delete the recording of your voice"
+msgstr "声の録音を削除"
+
+msgid "The check stopped unexpectedly"
+msgstr "確認が予期せず停止しました"
+
+msgid "Could not check this computer: {cause}"
+msgstr "このコンピューターを確認できませんでした：{cause}"
+
+msgid "Not installed"
+msgstr "未インストール"
+
+msgid "Could not measure this computer: {error}"
+msgstr "このコンピューターを測定できませんでした：{error}"
+
+msgid "This computer cannot use this without delaying the sound"
+msgstr "このコンピューターでは、音を遅らせずにこの機能を使用できません"
+
+msgid "Only my voice: {reason}."
+msgstr "「自分の声だけ」：{reason}。"
+
+msgid "Could not use Only my voice"
+msgstr "「自分の声だけ」を使用できませんでした"
+
+msgid "Record your voice"
+msgstr "声を録音"
+
+msgid ""
+"BigSound learns your voice to remove the others. Read aloud, alone, for "
+"about 8 seconds."
+msgstr "BigSoundが声を学習して、ほかの人の声を取り除きます。1人で約8秒間、音読してください。"
+
+msgid ""
+"“Today is a beautiful day. I will read this text calmly, in my usual voice, "
+"so the computer learns how I speak.”"
+msgstr "「今日はいい天気です。コンピューターが私の話し方を覚えられるように、いつもの声で落ち着いてこの文章を読みます。」"
+
+msgid "Waiting for your voice"
+msgstr "声を待っています"
+
+msgid "Level of your voice"
+msgstr "声のレベル"
+
+msgid "Recorded voice"
+msgstr "録音した声"
+
+msgid "Getting the microphone ready…"
+msgstr "マイクを準備しています…"
+
+msgid "Your voice was recorded"
+msgstr "声を録音しました"
+
+msgid ""
+"From now on, only your voice gets through. The recording stays on this "
+"computer only."
+msgstr "今後は自分の声だけが通ります。録音はこのコンピューターにのみ保存されます。"
+
+msgid "Use"
+msgstr "使用"
+
+msgid "Use Only my voice"
+msgstr "「自分の声だけ」を使用"
+
+msgid "Your voice was not recorded"
+msgstr "声は録音されませんでした"
+
+msgid "Speak a little louder"
+msgstr "もう少し大きな声で話してください"
+
+msgid "Listening to your voice…"
+msgstr "声を聞いています…"
+
+msgid ""
+"BigSound heard too little of your voice. Read the text aloud, close to the "
+"microphone, and try again."
+msgstr "BigSoundが聞き取れた声が少なすぎました。マイクに近づいて文章を音読し、もう一度お試しください。"
+
+msgid "Something went wrong while recording your voice."
+msgstr "声の録音中に問題が発生しました。"
+
+msgid "Delete your voice?"
+msgstr "声を削除しますか？"
+
+msgid "Only my voice turns off. To use it again, record your voice once more."
+msgstr "「自分の声だけ」がオフになります。再び使うには、もう一度声を録音してください。"
+
+msgid "The deletion stopped unexpectedly"
+msgstr "削除が予期せず停止しました"
+
+msgid "Could not delete your voice"
+msgstr "声を削除できませんでした"
+
+msgctxt "voice print"
+msgid "Delete"
+msgstr "削除"
+
+msgid "Other voices get through: no voice is recorded for Only my voice."
+msgstr "ほかの人の声も通ります：「自分の声だけ」用の声が録音されていません。"
+
+msgid ""
+"Other voices get through: Only my voice is not installed (the voxlock-native"
+" package)."
+msgstr "ほかの人の声も通ります：「自分の声だけ」がインストールされていません（voxlock-nativeパッケージ）。"
+
+msgid "Other voices get through: {reason}"
+msgstr "ほかの人の声も通ります：{reason}"
+
+msgctxt "thousands separator"
+msgid ","
+msgstr ","
+
+msgid "[IP removed]"
+msgstr "[IP削除済み]"
+
+msgid "[MAC removed]"
+msgstr "[MAC削除済み]"
+
+msgid "[computer]"
+msgstr "[コンピューター]"
+
+msgid "[user]"
+msgstr "[ユーザー]"
+
+msgid "[serial number removed]"
+msgstr "[シリアル番号削除済み]"
+
+msgid "Devices: the sound service did not answer"
+msgstr "デバイス：サウンドサービスが応答しませんでした"
+
+msgid "none"
+msgstr "なし"
+
+msgid "Default output: {device}"
+msgstr "デフォルトの出力：{device}"
+
+msgid "Default input: {device}"
+msgstr "デフォルトの入力：{device}"
+
+msgid "{card}, mode \"{mode}\""
+msgstr "{card}、モード「{mode}」"
+
+msgid "Rate {rate} Hz, quantum {quantum}"
+msgstr "サンプルレート{rate} Hz、クォンタム{quantum}"
+
+msgid "unknown"
+msgstr "不明"
+
+msgid "System"
+msgstr "システム"
+
+msgid "{system}, kernel {kernel}"
+msgstr "{system}、カーネル{kernel}"
+
+msgid "Points with a problem: none"
+msgstr "問題のある項目：なし"
+
+msgid "Points with a problem"
+msgstr "問題のある項目"
+
+msgid "Units"
+msgstr "ユニット"
+
+msgid "Units: systemd did not say"
+msgstr "ユニット：systemdから情報がありません"
+
+msgid "Units: could not be read ({cause})"
+msgstr "ユニット：読み込めませんでした（{cause}）"
+
+msgid "BigSound plugin faults: none"
+msgstr "BigSoundプラグインの障害：なし"
+
+msgid "BigSound plugin faults"
+msgstr "BigSoundプラグインの障害"
+
+msgid "This session's journal: no warning or error"
+msgstr "このセッションのジャーナル：警告やエラーなし"
+
+msgid "This session's journal: could not be read ({cause})"
+msgstr "このセッションのジャーナル：読み込めませんでした（{cause}）"
+
+msgid ""
+"Analyze this and suggest solutions step by step. I am not technical: say "
+"what to click or type at each step."
+msgstr "これを分析して、解決策を順を追って提案してください。私は技術に詳しくないので、各手順で何をクリックまたは入力すればよいかを教えてください。"
+
+msgid "What I notice: {symptom}."
+msgstr "気づいた症状：{symptom}。"
+
+msgid "Preparing the text…"
+msgstr "テキストを準備しています…"
+
+msgid "Text for the AI assistant"
+msgstr "AIアシスタント用のテキスト"
+
+msgid ""
+"Paste this text into an AI site to get suggestions. Check it first: this is "
+"exactly what will be copied."
+msgstr "このテキストをAIサイトに貼り付けると、提案が得られます。先に内容を確認してください：これがそのままコピーされます。"
+
+msgid ""
+"Removed: IP and MAC addresses, the computer's and the user's name, the home "
+"folder (it became ~), serial numbers."
+msgstr "削除した情報：IPアドレスとMACアドレス、コンピューター名とユーザー名、ホームフォルダー（~に置き換え）、シリアル番号。"
+
+msgid "it did not answer in time"
+msgstr "時間内に応答しませんでした"
+
+msgid "The text could not be prepared."
+msgstr "テキストを準備できませんでした。"
+
+msgid "Copy for an AI assistant"
+msgstr "AIアシスタント用にコピー"
+
+msgid "This session's journal, warnings and errors (last {count} line)"
+msgid_plural ""
+"This session's journal, warnings and errors (last {count} lines)"
+msgstr[0] "このセッションのジャーナル、警告とエラー（直近{count}行）"
+
+msgid "{count} character · fits in a conversation"
+msgid_plural "{count} characters · fits in a conversation"
+msgstr[0] "{count}文字 · 1回の会話に収まります"
+
+msgid "The sound stutters or takes a moment to start"
+msgstr "音が途切れる、または鳴り始めるまでに時間がかかる"
+
+msgid "I hear from one side only"
+msgstr "片側からしか聞こえない"
+
+msgid "The Bluetooth headphones sound bad"
+msgstr "Bluetoothヘッドホンの音が悪い"
+
+msgid "The TV or the monitor (HDMI) does not appear"
+msgstr "テレビまたはモニター（HDMI）が表示されない"
+
+msgid "The sound stopped after suspending the computer"
+msgstr "コンピューターをサスペンドした後、音が出なくなった"
+
+msgid "See where the sound plays and the volume"
+msgstr "音の再生先と音量を確認"
+
+msgid "Opens Listen: the place, the volume and the mute"
+msgstr "「聴く」を開きます：再生先、音量、ミュート"
+
+msgid "See the microphone in Speak"
+msgstr "「話す」でマイクを確認"
+
+msgid "Which microphone is in use, the volume and the mute"
+msgstr "使用中のマイク、音量、ミュート"
+
+msgid "Play the same sound on both sides"
+msgstr "左右で同じ音を再生"
+
+msgid "Opens Devices at that setting"
+msgstr "「デバイス」のその設定を開きます"
+
+msgid "See the program in Programs"
+msgstr "「プログラム」でプログラムを確認"
+
+msgid "Opens its row, with the volume and where it plays"
+msgstr "プログラムの行を開きます。音量と再生先があります"
+
+msgid "See the headphones' mode in Devices"
+msgstr "「デバイス」でヘッドホンのモードを確認"
+
+msgid "Listening only has the best sound"
+msgstr "「聴くだけ」が最高の音質です"
+
+msgid "See the card's mode in Devices"
+msgstr "「デバイス」でカードのモードを確認"
+
+msgid "The TV needs a mode with HDMI"
+msgstr "テレビにはHDMIを含むモードが必要です"
+
+msgid "Restart"
+msgstr "再起動"
+
+msgid "Restarted"
+msgstr "再起動しました"
+
+msgid "The sound service restarted"
+msgstr "サウンドサービスを再起動しました"
+
+msgid "Programs stop playing for a moment"
+msgstr "プログラムの再生が一瞬止まります"
+
+msgid "Use headphones"
+msgstr "ヘッドホンを使用"
+
+msgid "Adjust"
+msgstr "調整"
+
+msgid "BigSound listens to you and sets the microphone's volume"
+msgstr "BigSoundが声を聞いて、マイクの音量を設定します"
+
+msgid "Plays a short sound on {device}"
+msgstr "{device}で短い音を再生します"
+
+msgid "None of this solved it?"
+msgstr "どれを試しても解決しませんか？"
+
+msgid "Ask an AI for help"
+msgstr "AIに助けを求める"
+
+msgid "BigSound saw WirePlumber go down {count} time in the last minute."
+msgid_plural ""
+"BigSound saw WirePlumber go down {count} times in the last minute."
+msgstr[0] "BigSoundは、直近1分間にWirePlumberが{count}回停止したことを検出しました。"
+
+msgid ""
+"Pick what you notice. What BigSound detects by itself already shows on Home."
+msgstr "気づいた症状を選んでください。BigSoundが自動で検出したものは、すでに「ホーム」に表示されています。"
+
+msgid "Leave what usually fails playing. BigSound measures for 5 seconds."
+msgstr "いつも問題が起きるものを再生したままにしてください。BigSoundが5秒間測定します。"
+
+msgid "Measure 5 seconds"
+msgstr "5秒間測定"
+
+msgid "Make the sound steadier (with a little delay)"
+msgstr "音を安定させる（少し遅延あり）"
+
+msgid "More buffer"
+msgstr "バッファーを増やす"
+
+msgid "Do not let the speaker switch itself off"
+msgstr "スピーカーの電源が自動で切れないようにする"
+
+msgid "Keeps {device} on between one sound and the next"
+msgstr "音と音の間も{device}をオンのままにします"
+
+msgid "Support report"
+msgstr "サポートレポート"
+
+msgid "Copy the report"
+msgstr "レポートをコピー"
+
+msgid ""
+"Copy it and send it to whoever is helping you. Addresses, names and serial "
+"numbers leave before it is copied."
+msgstr "コピーして、手伝ってくれる人に送ってください。アドレス、名前、シリアル番号はコピー前に取り除かれます。"
+
+msgid "Each path, from the program to the speaker or the headphones"
+msgstr "プログラムからスピーカーまたはヘッドホンまでの各経路"
+
+msgid "None now"
+msgstr "現在はなし"
+
+msgid "Versions, modules and original messages"
+msgstr "バージョン、モジュール、元のメッセージ"
+
+msgid "No one to help right now?"
+msgstr "今すぐ手伝ってくれる人がいませんか？"
+
+msgid "Ask an AI for help, with a summary without personal data"
+msgstr "個人データを含まない概要を添えて、AIに助けを求める"
+
+msgid "Text of the support report"
+msgstr "サポートレポートのテキスト"
+
+msgid "this session could not be read"
+msgstr "このセッションを読み込めませんでした"
+
+msgid "{count} rule"
+msgid_plural "{count} rules"
+msgstr[0] "{count}個のルール"
+
+msgid "Remove noise, Light"
+msgstr "ノイズ除去、軽量"
+
+msgid "Remove noise, High quality"
+msgstr "ノイズ除去、高品質"
+
+msgid "localai-org; GTCRN architecture by Xiaobin Rong and colleagues"
+msgstr "localai-org、GTCRNアーキテクチャー：Xiaobin Rong氏ほか"
+
+msgid "Only my voice, when its optional package is installed"
+msgstr "「自分の声だけ」（オプションのパッケージがインストールされている場合）"
+
+msgid "Engines that run the models"
+msgstr "モデルを実行するエンジン"
+
+msgid "Psychoacoustic bass synthesis (BigBass)"
+msgstr "心理音響的な低音合成（BigBass）"
+
+msgid "Exciter topology (BigClarity)"
+msgstr "エキサイターのトポロジー（BigClarity）"
+
+msgid "Stereo crossfeed (BigCross)"
+msgstr "ステレオクロスフィード（BigCross）"
+
+msgid "RBJ biquad cookbook (all filters)"
+msgstr "RBJ biquadクックブック（すべてのフィルター）"
+
+msgid ""
+"The voice cleaning uses models created and published by the projects in the "
+"credits. Thank you to those who made them."
+msgstr "声のクリーニングには、クレジットに記載されたプロジェクトが作成・公開したモデルを使用しています。作成者の皆さんに感謝します。"
+
+msgid "Voice filters"
+msgstr "音声フィルター"
+
+msgid "Head measurements"
+msgstr "頭部測定データ"
+
+msgid "Sound server"
+msgstr "サウンドサーバー"
+
+msgid "Transforms"
+msgstr "変換"
+
+msgctxt "card mode"
+msgid "Off"
+msgstr "オフ"
+
+msgctxt "card mode"
+msgid "Headphones"
+msgstr "ヘッドホン"
+
+msgctxt "card mode"
+msgid "Sound"
+msgstr "音声"
+
+msgctxt "card mode"
+msgid "Stereo"
+msgstr "ステレオ"
+
+msgid "Stereo, output {number}"
+msgstr "ステレオ、出力{number}"
+
+msgid "{channels} surround"
+msgstr "{channels}サラウンド"
+
+msgid "{channels} surround, output {number}"
+msgstr "{channels}サラウンド、出力{number}"
+
+msgid "{channels} surround for a receiver"
+msgstr "レシーバー用{channels}サラウンド"
+
+msgid "{channels} surround for a receiver, other format"
+msgstr "レシーバー用{channels}サラウンド、別形式"
+
+msgid "{channels} surround for a receiver, other format, output {number}"
+msgstr "レシーバー用{channels}サラウンド、別形式、出力{number}"
+
+msgid "Digital stereo output"
+msgstr "デジタルステレオ出力"
+
+msgid "Separate channels (advanced)"
+msgstr "個別チャンネル（上級者向け）"
+
+msgid "For calls; the sound loses quality"
+msgstr "通話用。音質が下がります"
+
+msgid "This mode has no microphone: your voice does not reach calls."
+msgstr "このモードにはマイクがありません：声が通話相手に届きません。"
+
+msgctxt "bluetooth codec"
+msgid "Best quality near the headphones; uses more battery"
+msgstr "ヘッドホンの近くで最高音質。バッテリー消費が多い"
+
+msgctxt "bluetooth codec"
+msgid "Little delay, for games and videos"
+msgstr "低遅延、ゲームや動画向け"
+
+msgctxt "bluetooth codec"
+msgid "Little delay, plain sound"
+msgstr "低遅延、シンプルな音"
+
+msgctxt "bluetooth codec"
+msgid "Better than the standard one; some headphones fail"
+msgstr "標準より高音質。一部のヘッドホンでは動作しません"
+
+msgctxt "bluetooth codec"
+msgid "Voice in calls, good"
+msgstr "通話の音声、良好"
+
+msgctxt "bluetooth codec"
+msgid "Voice in calls, better"
+msgstr "通話の音声、より良好"
+
+msgctxt "bluetooth codec"
+msgid "Voice in calls, basic"
+msgstr "通話の音声、基本"
+
+msgid "Keep talking"
+msgstr "話し続けてください"
+
+msgid ""
+"The bar fills while you talk. Only your voice counts: the noise filter and "
+"the voice detector are on while the volume is set."
+msgstr "話している間にバーがたまっていきます。カウントされるのは声だけです：音量の設定中は、ノイズフィルターと音声検出がオンになっています。"
+
+msgid "Voice heard"
+msgstr "声を検出しました"
+
+msgid "Setting the volume…"
+msgstr "音量を設定しています…"
+
+msgctxt "volume"
+msgid "Muted"
+msgstr "ミュート中"
+
+msgid "Volume of {name}, in percent"
+msgstr "{name}の音量（パーセント）"
+
+msgid "Fix the sync, in milliseconds"
+msgstr "同期の補正（ミリ秒）"
+
+msgid "degrees"
+msgstr "度"
+
+msgid "What Light and High quality are"
+msgstr "「軽量」と「高品質」とは"
+
+msgid ""
+"Light uses DeepFilterNet3 (about 40 ms of delay). High quality uses "
+"DPDFNet-2 at 48 kHz (about 60 ms; some 5 times the processing)."
+msgstr ""
+"「軽量」はDeepFilterNet3を使用します（遅延は約40 ms）。「高品質」は48 kHzでDPDFNet-2を使用します（約60 "
+"ms、処理量は約5倍）。"
+
+msgid "{program} is running"
+msgstr "{program}が実行中です"
+
+msgid ""
+"{program} also changes the sound of the system, so its effects add up with "
+"BigSound's and BigSound may not sound as you set it. Turn {program} off "
+"while you use BigSound, or remove it from the system."
+msgstr ""
+"{program}もシステムの音を変更するため、その効果がBigSoundの効果に重なり、BigSoundが設定どおりに聞こえないことがあります。BigSoundを使用している間は{program}をオフにするか、システムからアンインストールしてください。"
+
+msgid ""
+"{program} also changes the sound of the system, so its effects add up with "
+"BigSound's and BigSound may not sound as you set it. Turn {program} off "
+"while you use BigSound."
+msgstr ""
+"{program}もシステムの音を変更するため、その効果がBigSoundの効果に重なり、BigSoundが設定どおりに聞こえないことがあります。BigSoundを使用している間は{program}をオフにしてください。"
+
+msgid "Don't warn again"
+msgstr "今後は警告しない"
+
+msgid "Remove {program}"
+msgstr "{program}をアンインストール"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Enhance the sound of your speakers and headphones"
+msgstr "スピーカーとヘッドホンの音質を向上"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "BigSound improves the sound of the speakers or headphones chosen in the system sound menu and cleans the microphone: richer bass on small speakers, clearer treble, a wider or more natural stereo image, steadier playback, and a voice without background noise or echo before any program records it. Each kind of output device gets a profile tuned for it when you switch to it."
+msgstr "BigSoundは、システムのサウンドメニューで選択したスピーカーやヘッドホンの音質を向上させ、マイクの音をクリーンにします。小型スピーカーでも豊かな低音、よりクリアな高音、より広く、またはより自然なステレオ音像、安定した再生を実現し、プログラムが録音する前に声から背景ノイズやエコーを取り除きます。出力デバイスの種類ごとに、そのデバイスに切り替えると、それに合わせて調整されたプロファイルが適用されます。"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Features:"
+msgstr "機能："
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A home page that says whether the sound works and offers the fix when it does not"
+msgstr "音が正常に出ているかを示し、出ていないときは解決策を提示するホーム画面"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Psychoacoustic bass, a treble exciter, stereo widening, headphone crossfeed and HRTF spatialization"
+msgstr "心理音響的な低音、高音エキサイター、ステレオ拡張、ヘッドホンクロスフィード、HRTFによる立体音響"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A six-band equalizer, headphone correction and a compressor with a true-peak limiter"
+msgstr "6バンドイコライザー、ヘッドホン補正、トゥルーピークリミッター付きコンプレッサー"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "An automatic profile for laptop speakers, headphones, Bluetooth, TV and desktop speakers, or one you choose per device, and presets of your own"
+msgstr "ノートパソコンのスピーカー、ヘッドホン、Bluetooth、テレビ、デスクトップスピーカー向けの自動プロファイル、またはデバイスごとに選べるプロファイル、そして独自のプリセット"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Microphone noise removal and echo cancellation, and an optional filter that lets through only your recorded voice"
+msgstr "マイクのノイズ除去とエコー除去、そして録音した自分の声だけを通すオプションのフィルター"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Volume, output and voice cleanup for each program and browser tab"
+msgstr "プログラムやブラウザーのタブごとの音量、出力、声のクリーニング"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A symptom guide and a summary without personal data to paste into an AI assistant"
+msgstr "症状別ガイドと、AIアシスタントに貼り付けられる個人データを含まない概要"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Whether the sound works, with the output and the microphone in use"
+msgstr "音が正常に出ているかどうか、使用中の出力とマイク"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Listening: the output in use, its profile and quick adjustments"
+msgstr "聴く：使用中の出力、そのプロファイル、クイック調整"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Speaking: the microphone, its noise removal and echo cancellation"
+msgstr "話す：マイク、そのノイズ除去とエコー除去"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Programs playing and recording, each with its volume, device and voice highlighting"
+msgstr "再生中・録音中のプログラムと、それぞれの音量、デバイス、音声強調"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A new window and a new icon, and no service of its own: WirePlumber loads the processing into each output."
+msgstr "新しいウィンドウと新しいアイコン。専用のサービスはなく、WirePlumberが各出力に処理を読み込みます。"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Pages for listening, speaking, programs and devices, with a status card that says why there is no sound and how to fix it."
+msgstr "「聴く」「話す」「プログラム」「デバイス」の各ページと、音が出ない理由とその直し方を伝えるステータスカード。"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Natural depth places the sound in front while keeping each side in its place; it is the default."
+msgstr "奥行き「自然」は、左右それぞれの位置を保ったまま音を前方に配置します。これがデフォルトです。"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Each microphone runs its own filters: noise reduction, a voice print that keeps only your voice, a de-esser and echo cancellation."
+msgstr "マイクごとに専用のフィルターが動作します：ノイズ除去、自分の声だけを残す声紋、ディエッサー、エコー除去。"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Headphone correction adjusted to each ear, or imported from an Equalizer APO file."
+msgstr "左右の耳それぞれに合わせて調整したヘッドホン補正、またはEqualizer APOファイルからインポートした補正。"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Head models loaded from SOFA files, and sound played on several outputs at once."
+msgstr "SOFAファイルから読み込む頭部測定データと、複数の出力での同時再生。"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A support report in plain words, with fixes and a text ready for an AI assistant."
+msgstr "わかりやすい言葉で書かれたサポートレポート。解決策と、AIアシスタントにそのまま渡せるテキスト付き。"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Processing follows the system when it switches outputs, and the daemon starts at login and on demand."
+msgstr "システムが出力を切り替えると処理も追従し、バックグラウンドプロセスはログイン時と必要なときに起動します。"

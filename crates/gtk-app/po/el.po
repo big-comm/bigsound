@@ -1,0 +1,3832 @@
+# BigSound translation.
+# This file is distributed under the same license as BigSound.
+msgid ""
+msgstr ""
+"Project-Id-Version: bigsound\n"
+"Report-Msgid-Bugs-To: https://github.com/biglinux/bigsound/issues\n"
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Also changes everything below 100 Hz"
+msgstr "Αλλάζει επίσης όλες τις συχνότητες κάτω από 100 Hz"
+
+msgid "Also changes everything above 12 kHz"
+msgstr "Αλλάζει επίσης όλες τις συχνότητες πάνω από 12 kHz"
+
+msgid "Bass frequency"
+msgstr "Συχνότητα μπάσων"
+
+msgid ""
+"Where the speaker stops playing bass; below it the bass is recreated from "
+"harmonics"
+msgstr ""
+"Το σημείο όπου το ηχείο σταματά να αποδίδει μπάσα· κάτω από αυτό τα μπάσα "
+"αναδημιουργούνται από αρμονικές"
+
+msgid "Clarity frequency"
+msgstr "Συχνότητα καθαρότητας"
+
+msgid "From here up, treble harmonics add brightness"
+msgstr "Από εδώ και πάνω, οι αρμονικές των πρίμων προσθέτουν λάμψη"
+
+msgid "Stereo width"
+msgstr "Στερεοφωνικό εύρος"
+
+msgid "Opens the sides; 1.0 leaves it as it is. Raise it with care."
+msgstr ""
+"Ανοίγει τις πλευρές· το 1,0 το αφήνει όπως είναι. Αυξήστε το με προσοχή."
+
+msgid "Bass center"
+msgstr "Κέντρο μπάσων"
+
+msgid "Below this frequency the bass stays in the center, without widening"
+msgstr ""
+"Κάτω από αυτή τη συχνότητα τα μπάσα μένουν στο κέντρο, χωρίς διεύρυνση"
+
+msgid "Input gain"
+msgstr "Ενίσχυση εισόδου"
+
+msgid "Volume before the protection; careful with distortion"
+msgstr "Ένταση πριν από την προστασία· προσοχή στην παραμόρφωση"
+
+msgid "Output ceiling"
+msgstr "Ανώτατο όριο εξόδου"
+
+msgid "The highest level that reaches the output"
+msgstr "Το υψηλότερο επίπεδο που φτάνει στην έξοδο"
+
+msgid "Protection release"
+msgstr "Χρόνος αποδέσμευσης"
+
+msgid "Shorter sounds denser and louder, longer sounds cleaner"
+msgstr "Μικρότερη τιμή: πιο πυκνός και δυνατός ήχος· μεγαλύτερη: πιο καθαρός"
+
+msgid "Flat"
+msgstr "Επίπεδος"
+
+msgid "From the optimization"
+msgstr "Από τη βελτιστοποίηση"
+
+msgid "Custom"
+msgstr "Προσαρμοσμένο"
+
+msgid "Save as profile…"
+msgstr "Αποθήκευση ως προφίλ…"
+
+msgid "Bass boost"
+msgstr "Ενίσχυση μπάσων"
+
+msgid "Filter original bass"
+msgstr "Φιλτράρισμα αρχικών μπάσων"
+
+msgid "Removes the bass the speaker cannot play, after recreating it"
+msgstr ""
+"Αφαιρεί τα μπάσα που δεν μπορεί να αποδώσει το ηχείο, αφού τα "
+"αναδημιουργήσει"
+
+msgid "Clarity"
+msgstr "Καθαρότητα"
+
+msgid "Stereo"
+msgstr "Στερεοφωνία"
+
+msgid "Depth"
+msgstr "Βάθος"
+
+msgid "Depth simulation (HRTF)"
+msgstr "Προσομοίωση βάθους (HRTF)"
+
+msgid "Own file: {name}"
+msgstr "Δικό σας αρχείο: {name}"
+
+msgid "Load your head measurements (SOFA)…"
+msgstr "Φόρτωση των μετρήσεων του κεφαλιού σας (SOFA)…"
+
+msgid "Load your head measurements (SOFA)"
+msgstr "Φόρτωση των μετρήσεων του κεφαλιού σας (SOFA)"
+
+msgid "Head measurements (SOFA)"
+msgstr "Μετρήσεις κεφαλιού (SOFA)"
+
+msgid ""
+"“{file}” is not a file on this computer. Choose a head measurements file "
+"(SOFA) saved here."
+msgstr ""
+"Το «{file}» δεν είναι αρχείο αυτού του υπολογιστή. Επιλέξτε ένα αρχείο "
+"μετρήσεων κεφαλιού (SOFA) αποθηκευμένο εδώ."
+
+msgid "Preparing the depth simulation from “{file}”…"
+msgstr "Προετοιμασία της προσομοίωσης βάθους από το «{file}»…"
+
+msgid "Your head measurements “{file}” in use"
+msgstr "Χρησιμοποιούνται οι μετρήσεις του κεφαλιού σας «{file}»"
+
+msgid ""
+"Measurements used in Soft, Natural and Intense. Changing it pauses the sound"
+" for a moment."
+msgstr ""
+"Μετρήσεις που χρησιμοποιούνται στα «Ήπιο», «Φυσικό» και «Έντονο». Η αλλαγή "
+"τους διακόπτει τον ήχο για λίγο."
+
+msgid "Neumann KU100 (default)"
+msgstr "Neumann KU100 (προεπιλογή)"
+
+msgid "Speaker angle"
+msgstr "Γωνία ηχείων"
+
+msgid ""
+"How far to each side of the front the virtual speakers stand: wider opens "
+"the stage. Changing it pauses the sound for a moment."
+msgstr ""
+"Πόσο προς τα πλάγια, από το σημείο ακριβώς μπροστά σας, στέκονται τα "
+"εικονικά ηχεία: μεγαλύτερη γωνία ανοίγει τη σκηνή. Η αλλαγή της διακόπτει "
+"τον ήχο για λίγο."
+
+msgid "Speaker height"
+msgstr "Ύψος ηχείων"
+
+msgid ""
+"How far above or below your ears the virtual speakers stand. Changing it "
+"pauses the sound for a moment."
+msgstr ""
+"Πόσο πάνω ή κάτω από τα αυτιά σας στέκονται τα εικονικά ηχεία. Η αλλαγή του "
+"διακόπτει τον ήχο για λίγο."
+
+msgid ""
+"Amount, speaker angle and height apply with Soft, Natural or Intense depth"
+msgstr ""
+"Η ποσότητα του εφέ, η γωνία και το ύψος των ηχείων ισχύουν με βάθος «Ήπιο», "
+"«Φυσικό» ή «Έντονο»"
+
+msgid "Loading the sound at the new angle"
+msgstr "Φόρτωση του ήχου στη νέα γωνία"
+
+msgid "Could not move the virtual speakers"
+msgstr "Δεν ήταν δυνατή η μετακίνηση των εικονικών ηχείων"
+
+msgid "Equalizer"
+msgstr "Ισοσταθμιστής"
+
+msgid "Raises or lowers what is already in the music, in six bands"
+msgstr "Ενισχύει ή μειώνει ό,τι υπάρχει ήδη στη μουσική, σε έξι ζώνες"
+
+msgid "Volume and protection"
+msgstr "Ένταση και προστασία"
+
+msgid "Clipping protection"
+msgstr "Προστασία από ψαλιδισμό"
+
+msgid "Holds peaks before they distort"
+msgstr "Συγκρατεί τις κορυφές πριν παραμορφωθούν"
+
+msgid ""
+"They apply to {device}. The groups follow the order the sound passes through"
+" them."
+msgstr ""
+"Ισχύουν για τη συσκευή {device}. Οι ομάδες ακολουθούν τη σειρά με την οποία "
+"περνά ο ήχος από αυτές."
+
+msgid "Ceiling and release apply with the protection on"
+msgstr ""
+"Το ανώτατο όριο και ο χρόνος αποδέσμευσης ισχύουν όταν η προστασία είναι "
+"ενεργή"
+
+msgid "Equalizer, {band}"
+msgstr "Ισοσταθμιστής, {band}"
+
+msgid "Adjust equalizer"
+msgstr "Ρύθμιση ισοσταθμιστή"
+
+msgid "Back to default"
+msgstr "Επαναφορά προεπιλογής"
+
+msgid ""
+"The line shows how the sound comes out with the six bands together: as it "
+"is."
+msgstr ""
+"Η γραμμή δείχνει πώς βγαίνει ο ήχος με τις έξι ζώνες μαζί: όπως είναι."
+
+msgid ""
+"The line shows how the sound comes out with the six bands together: from "
+"{low} to {high}."
+msgstr ""
+"Η γραμμή δείχνει πώς βγαίνει ο ήχος με τις έξι ζώνες μαζί: από {low} έως "
+"{high}."
+
+msgid "Back to the equalizer of {target}"
+msgstr "Επιστροφή στον ισοσταθμιστή του προφίλ {target}"
+
+msgid "Bluetooth headphones"
+msgstr "Ακουστικά Bluetooth"
+
+msgid "Bluetooth speaker"
+msgstr "Ηχείο Bluetooth"
+
+msgid "Bluetooth device"
+msgstr "Συσκευή Bluetooth"
+
+msgid "USB headset"
+msgstr "Ακουστικά USB με μικρόφωνο"
+
+msgid "Webcam"
+msgstr "Κάμερα web"
+
+msgid "USB microphone"
+msgstr "Μικρόφωνο USB"
+
+msgid "TV or monitor"
+msgstr "Τηλεόραση ή οθόνη"
+
+msgid "{profile} (unavailable)"
+msgstr "{profile} (μη διαθέσιμο)"
+
+msgid "Mode of {card}"
+msgstr "Λειτουργία: {card}"
+
+msgid "Wireless sound quality of {card}"
+msgstr "Ποιότητα ασύρματου ήχου: {card}"
+
+msgid "Sound card mode"
+msgstr "Λειτουργία κάρτας ήχου"
+
+msgid "The mode decides which outputs and inputs the card offers"
+msgstr "Η λειτουργία καθορίζει ποιες εξόδους και εισόδους προσφέρει η κάρτα"
+
+msgid "Best sound, no microphone"
+msgstr "Καλύτερος ήχος, χωρίς μικρόφωνο"
+
+msgid ""
+"This mode is not available now. Turn on the TV or the receiver and check the"
+" HDMI cable."
+msgstr ""
+"Αυτή η λειτουργία δεν είναι διαθέσιμη τώρα. Ανοίξτε την τηλεόραση ή τον "
+"δέκτη και ελέγξτε το καλώδιο HDMI."
+
+msgid ""
+"This mode is not available now. Connect the headphones again, or choose "
+"another mode."
+msgstr ""
+"Αυτή η λειτουργία δεν είναι διαθέσιμη τώρα. Συνδέστε ξανά τα ακουστικά ή "
+"επιλέξτε άλλη λειτουργία."
+
+msgid ""
+"This mode is not available now. Check that the cable is plugged in, or "
+"choose another mode."
+msgstr ""
+"Αυτή η λειτουργία δεν είναι διαθέσιμη τώρα. Ελέγξτε ότι το καλώδιο είναι "
+"συνδεδεμένο ή επιλέξτε άλλη λειτουργία."
+
+msgid "Wireless sound quality (codec)"
+msgstr "Ποιότητα ασύρματου ήχου (codec)"
+
+msgid "When a program asks for it. Music loses quality while it records"
+msgstr ""
+"Όταν το ζητήσει ένα πρόγραμμα. Η μουσική χάνει ποιότητα όσο το πρόγραμμα "
+"ηχογραφεί"
+
+msgid ""
+"When a program asks for it, on every Bluetooth headset. Music loses quality "
+"while it records"
+msgstr ""
+"Όταν το ζητήσει ένα πρόγραμμα, σε όλα τα ακουστικά Bluetooth. Η μουσική "
+"χάνει ποιότητα όσο το πρόγραμμα ηχογραφεί"
+
+msgid "Connect Bluetooth headphones…"
+msgstr "Σύνδεση ακουστικών Bluetooth…"
+
+msgid "Opens the system's Bluetooth"
+msgstr "Ανοίγει τις ρυθμίσεις Bluetooth του συστήματος"
+
+msgid "Could not open the Bluetooth settings"
+msgstr "Δεν ήταν δυνατό το άνοιγμα των ρυθμίσεων Bluetooth"
+
+msgid "No sound device"
+msgstr "Καμία συσκευή ήχου"
+
+msgid ""
+"The computer found no sound card, speaker or headphones. Connect speakers, "
+"headphones or Bluetooth headphones."
+msgstr ""
+"Ο υπολογιστής δεν βρήκε κάρτα ήχου, ηχεία ή ακουστικά. Συνδέστε ηχεία, "
+"ακουστικά ή ακουστικά Bluetooth."
+
+msgid "None connected"
+msgstr "Καμία συνδεδεμένη"
+
+#, rust-format
+msgid "{count} connected"
+msgid_plural "{count} connected"
+msgstr[0] "{count} συνδεδεμένη"
+msgstr[1] "{count} συνδεδεμένες"
+
+msgid "All outputs in mono"
+msgstr "Όλες οι έξοδοι σε μονοφωνικό"
+
+msgid ""
+"Both sides play the same sound; useful for whoever hears with one ear only"
+msgstr ""
+"Και οι δύο πλευρές παίζουν τον ίδιο ήχο· χρήσιμο για όσους ακούν μόνο από το"
+" ένα αυτί"
+
+msgid "Turn on the headset's microphone by itself"
+msgstr "Αυτόματη ενεργοποίηση του μικροφώνου των ακουστικών"
+
+msgid "The sound service is not answering. BigSound tries again on its own."
+msgstr ""
+"Η υπηρεσία ήχου δεν αποκρίνεται. Το BigSound θα δοκιμάσει ξανά μόνο του."
+
+# === State ===
+msgid "Reading BigSound's settings"
+msgstr "Ανάγνωση των ρυθμίσεων του BigSound"
+
+msgid "Could not read BigSound's settings"
+msgstr "Δεν ήταν δυνατή η ανάγνωση των ρυθμίσεων του BigSound"
+
+msgid "BigSound could not read its settings."
+msgstr "Το BigSound δεν μπόρεσε να διαβάσει τις ρυθμίσεις του."
+
+msgid "BigSound reads its settings and the sound service to adjust the sound."
+msgstr ""
+"Το BigSound διαβάζει τις ρυθμίσεις του και την υπηρεσία ήχου για να ρυθμίσει"
+" τον ήχο."
+
+msgid "Try again"
+msgstr "Δοκιμάστε ξανά"
+
+msgid "BigSound has not finished the earlier changes. Try again once it does."
+msgstr ""
+"Το BigSound δεν έχει ολοκληρώσει τις προηγούμενες αλλαγές. Δοκιμάστε ξανά "
+"μόλις τις ολοκληρώσει."
+
+msgid ""
+"No sound card or Bluetooth device is in use: the system output is something "
+"else, so nothing changed."
+msgstr ""
+"Δεν χρησιμοποιείται κάρτα ήχου ή συσκευή Bluetooth: η έξοδος του συστήματος "
+"είναι κάτι άλλο, οπότε δεν άλλαξε τίποτα."
+
+msgid ""
+"The sound service is not running BigSound's configuration, so nothing "
+"changed. Restart the sound service to load it."
+msgstr ""
+"Η υπηρεσία ήχου δεν εκτελεί τη διαμόρφωση του BigSound, οπότε δεν άλλαξε "
+"τίποτα. Επανεκκινήστε την υπηρεσία ήχου για να τη φορτώσει."
+
+msgid ""
+"{file} was saved by a newer BigSound, which this one does not change, so "
+"nothing changed."
+msgstr ""
+"Το {file} αποθηκεύτηκε από νεότερη έκδοση του BigSound, την οποία αυτή η "
+"έκδοση δεν αλλάζει, οπότε δεν άλλαξε τίποτα."
+
+msgid ""
+"Another program has been changing BigSound's settings for {seconds} seconds,"
+" so nothing changed. Try again."
+msgstr ""
+"Ένα άλλο πρόγραμμα αλλάζει τις ρυθμίσεις του BigSound εδώ και {seconds} "
+"δευτερόλεπτα, οπότε δεν άλλαξε τίποτα. Δοκιμάστε ξανά."
+
+msgid "Could not put the output back after the hearing test"
+msgstr "Δεν ήταν δυνατή η επαναφορά της εξόδου μετά το τεστ ακοής"
+
+msgid "No voice was heard while it listened"
+msgstr "Δεν ακούστηκε φωνή όσο άκουγε"
+
+msgid "playing it back ended unexpectedly"
+msgstr "η αναπαραγωγή τερματίστηκε απρόσμενα"
+
+msgid "The change is saved, but the microphones do not follow it yet."
+msgstr "Η αλλαγή αποθηκεύτηκε, αλλά τα μικρόφωνα δεν την ακολουθούν ακόμη."
+
+msgid "Stopped"
+msgstr "Σταματημένο"
+
+msgid ""
+"The sound service has not loaded BigSound's configuration, so no device is "
+"processed."
+msgstr ""
+"Η υπηρεσία ήχου δεν έχει φορτώσει τη διαμόρφωση του BigSound, οπότε δεν "
+"γίνεται επεξεργασία σε καμία συσκευή."
+
+msgid "{modules} stopped working on a device: its sound plays without them."
+msgstr ""
+"{modules}: σταμάτησαν να λειτουργούν σε μια συσκευή· ο ήχος της παίζει χωρίς"
+" αυτά."
+
+msgid ""
+"Bass stopped working on a device: its sound plays without the recreated "
+"bass."
+msgstr ""
+"Τα μπάσα σταμάτησαν να λειτουργούν σε μια συσκευή: ο ήχος της παίζει χωρίς "
+"τα αναδημιουργημένα μπάσα."
+
+msgid ""
+"Clarity stopped working on a device: its sound plays without the added "
+"brightness."
+msgstr ""
+"Η καθαρότητα σταμάτησε να λειτουργεί σε μια συσκευή: ο ήχος της παίζει χωρίς"
+" την πρόσθετη λάμψη."
+
+msgid ""
+"Stereo width stopped working on a device: its sound plays without widening."
+msgstr ""
+"Το στερεοφωνικό εύρος σταμάτησε να λειτουργεί σε μια συσκευή: ο ήχος της "
+"παίζει χωρίς διεύρυνση."
+
+msgid "Depth stopped working on a device: its sound plays without depth."
+msgstr ""
+"Το βάθος σταμάτησε να λειτουργεί σε μια συσκευή: ο ήχος της παίζει χωρίς "
+"βάθος."
+
+msgid ""
+"The equalizer stopped working on a device: its sound plays without "
+"equalization."
+msgstr ""
+"Ο ισοσταθμιστής σταμάτησε να λειτουργεί σε μια συσκευή: ο ήχος της παίζει "
+"χωρίς ισοστάθμιση."
+
+msgid ""
+"Clipping protection stopped working on a device: its sound plays without "
+"protection."
+msgstr ""
+"Η προστασία από ψαλιδισμό σταμάτησε να λειτουργεί σε μια συσκευή: ο ήχος της"
+" παίζει χωρίς προστασία."
+
+msgid ""
+"An enhancement stopped working on a device: its sound plays without it."
+msgstr ""
+"Μία από τις βελτιώσεις σταμάτησε να λειτουργεί σε μια συσκευή: ο ήχος της "
+"παίζει χωρίς αυτήν."
+
+msgid ""
+"The noise filter stopped working on a microphone: it records without noise "
+"reduction."
+msgstr ""
+"Το φίλτρο θορύβου σταμάτησε να λειτουργεί σε ένα μικρόφωνο: ηχογραφεί χωρίς "
+"μείωση θορύβου."
+
+msgid ""
+"Only my voice stopped working on a microphone: it records other voices too."
+msgstr ""
+"Το «Μόνο η φωνή μου» σταμάτησε να λειτουργεί σε ένα μικρόφωνο: ηχογραφεί και"
+" άλλες φωνές."
+
+msgid ""
+"The microphone's clipping protection stopped working: the microphone records"
+" without protection."
+msgstr ""
+"Η προστασία από ψαλιδισμό του μικροφώνου σταμάτησε να λειτουργεί: το "
+"μικρόφωνο ηχογραφεί χωρίς προστασία."
+
+msgid "Echo removal stopped working: the microphone records with its echo."
+msgstr ""
+"Η αφαίρεση ηχούς σταμάτησε να λειτουργεί: το μικρόφωνο ηχογραφεί μαζί με την"
+" ηχώ."
+
+msgid ""
+"Softening harsh S sounds stopped working: the microphone records without it."
+msgstr ""
+"Η απάλυνση των τραχιών «σ» σταμάτησε να λειτουργεί: το μικρόφωνο ηχογραφεί "
+"χωρίς αυτήν."
+
+msgid "Noise filter"
+msgstr "Φίλτρο θορύβου"
+
+msgid "Microphone's clipping protection"
+msgstr "Προστασία από ψαλιδισμό του μικροφώνου"
+
+msgid "Echo removal"
+msgstr "Αφαίρεση ηχούς"
+
+msgid "One of the enhancements"
+msgstr "Μία από τις βελτιώσεις"
+
+msgid ""
+"{module} stopped working, so the device in use plays without BigSound's "
+"enhancements until you try again."
+msgstr ""
+"{module}: σταμάτησε να λειτουργεί, οπότε η συσκευή σε χρήση παίζει χωρίς τις"
+" βελτιώσεις του BigSound μέχρι να δοκιμάσετε ξανά."
+
+msgid ""
+"Only my voice stopped working, perhaps because this computer lacks the "
+"processing power for it, so the microphone records without its filters until"
+" you try again."
+msgstr ""
+"Το «Μόνο η φωνή μου» σταμάτησε να λειτουργεί, ίσως επειδή αυτός ο "
+"υπολογιστής δεν έχει την απαιτούμενη υπολογιστική ισχύ, οπότε το μικρόφωνο "
+"ηχογραφεί χωρίς τα φίλτρα του μέχρι να δοκιμάσετε ξανά."
+
+msgid ""
+"Echo removal stopped working, so the microphone records with its echo until "
+"you try again."
+msgstr ""
+"Η αφαίρεση ηχούς σταμάτησε να λειτουργεί, οπότε το μικρόφωνο ηχογραφεί μαζί "
+"με την ηχώ μέχρι να δοκιμάσετε ξανά."
+
+msgid ""
+"{module} stopped working, so the microphone records without its filters "
+"until you try again."
+msgstr ""
+"{module}: σταμάτησε να λειτουργεί, οπότε το μικρόφωνο ηχογραφεί χωρίς τα "
+"φίλτρα του μέχρι να δοκιμάσετε ξανά."
+
+msgid "hertz"
+msgstr "χερτζ"
+
+msgid "kilohertz"
+msgstr "κιλοχέρτζ"
+
+msgid "times"
+msgstr "φορές"
+
+msgid "decibels"
+msgstr "ντεσιμπέλ"
+
+msgid "milliseconds"
+msgstr "χιλιοστά του δευτερολέπτου"
+
+msgid "percent"
+msgstr "τοις εκατό"
+
+msgctxt "decimal separator"
+msgid "."
+msgstr ","
+
+msgid "{title}: {value} of 100"
+msgstr "{title}: {value} από 100"
+
+msgid "Optimization value: {value}"
+msgstr "Τιμή βελτιστοποίησης: {value}"
+
+msgid "{title}, in {unit}: {value}"
+msgstr "{title}, σε {unit}: {value}"
+
+msgid "The maximum is {max}"
+msgstr "Το μέγιστο είναι {max}"
+
+msgid "The minimum is {min}"
+msgstr "Το ελάχιστο είναι {min}"
+
+msgid "From {min} to {max}"
+msgstr "Από {min} έως {max}"
+
+msgid "Click to type"
+msgstr "Κάντε κλικ για πληκτρολόγηση"
+
+msgid "Less"
+msgstr "Λιγότερο"
+
+msgid "More"
+msgstr "Περισσότερο"
+
+msgid "Bluetooth headphone microphone"
+msgstr "Μικρόφωνο ακουστικών Bluetooth"
+
+msgid "BT headphones"
+msgstr "Ακουστικά BT"
+
+msgid "BT speaker"
+msgstr "Ηχείο BT"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "USB headset microphone"
+msgstr "Μικρόφωνο ακουστικών USB"
+
+msgid "USB headphones"
+msgstr "Ακουστικά USB"
+
+msgid "Webcam microphone"
+msgstr "Μικρόφωνο κάμερας web"
+
+msgid "USB mic."
+msgstr "Μικρόφ. USB"
+
+msgid "Headphones on the microphone"
+msgstr "Ακουστικά στο μικρόφωνο"
+
+msgid "Microphone jack"
+msgstr "Έξοδος του μικροφώνου"
+
+msgid "USB sound card"
+msgstr "Κάρτα ήχου USB"
+
+msgid "USB"
+msgstr "USB"
+
+msgid "USB input"
+msgstr "Είσοδος USB"
+
+msgid "TV"
+msgstr "Τηλεόραση"
+
+msgid "Laptop speakers"
+msgstr "Ηχεία φορητού"
+
+msgid "Laptop"
+msgstr "Φορητός"
+
+msgid "Headphones"
+msgstr "Ακουστικά"
+
+msgid "Speakers"
+msgstr "Ηχεία"
+
+msgid "Internal microphone"
+msgstr "Ενσωματωμένο μικρόφωνο"
+
+msgid "Internal mic."
+msgstr "Ενσωμ. μικρόφ."
+
+msgid "Microphone"
+msgstr "Μικρόφωνο"
+
+msgid "More settings"
+msgstr "Περισσότερες ρυθμίσεις"
+
+msgid "Connector"
+msgstr "Υποδοχή"
+
+msgid "Decrease the delay"
+msgstr "Μείωση καθυστέρησης"
+
+msgid "Increase the delay"
+msgstr "Αύξηση καθυστέρησης"
+
+msgid "Sync with the picture"
+msgstr "Συγχρονισμός με την εικόνα"
+
+msgid "Delays or advances the sound to match the picture"
+msgstr "Καθυστερεί ή προωθεί τον ήχο ώστε να ταιριάζει με την εικόνα"
+
+msgid "Regular sound (PCM) always passes"
+msgstr "Ο κανονικός ήχος (PCM) περνά πάντα"
+
+msgid "Formats the receiver decodes"
+msgstr "Μορφές που αποκωδικοποιεί ο δέκτης"
+
+msgid "They pass straight to the receiver, without conversion"
+msgstr "Περνούν απευθείας στον δέκτη, χωρίς μετατροπή"
+
+msgid "Looks like headphones?"
+msgstr "Μοιάζει με ακουστικά;"
+
+msgid "Optimize for headphones"
+msgstr "Βελτιστοποίηση για ακουστικά"
+
+msgid "{device}: optimized for headphones"
+msgstr "{device}: βελτιστοποιήθηκε για ακουστικά"
+
+msgid "Use {device}"
+msgstr "Χρήση της συσκευής {device}"
+
+msgid "{connector} (nothing plugged in)"
+msgstr "{connector} (δεν έχει συνδεθεί τίποτα)"
+
+msgid "Sync {device} with the picture, in milliseconds: {value}"
+msgstr ""
+"{device}: συγχρονισμός με την εικόνα, σε χιλιοστά του δευτερολέπτου: {value}"
+
+msgid "Formats {device} decodes"
+msgstr "Μορφές που αποκωδικοποιεί η συσκευή {device}"
+
+msgid "More settings of {device}"
+msgstr "Περισσότερες ρυθμίσεις της συσκευής {device}"
+
+msgid "{device} was recognized as a Bluetooth speaker."
+msgstr "Η συσκευή {device} αναγνωρίστηκε ως ηχείο Bluetooth."
+
+msgid "Optimize {device} for headphones"
+msgstr "Βελτιστοποίηση της συσκευής {device} για ακουστικά"
+
+msgid "Dismiss: {device} is not headphones"
+msgstr "Απόρριψη: η συσκευή {device} δεν είναι ακουστικά"
+
+msgid "Choose it as the input of a program in Programs"
+msgstr "Επιλέξτε τη ως είσοδο ενός προγράμματος στα «Προγράμματα»"
+
+msgid "Recorded now by {programs}"
+msgstr "Ηχογραφείται τώρα από: {programs}"
+
+msgid "What plays on {device}"
+msgstr "Τι παίζει στη συσκευή {device}"
+
+msgid "Play on"
+msgstr "Αναπαραγωγή σε"
+
+msgid "Record from"
+msgstr "Ηχογράφηση από"
+
+msgid "Output in use"
+msgstr "Έξοδος σε χρήση"
+
+msgid ""
+"Programs play on the device in use, unless you choose another in Programs"
+msgstr ""
+"Τα προγράμματα παίζουν στη συσκευή σε χρήση, εκτός αν επιλέξετε άλλη στα "
+"«Προγράμματα»"
+
+msgid ""
+"Programs record from the device in use, unless you choose another in "
+"Programs"
+msgstr ""
+"Τα προγράμματα ηχογραφούν από τη συσκευή σε χρήση, εκτός αν επιλέξετε άλλη "
+"στα «Προγράμματα»"
+
+msgid "The sound that plays, for recording"
+msgstr "Ο ήχος που παίζει, για ηχογράφηση"
+
+msgid "To record it, choose the program's input in Programs"
+msgstr ""
+"Για να τον ηχογραφήσετε, επιλέξτε την είσοδο του προγράμματος στα "
+"«Προγράμματα»"
+
+msgid ""
+"Programs such as OBS can record what plays on each output. Mute an output "
+"here so they record silence."
+msgstr ""
+"Προγράμματα όπως το OBS μπορούν να ηχογραφούν ό,τι παίζει σε κάθε έξοδο. "
+"Βάλτε μια έξοδο σε σίγαση εδώ ώστε να ηχογραφούν σιωπή."
+
+msgid "No sound output"
+msgstr "Καμία έξοδος ήχου"
+
+msgid "No sound input"
+msgstr "Καμία είσοδος ήχου"
+
+msgid "No output"
+msgstr "Χωρίς έξοδο"
+
+msgid "No input"
+msgstr "Χωρίς είσοδο"
+
+msgid "{device} · muted"
+msgstr "{device} · σε σίγαση"
+
+msgid "Programs"
+msgstr "Προγράμματα"
+
+msgid "Devices"
+msgstr "Συσκευές"
+
+# === Error messages ===
+msgid "Close"
+msgstr "Κλείσιμο"
+
+msgid "Could not apply the change"
+msgstr "Δεν ήταν δυνατή η εφαρμογή της αλλαγής"
+
+msgid "Could not optimize for headphones"
+msgstr "Δεν ήταν δυνατή η βελτιστοποίηση για ακουστικά"
+
+msgid "{uri} is not a file on this computer."
+msgstr "Το {uri} δεν είναι αρχείο αυτού του υπολογιστή."
+
+msgid "Could not save the profile"
+msgstr "Δεν ήταν δυνατή η αποθήκευση του προφίλ"
+
+msgid "Could not rename the profile"
+msgstr "Δεν ήταν δυνατή η μετονομασία του προφίλ"
+
+msgid "Delete “{name}”?"
+msgstr "Διαγραφή του «{name}»;"
+
+msgid "Its settings are lost."
+msgstr "Οι ρυθμίσεις του θα χαθούν."
+
+msgid "Could not delete the profile"
+msgstr "Δεν ήταν δυνατή η διαγραφή του προφίλ"
+
+msgid "Could not read “{file}”."
+msgstr "Δεν ήταν δυνατή η ανάγνωση του «{file}»."
+
+msgid "The name cannot have line breaks or tabs"
+msgstr "Το όνομα δεν μπορεί να περιέχει αλλαγές γραμμής ή στηλοθέτες"
+
+msgid "“{file}” is not a profile BigSound can use."
+msgstr ""
+"Το «{file}» δεν είναι προφίλ που μπορεί να χρησιμοποιήσει το BigSound."
+
+msgid "The file is damaged or is not a BigSound profile."
+msgstr "Το αρχείο είναι κατεστραμμένο ή δεν είναι προφίλ του BigSound."
+
+msgid "The file was saved by a newer BigSound. Update BigSound to import it."
+msgstr ""
+"Το αρχείο αποθηκεύτηκε από νεότερη έκδοση του BigSound. Ενημερώστε το "
+"BigSound για να το εισαγάγετε."
+
+msgid "The file is larger than a BigSound profile can be."
+msgstr ""
+"Το αρχείο είναι μεγαλύτερο από όσο μπορεί να είναι ένα προφίλ του BigSound."
+
+msgid "The file holds settings this BigSound cannot use."
+msgstr ""
+"Το αρχείο περιέχει ρυθμίσεις που δεν μπορεί να χρησιμοποιήσει αυτή η έκδοση "
+"του BigSound."
+
+msgid "Could not import the profile"
+msgstr "Δεν ήταν δυνατή η εισαγωγή του προφίλ"
+
+msgid "Could not export the profile"
+msgstr "Δεν ήταν δυνατή η εξαγωγή του προφίλ"
+
+msgid "“{file}” is not a head measurements file (SOFA) BigSound can use."
+msgstr ""
+"Το «{file}» δεν είναι αρχείο μετρήσεων κεφαλιού (SOFA) που μπορεί να "
+"χρησιμοποιήσει το BigSound."
+
+msgid "Could not load the head measurements"
+msgstr "Δεν ήταν δυνατή η φόρτωση των μετρήσεων κεφαλιού"
+
+msgid ""
+"The sound service has not loaded BigSound's configuration, so the voice "
+"cannot be highlighted."
+msgstr ""
+"Η υπηρεσία ήχου δεν έχει φορτώσει τη διαμόρφωση του BigSound, οπότε η φωνή "
+"δεν μπορεί να αναδειχθεί."
+
+msgid ""
+"System-wide audio processing for BigCommunity. A Rust DSP chain runs inside "
+"the output device in use: bass and treble harmonics, stereo width, depth for"
+" speakers and headphones, a six-band equalizer and a peak limiter, tuned for"
+" laptop speakers, headphones, Bluetooth, TV and desktop speakers. It also "
+"cleans the voices of the programs you choose."
+msgstr ""
+"Επεξεργασία ήχου για όλο το σύστημα, φτιαγμένη για το BigCommunity. Μια "
+"αλυσίδα DSP γραμμένη σε Rust εκτελείται μέσα στη συσκευή εξόδου σε χρήση: "
+"αρμονικές για μπάσα και πρίμα, στερεοφωνικό εύρος, βάθος για ηχεία και "
+"ακουστικά, ισοσταθμιστής έξι ζωνών και περιοριστής κορυφών, ρυθμισμένα για "
+"ηχεία φορητών, ακουστικά, Bluetooth, τηλεοράσεις και ηχεία γραφείου. "
+"Καθαρίζει επίσης τις φωνές στα προγράμματα που επιλέγετε."
+
+# === About dialog credit section titles ===
+msgid "Sound processing techniques (DSP)"
+msgstr "Τεχνικές επεξεργασίας ήχου (DSP)"
+
+msgid "Built on"
+msgstr "Βασίζεται σε"
+
+msgid "Translation"
+msgstr "Μετάφραση"
+
+msgid "Main menu"
+msgstr "Κύριο μενού"
+
+msgid "Advanced settings"
+msgstr "Ρυθμίσεις για προχωρημένους"
+
+msgctxt "processing"
+msgid "Off"
+msgstr "Ανενεργό"
+
+#, rust-format
+msgid "{count} playing"
+msgid_plural "{count} playing"
+msgstr[0] "{count} σε αναπαραγωγή"
+msgstr[1] "{count} σε αναπαραγωγή"
+
+msgid "Left"
+msgstr "Αριστερό"
+
+msgid "Right"
+msgstr "Δεξί"
+
+msgid "Front left"
+msgstr "Εμπρός αριστερό"
+
+msgid "Front right"
+msgstr "Εμπρός δεξί"
+
+msgid "Center"
+msgstr "Κέντρο"
+
+msgid "Subwoofer"
+msgstr "Υπογούφερ"
+
+msgid "Rear left"
+msgstr "Πίσω αριστερό"
+
+msgid "Rear right"
+msgstr "Πίσω δεξί"
+
+msgid "Rear center"
+msgstr "Πίσω κέντρο"
+
+msgid "Side left"
+msgstr "Πλευρικό αριστερό"
+
+msgid "Side right"
+msgstr "Πλευρικό δεξί"
+
+msgid "Mono"
+msgstr "Μονοφωνικό"
+
+msgid "Channel {number}"
+msgstr "Κανάλι {number}"
+
+msgid "Click to type · {decibels}"
+msgstr "Κάντε κλικ για πληκτρολόγηση · {decibels}"
+
+msgid "In use"
+msgstr "Σε χρήση"
+
+msgid "Each side"
+msgstr "Κάθε πλευρά"
+
+msgid "Volume of each side"
+msgstr "Ένταση κάθε πλευράς"
+
+msgid "Mute"
+msgstr "Σίγαση"
+
+msgid "One volume for each channel"
+msgstr "Ξεχωριστή ένταση για κάθε κανάλι"
+
+msgid "Above 100%, the sound may distort."
+msgstr "Πάνω από 100%, ο ήχος μπορεί να παραμορφωθεί."
+
+msgid "Mute {name}"
+msgstr "Σίγαση: {name}"
+
+msgid "Volume of each side of {name}"
+msgstr "Ένταση κάθε πλευράς: {name}"
+
+msgid "Channels of {name}"
+msgstr "Κανάλια: {name}"
+
+msgid "Volume of {name}"
+msgstr "Ένταση: {name}"
+
+msgid "Volume"
+msgstr "Ένταση"
+
+msgid "Volume, in percent"
+msgstr "Ένταση, τοις εκατό"
+
+msgid "Test"
+msgstr "Δοκιμή"
+
+msgid "Playing…"
+msgstr "Αναπαράγεται…"
+
+msgid "Play a test sound on this channel only"
+msgstr "Αναπαραγωγή ήχου δοκιμής μόνο σε αυτό το κανάλι"
+
+msgid "{channel}: {name}"
+msgstr "{channel}: {name}"
+
+msgid "Test {channel} on {name}"
+msgstr "Δοκιμή: {channel}, {name}"
+
+msgid "Playing on {channel}"
+msgstr "Αναπαράγεται στο κανάλι: {channel}"
+
+msgid "Rename…"
+msgstr "Μετονομασία…"
+
+msgid "Export…"
+msgstr "Εξαγωγή…"
+
+msgid "Delete"
+msgstr "Διαγραφή"
+
+msgid "Import profile…"
+msgstr "Εισαγωγή προφίλ…"
+
+msgid "Export profile…"
+msgstr "Εξαγωγή προφίλ…"
+
+# === Slider subtitles ===
+# === Tooltips ===
+msgid "About BigSound"
+msgstr "Περί BigSound"
+
+msgid "Give the profile a name"
+msgstr "Δώστε ένα όνομα στο προφίλ"
+
+msgid "A profile with this name already exists"
+msgstr "Υπάρχει ήδη προφίλ με αυτό το όνομα"
+
+msgid "My profile {number}"
+msgstr "Το προφίλ μου {number}"
+
+msgid "Profile name"
+msgstr "Όνομα προφίλ"
+
+msgid "Cancel"
+msgstr "Ακύρωση"
+
+msgid "Save as profile"
+msgstr "Αποθήκευση ως προφίλ"
+
+msgid ""
+"Keeps the optimization, the depth, the quick and advanced settings, the "
+"equalizer and the depth simulation. Volumes and devices are left out."
+msgstr ""
+"Κρατά τη βελτιστοποίηση, το βάθος, τις γρήγορες και τις προχωρημένες "
+"ρυθμίσεις, τον ισοσταθμιστή και την προσομοίωση βάθους. Οι εντάσεις και οι "
+"συσκευές δεν περιλαμβάνονται."
+
+msgid "Save"
+msgstr "Αποθήκευση"
+
+msgid "Profile “{name}” saved and in use on {device}"
+msgstr ""
+"Το προφίλ «{name}» αποθηκεύτηκε και χρησιμοποιείται στη συσκευή {device}"
+
+msgid "Rename profile"
+msgstr "Μετονομασία προφίλ"
+
+msgid "Rename"
+msgstr "Μετονομασία"
+
+msgid "BigSound profiles"
+msgstr "Προφίλ BigSound"
+
+msgid "Import profile"
+msgstr "Εισαγωγή προφίλ"
+
+msgid "“{name}” imported to My profiles"
+msgstr "Το «{name}» εισήχθη στα «Τα προφίλ μου»"
+
+msgid "Choose another"
+msgstr "Επιλογή άλλου"
+
+msgid "Open on the Speak page"
+msgstr "Άνοιγμα στη σελίδα «Ομιλία»"
+
+msgid "Export profile"
+msgstr "Εξαγωγή προφίλ"
+
+msgid "What to export"
+msgstr "Τι θα εξαχθεί"
+
+msgid "Current settings"
+msgstr "Τρέχουσες ρυθμίσεις"
+
+msgid "Export"
+msgstr "Εξαγωγή"
+
+msgid "“{file}” exported to {folder}"
+msgstr "Το «{file}» εξήχθη στον φάκελο {folder}"
+
+msgctxt "depth"
+msgid "Off"
+msgstr "Ανενεργό"
+
+msgid "Sound as it was recorded"
+msgstr "Ο ήχος όπως ηχογραφήθηκε"
+
+msgid "Soft"
+msgstr "Ήπιο"
+
+msgid "Natural"
+msgstr "Φυσικό"
+
+msgid "Like two speakers in front of you"
+msgstr "Σαν δύο ηχεία μπροστά σας"
+
+msgid "Intense"
+msgstr "Έντονο"
+
+msgid "The sound seems to come from the front, more open"
+msgstr "Ο ήχος μοιάζει να έρχεται από μπροστά, πιο ανοιχτός"
+
+msgid "Fuller sound from the front, each side in its place"
+msgstr "Πιο γεμάτος ήχος από μπροστά, κάθε πλευρά στη θέση της"
+
+msgid "Automatic choice"
+msgstr "Αυτόματη επιλογή"
+
+msgid "Reload"
+msgstr "Επαναφόρτωση"
+
+msgid "You changed these settings."
+msgstr "Αλλάξατε αυτές τις ρυθμίσεις."
+
+msgid ""
+"Bluetooth: the maximum volume is limited and the sound arrives a little "
+"late. To play or record live, use a cable."
+msgstr ""
+"Bluetooth: η μέγιστη ένταση είναι περιορισμένη και ο ήχος φτάνει με μικρή "
+"καθυστέρηση. Για ζωντανή αναπαραγωγή ή ηχογράφηση, χρησιμοποιήστε καλώδιο."
+
+msgid "Recognized as a Bluetooth speaker"
+msgstr "Αναγνωρίστηκε ως ηχείο Bluetooth"
+
+msgid ""
+"Turn on Improve the sound to choose the optimization and the other settings."
+msgstr ""
+"Ενεργοποιήστε τη «Βελτίωση του ήχου» για να επιλέξετε τη βελτιστοποίηση και "
+"τις άλλες ρυθμίσεις."
+
+msgid "Automatic"
+msgstr "Αυτόματο"
+
+msgid "Choose"
+msgstr "Επιλογή"
+
+msgid "How to choose the optimization"
+msgstr "Πώς επιλέγεται η βελτιστοποίηση"
+
+msgid "Remembered for each device"
+msgstr "Απομνημονεύεται για κάθε συσκευή"
+
+msgid "Optimized for"
+msgstr "Βελτιστοποιημένο για"
+
+msgid "My profiles"
+msgstr "Τα προφίλ μου"
+
+msgid "Enveloping sound"
+msgstr "Ήχος που σας τυλίγει"
+
+msgid "Amount"
+msgstr "Ποσότητα"
+
+msgid ""
+"How far the sound moves out of your head: the direct sound mixed with the "
+"virtual speakers"
+msgstr ""
+"Πόσο βγαίνει ο ήχος έξω από το κεφάλι σας: ο άμεσος ήχος αναμεμειγμένος με "
+"τα εικονικά ηχεία"
+
+msgid "Amount of depth"
+msgstr "Ποσότητα βάθους"
+
+msgid "Quick adjustments"
+msgstr "Γρήγορες ρυθμίσεις"
+
+# === Slider titles ===
+msgid "Bass"
+msgstr "Μπάσα"
+
+msgid "Fuller bass on small speakers"
+msgstr "Πιο γεμάτα μπάσα σε μικρά ηχεία"
+
+msgid "Clearer voices and details"
+msgstr "Πιο καθαρές φωνές και λεπτομέρειες"
+
+msgid "Even volume"
+msgstr "Σταθερή ένταση"
+
+msgid "A compressor: keeps ads and loud scenes from shouting"
+msgstr ""
+"Συμπιεστής: εμποδίζει τις διαφημίσεις και τις δυνατές σκηνές να φωνάζουν"
+
+msgid "Options of {preset}"
+msgstr "Επιλογές: {preset}"
+
+msgid "Profile saved by you"
+msgstr "Προφίλ που αποθηκεύσατε"
+
+msgid ""
+"The system output is not a sound card or Bluetooth device. Choose one in the"
+" system sound menu."
+msgstr ""
+"Η έξοδος του συστήματος δεν είναι κάρτα ήχου ή συσκευή Bluetooth. Επιλέξτε "
+"μία στο μενού ήχου του συστήματος."
+
+msgid "Back to the default of {target}"
+msgstr "Επαναφορά των προεπιλογών του προφίλ {target}"
+
+msgid "Stronger bass and steady volume for small speakers"
+msgstr "Πιο δυνατά μπάσα και σταθερή ένταση για μικρά ηχεία"
+
+msgid "Sound in front of you, as from speakers"
+msgstr "Ήχος μπροστά σας, σαν από ηχεία"
+
+msgid "More bass and treble, without distortion at full volume"
+msgstr "Περισσότερα μπάσα και πρίμα, χωρίς παραμόρφωση στη μέγιστη ένταση"
+
+msgid "Light enhancement that leaves a soundbar or receiver alone"
+msgstr "Ελαφριά βελτίωση που δεν επηρεάζει soundbar ή δέκτη"
+
+msgid "Balanced enhancement for desktop, USB and other speakers"
+msgstr "Ισορροπημένη βελτίωση για ηχεία γραφείου, USB και άλλα ηχεία"
+
+msgid "Original sound (no enhancements)"
+msgstr "Αρχικός ήχος (χωρίς βελτιώσεις)"
+
+msgid "BigSound leaves the sound of this device alone; no delay"
+msgstr ""
+"Το BigSound αφήνει ανέγγιχτο τον ήχο αυτής της συσκευής· χωρίς καθυστέρηση"
+
+msgid "No enhancements; only Bluetooth's protection against distortion stays"
+msgstr ""
+"Χωρίς βελτιώσεις· μένει μόνο η προστασία του Bluetooth από την παραμόρφωση"
+
+msgid "No enhancements on this device, by your choice."
+msgstr "Χωρίς βελτιώσεις σε αυτή τη συσκευή, κατ’ επιλογή σας."
+
+msgid "This device plays the original sound."
+msgstr "Αυτή η συσκευή παίζει τον αρχικό ήχο."
+
+msgid "In use · Original sound"
+msgstr "Σε χρήση · Αρχικός ήχος"
+
+msgid "Intensity"
+msgstr "Ισχύς"
+
+msgid "Always the device in use (now {device})"
+msgstr "Πάντα η συσκευή σε χρήση (τώρα: {device})"
+
+msgid "Microphones"
+msgstr "Μικρόφωνα"
+
+msgid "What plays"
+msgstr "Τι παίζει"
+
+msgid "Clearer voice"
+msgstr "Πιο καθαρή φωνή"
+
+msgid "Quality"
+msgstr "Ποιότητα"
+
+msgid "Light"
+msgstr "Ελαφρύ"
+
+msgid "Uses less processing"
+msgstr "Χρησιμοποιεί λιγότερη επεξεργαστική ισχύ"
+
+msgid "High quality"
+msgstr "Υψηλή ποιότητα"
+
+msgid "Cleans the voice better"
+msgstr "Καθαρίζει καλύτερα τη φωνή"
+
+msgid "Quality of the voice highlighting of the programs"
+msgstr "Ποιότητα της ανάδειξης φωνής στα προγράμματα"
+
+msgid "Joins both sides into one and uses half the processing"
+msgstr ""
+"Ενώνει τις δύο πλευρές σε μία και χρησιμοποιεί τη μισή επεξεργαστική ισχύ"
+
+msgid "Join both sides in the filter"
+msgstr "Ένωση των δύο πλευρών στο φίλτρο"
+
+msgid "Intensity of the voice highlighting of the programs"
+msgstr "Ισχύς της ανάδειξης φωνής στα προγράμματα"
+
+msgid "Settings of the voice highlighting of the programs"
+msgstr "Ρυθμίσεις της ανάδειξης φωνής στα προγράμματα"
+
+msgid "Unknown program"
+msgstr "Άγνωστο πρόγραμμα"
+
+msgid "{program} – audio {number}"
+msgstr "{program} – ήχος {number}"
+
+msgid "The voice filter stopped working, so the voice cannot be highlighted."
+msgstr ""
+"Το φίλτρο φωνής σταμάτησε να λειτουργεί, οπότε η φωνή δεν μπορεί να "
+"αναδειχθεί."
+
+msgid "The voice filter did not start, so the voice cannot be highlighted."
+msgstr "Το φίλτρο φωνής δεν ξεκίνησε, οπότε η φωνή δεν μπορεί να αναδειχθεί."
+
+msgid "Starting the voice filter"
+msgstr "Εκκίνηση του φίλτρου φωνής"
+
+msgid "Reduces noise and background sounds in {programs}"
+msgstr ""
+"Μειώνει τον θόρυβο και τους ήχους του περιβάλλοντος στα εξής: {programs}"
+
+msgid "Voice"
+msgstr "Φωνή"
+
+msgid "{media} · Paused"
+msgstr "{media} · Σε παύση"
+
+msgid "recording of {program}"
+msgstr "ηχογράφηση του {program}"
+
+msgid "Pause {program}"
+msgstr "Παύση: {program}"
+
+msgid "Previous track in {program}"
+msgstr "Προηγούμενο κομμάτι: {program}"
+
+msgid "Next track in {program}"
+msgstr "Επόμενο κομμάτι: {program}"
+
+msgid "Cover of {media}"
+msgstr "Εξώφυλλο: {media}"
+
+msgid "Play {program}"
+msgstr "Αναπαραγωγή: {program}"
+
+msgid "Clearer voice in {program}"
+msgstr "Πιο καθαρή φωνή: {program}"
+
+msgid "Turn on the clearer voice every time in every tab of {program}"
+msgstr ""
+"Ενεργοποίηση της πιο καθαρής φωνής κάθε φορά σε όλες τις καρτέλες του "
+"{program}"
+
+msgid "Clears the voice in every tab of {program}, now and next time"
+msgstr ""
+"Καθαρίζει τη φωνή σε όλες τις καρτέλες του {program}, τώρα και την επόμενη "
+"φορά"
+
+msgid "Turn on the clearer voice every time in {program}"
+msgstr "Ενεργοποίηση της πιο καθαρής φωνής κάθε φορά στο {program}"
+
+msgid "None"
+msgstr "Καμία"
+
+msgid "Cards to check"
+msgstr "Κάρτες για έλεγχο"
+
+msgid "Every mode of each card, in Devices"
+msgstr "Κάθε λειτουργία κάθε κάρτας, στις «Συσκευές»"
+
+msgid "Use {profile}"
+msgstr "Χρήση: {profile}"
+
+msgid "Puts {card} on {profile}. Change it back in Devices at any time."
+msgstr ""
+"Θέτει την κάρτα {card} στη λειτουργία {profile}. Μπορείτε να την επαναφέρετε"
+" από τις «Συσκευές» οποιαδήποτε στιγμή."
+
+msgid ""
+"Puts {card} on {profile}, without the microphone. Change it back in Devices "
+"at any time."
+msgstr ""
+"Θέτει την κάρτα {card} στη λειτουργία {profile}, χωρίς το μικρόφωνο. "
+"Μπορείτε να την επαναφέρετε από τις «Συσκευές» οποιαδήποτε στιγμή."
+
+msgid "This sound output is off."
+msgstr "Αυτή η έξοδος ήχου είναι απενεργοποιημένη."
+
+msgid "It only records now, so it plays no sound."
+msgstr "Τώρα μόνο ηχογραφεί, οπότε δεν παίζει ήχο."
+
+msgid "It only plays now, so it records no sound."
+msgstr "Τώρα μόνο παίζει, οπότε δεν ηχογραφεί ήχο."
+
+msgid "It is set for conversation, so the sound is simpler."
+msgstr "Είναι ρυθμισμένη για συνομιλία, οπότε ο ήχος είναι πιο απλός."
+
+msgid "Nothing is plugged in where it plays now."
+msgstr "Δεν είναι συνδεδεμένο τίποτα εκεί όπου παίζει τώρα."
+
+msgid "What is happening?…"
+msgstr "Τι συμβαίνει;…"
+
+msgid "Support report…"
+msgstr "Αναφορά για υποστήριξη…"
+
+msgid "Copy"
+msgstr "Αντιγραφή"
+
+msgid "Copied"
+msgstr "Αντιγράφηκε"
+
+msgid "Checking the sound installation…"
+msgstr "Έλεγχος της εγκατάστασης ήχου…"
+
+msgid "All good with the sound"
+msgstr "Όλα καλά με τον ήχο"
+
+msgid "{count} point to check"
+msgid_plural "{count} points to check"
+msgstr[0] "{count} σημείο για έλεγχο"
+msgstr[1] "{count} σημεία για έλεγχο"
+
+msgid "Points to check"
+msgstr "Σημεία για έλεγχο"
+
+msgid "Check again"
+msgstr "Νέος έλεγχος"
+
+msgid ""
+"Your home folder is not set, so your own copies of the configuration were "
+"not checked."
+msgstr ""
+"Ο προσωπικός σας φάκελος δεν έχει οριστεί, οπότε τα δικά σας αντίγραφα της "
+"διαμόρφωσης δεν ελέγχθηκαν."
+
+msgid "BigSound's configuration is not installed."
+msgstr "Η διαμόρφωση του BigSound δεν είναι εγκατεστημένη."
+
+msgid "BigSound's script {file} is not installed."
+msgstr "Το σενάριο {file} του BigSound δεν είναι εγκατεστημένο."
+
+msgid "An old copy of BigSound's script {file} hides the current one."
+msgstr ""
+"Ένα παλιό αντίγραφο του σεναρίου {file} του BigSound κρύβει το τρέχον."
+
+msgid "The script that highlights the voice is not installed."
+msgstr "Το σενάριο που αναδεικνύει τη φωνή δεν είναι εγκατεστημένο."
+
+msgid ""
+"An old copy of the script that highlights the voice hides the current one."
+msgstr ""
+"Ένα παλιό αντίγραφο του σεναρίου που αναδεικνύει τη φωνή κρύβει το τρέχον."
+
+msgid "An old copy of BigSound's configuration hides the current one."
+msgstr "Ένα παλιό αντίγραφο της διαμόρφωσης του BigSound κρύβει την τρέχουσα."
+
+msgid "The sound service did not answer."
+msgstr "Η υπηρεσία ήχου δεν απάντησε."
+
+msgid "Part of BigSound's enhancements do not load."
+msgstr "Μέρος των βελτιώσεων του BigSound δεν φορτώνεται."
+
+msgid "The sound service does not find part of BigSound's enhancements."
+msgstr "Η υπηρεσία ήχου δεν βρίσκει μέρος των βελτιώσεων του BigSound."
+
+msgid "The pipewire-audio package is missing, so no device is processed."
+msgstr ""
+"Λείπει το πακέτο pipewire-audio, οπότε δεν γίνεται επεξεργασία σε καμία "
+"συσκευή."
+
+msgid ""
+"One of the enhancements stopped working, and the sound plays without it."
+msgstr ""
+"Μία από τις βελτιώσεις σταμάτησε να λειτουργεί και ο ήχος παίζει χωρίς "
+"αυτήν."
+
+msgid "The device in use plays without BigSound's enhancements."
+msgstr "Η συσκευή σε χρήση παίζει χωρίς τις βελτιώσεις του BigSound."
+
+msgid "Some settings did not reach a sound device."
+msgstr "Κάποιες ρυθμίσεις δεν έφτασαν σε μια συσκευή ήχου."
+
+msgid "Whether the device in use plays through BigSound could not be checked."
+msgstr ""
+"Δεν ήταν δυνατό να ελεγχθεί αν η συσκευή σε χρήση παίζει μέσω του BigSound."
+
+msgid ""
+"The device in use plays the original sound, yet BigSound's enhancements "
+"still run on it."
+msgstr ""
+"Η συσκευή σε χρήση παίζει τον αρχικό ήχο, όμως οι βελτιώσεις του BigSound "
+"εξακολουθούν να εκτελούνται σε αυτήν."
+
+msgid "Whether the sound breaks up could not be measured."
+msgstr "Δεν ήταν δυνατό να μετρηθεί αν ο ήχος διακόπτεται."
+
+msgid "The sound of a device breaks up now."
+msgstr "Ο ήχος μιας συσκευής διακόπτεται τώρα."
+
+msgid "The diagnostic did not run: {cause}"
+msgstr "Ο διαγνωστικός έλεγχος δεν εκτελέστηκε: {cause}"
+
+msgid "it ended with status {status}"
+msgstr "τερμάτισε με κωδικό {status}"
+
+msgid "it was stopped before it finished"
+msgstr "διακόπηκε πριν ολοκληρωθεί"
+
+msgid "Format in use"
+msgstr "Μορφή σε χρήση"
+
+msgid "{count} channel"
+msgid_plural "{count} channels"
+msgstr[0] "{count} κανάλι"
+msgstr[1] "{count} κανάλια"
+
+msgid "Format in use on {device}: {format}"
+msgstr "Μορφή σε χρήση στη συσκευή {device}: {format}"
+
+msgid "Listening to {microphone}"
+msgstr "Ακρόαση: {microphone}"
+
+msgid "Recording what plays on {device}"
+msgstr "Ηχογράφηση όσων παίζουν στη συσκευή {device}"
+
+msgid "What plays on {device} (without BigSound's enhancements)"
+msgstr "Τι παίζει στη συσκευή {device} (χωρίς τις βελτιώσεις του BigSound)"
+
+msgid "without BigSound's enhancements"
+msgstr "χωρίς τις βελτιώσεις του BigSound"
+
+msgid "Brings quiet speech and loud scenes to a similar volume"
+msgstr ""
+"Φέρνει τους χαμηλούς διαλόγους και τις δυνατές σκηνές σε παρόμοια ένταση"
+
+msgid "none, nothing playing"
+msgstr "κανένα, δεν παίζει τίποτα"
+
+msgid "One volume for each side"
+msgstr "Ξεχωριστή ένταση για κάθε πλευρά"
+
+msgid "Volume of each speaker"
+msgstr "Ένταση κάθε ηχείου"
+
+msgid "Each speaker"
+msgstr "Κάθε ηχείο"
+
+msgid "Volume of each speaker of {name}"
+msgstr "Ένταση κάθε ηχείου: {name}"
+
+msgid "One volume for each speaker"
+msgstr "Ξεχωριστή ένταση για κάθε ηχείο"
+
+msgid "Volume of each channel"
+msgstr "Ένταση κάθε καναλιού"
+
+msgid "Each channel"
+msgstr "Κάθε κανάλι"
+
+msgid "Volume of each channel of {name}"
+msgstr "Ένταση κάθε καναλιού: {name}"
+
+msgid "This sound input is off."
+msgstr "Αυτή η είσοδος ήχου είναι απενεργοποιημένη."
+
+msgid "Nothing is plugged in where it records now."
+msgstr "Δεν είναι συνδεδεμένο τίποτα εκεί από όπου ηχογραφεί τώρα."
+
+msgid "Turn on"
+msgstr "Ενεργοποίηση"
+
+msgid "Turn on {card}"
+msgstr "Ενεργοποίηση: {card}"
+
+msgid "Listening and speaking"
+msgstr "Ακρόαση και ομιλία"
+
+msgid "Listening only"
+msgstr "Μόνο ακρόαση"
+
+msgctxt "card mode"
+msgid "microphone"
+msgstr "μικρόφωνο"
+
+msgctxt "card mode"
+msgid "digital input"
+msgstr "ψηφιακή είσοδος"
+
+msgid "{output} and {input}"
+msgstr "{output} και {input}"
+
+msgid "Sound only, no microphone"
+msgstr "Μόνο ήχος, χωρίς μικρόφωνο"
+
+msgid "Headphones only, no microphone"
+msgstr "Μόνο ακουστικά, χωρίς μικρόφωνο"
+
+msgid "Only {input}, nothing plays"
+msgstr "Μόνο {input}, δεν παίζει τίποτα"
+
+msgctxt "bluetooth codec"
+msgid "High quality"
+msgstr "Υψηλή ποιότητα"
+
+msgctxt "bluetooth codec"
+msgid "Standard: works with every headphone"
+msgstr "Τυπικό: λειτουργεί με όλα τα ακουστικά"
+
+msgctxt "bluetooth codec"
+msgid "Good quality"
+msgstr "Καλή ποιότητα"
+
+msgctxt "bluetooth codec"
+msgid "Good quality, uses little battery"
+msgstr "Καλή ποιότητα, χαμηλή κατανάλωση μπαταρίας"
+
+msgid "{channels} speakers"
+msgstr "Ηχεία {channels}"
+
+msgid "Off so the music plays better"
+msgstr "Ανενεργό για να παίζει καλύτερα η μουσική"
+
+msgid "Use this microphone"
+msgstr "Χρήση αυτού του μικροφώνου"
+
+msgid "Microphone of {device}"
+msgstr "Μικρόφωνο της συσκευής {device}"
+
+msgid "Use the microphone of {device}"
+msgstr "Χρήση του μικροφώνου της συσκευής {device}"
+
+msgid "Join both sides"
+msgstr "Ένωση των δύο πλευρών"
+
+msgid "With the clearer voice, it plays on the device in use"
+msgstr "Με την πιο καθαρή φωνή, παίζει στη συσκευή σε χρήση"
+
+msgid "Do you record or stream with this device?"
+msgstr "Ηχογραφείτε ή μεταδίδετε με αυτή τη συσκευή;"
+
+msgid "Recognized as a USB device"
+msgstr "Αναγνωρίστηκε ως συσκευή USB"
+
+msgid "Use the original sound"
+msgstr "Χρήση του αρχικού ήχου"
+
+msgid "Use the original sound on {device}"
+msgstr "Χρήση του αρχικού ήχου στη συσκευή {device}"
+
+msgid "Dismiss: {device} is not for recording or streaming"
+msgstr "Απόρριψη: η συσκευή {device} δεν είναι για ηχογράφηση ή μετάδοση"
+
+msgid "{device}: plays the original sound"
+msgstr "{device}: παίζει τον αρχικό ήχο"
+
+msgid "Could not use the original sound"
+msgstr "Δεν ήταν δυνατή η χρήση του αρχικού ήχου"
+
+msgid "Unmute"
+msgstr "Κατάργηση σίγασης"
+
+msgid "Unmute {name}"
+msgstr "Κατάργηση σίγασης: {name}"
+
+msgid "No sound device found"
+msgstr "Δεν βρέθηκε συσκευή ήχου"
+
+msgid "See the devices"
+msgstr "Προβολή των συσκευών"
+
+msgid "No sound: the sound card {card} is off"
+msgstr "Χωρίς ήχο: η κάρτα ήχου {card} είναι απενεργοποιημένη"
+
+msgid "No sound: the sound card {card} only records now"
+msgstr "Χωρίς ήχο: η κάρτα ήχου {card} τώρα μόνο ηχογραφεί"
+
+msgid "No sound: nothing is plugged in where {device} plays"
+msgstr ""
+"Χωρίς ήχο: δεν είναι συνδεδεμένο τίποτα εκεί όπου παίζει η συσκευή {device}"
+
+msgid "No sound: {device} is muted"
+msgstr "Χωρίς ήχο: η συσκευή {device} είναι σε σίγαση"
+
+msgid "No sound: the volume is at 0%"
+msgstr "Χωρίς ήχο: η ένταση είναι στο 0%"
+
+msgid "{program} is muted"
+msgstr "{program}: σε σίγαση"
+
+msgid "Test the sound"
+msgstr "Δοκιμή ήχου"
+
+msgid "Test the sound on {device}"
+msgstr "Δοκιμή ήχου στη συσκευή {device}"
+
+msgid "Plays a short sound, at a moderate volume"
+msgstr "Παίζει έναν σύντομο ήχο, σε μέτρια ένταση"
+
+msgid "Did you hear the sound?"
+msgstr "Ακούσατε τον ήχο;"
+
+msgid "Yes"
+msgstr "Ναι"
+
+msgid "No"
+msgstr "Όχι"
+
+msgid "Yes, I heard the sound"
+msgstr "Ναι, άκουσα τον ήχο"
+
+msgid "No, I did not hear the sound"
+msgstr "Όχι, δεν άκουσα τον ήχο"
+
+msgid "Playing a short sound on {device}"
+msgstr "Αναπαραγωγή σύντομου ήχου στη συσκευή {device}"
+
+msgid ""
+"The computer is playing on {device} at {percent}%. Check that the TV, the "
+"speaker or the headphones are on and their volume is up."
+msgstr ""
+"Ο υπολογιστής παίζει στη συσκευή {device} στο {percent}%. Ελέγξτε ότι η "
+"τηλεόραση, το ηχείο ή τα ακουστικά είναι ανοιχτά και ότι η έντασή τους είναι"
+" ανεβασμένη."
+
+msgid "Try another device"
+msgstr "Δοκιμή άλλης συσκευής"
+
+msgid "The test sound did not play on {device}."
+msgstr "Ο ήχος δοκιμής δεν αναπαράχθηκε στη συσκευή {device}."
+
+msgid "Peak: {level} dBFS"
+msgstr "Κορυφή: {level} dBFS"
+
+msgid "No sound"
+msgstr "Χωρίς ήχο"
+
+msgid "Good level"
+msgstr "Καλό επίπεδο"
+
+msgid "Too loud"
+msgstr "Πολύ δυνατά"
+
+msgid "Too loud on {device}"
+msgstr "Πολύ δυνατά στη συσκευή {device}"
+
+msgid "The sound is distorting; turn the volume down"
+msgstr "Ο ήχος παραμορφώνεται· χαμηλώστε την ένταση"
+
+msgid "Filters of this microphone"
+msgstr "Φίλτρα αυτού του μικροφώνου"
+
+msgid "Filters of {device}"
+msgstr "Φίλτρα της συσκευής {device}"
+
+msgid "Follow the filters of every microphone again"
+msgstr "Να ακολουθεί ξανά τα φίλτρα όλων των μικροφώνων"
+
+msgid "Follows the filters of every microphone"
+msgstr "Ακολουθεί τα φίλτρα όλων των μικροφώνων"
+
+msgid "This microphone's own settings"
+msgstr "Ξεχωριστές ρυθμίσεις για αυτό το μικρόφωνο"
+
+msgid "BigSound's filters do not reach this microphone"
+msgstr "Τα φίλτρα του BigSound δεν φτάνουν σε αυτό το μικρόφωνο"
+
+msgid "Could not read the settings."
+msgstr "Δεν ήταν δυνατή η ανάγνωση των ρυθμίσεων."
+
+msgid "Reading the settings"
+msgstr "Ανάγνωση των ρυθμίσεων"
+
+msgid "The filters run after echo cancellation"
+msgstr "Τα φίλτρα εκτελούνται μετά την αφαίρεση ηχούς"
+
+msgid "Records without filters"
+msgstr "Ηχογραφεί χωρίς φίλτρα"
+
+msgid "Takes the noise around your voice out"
+msgstr "Αφαιρεί τον θόρυβο γύρω από τη φωνή σας"
+
+msgid "More filters"
+msgstr "Περισσότερα φίλτρα"
+
+msgid "Even out speech, soften harsh S sounds and equalizer"
+msgstr "Εξομάλυνση ομιλίας, απάλυνση των τραχιών «σ» και ισοσταθμιστής"
+
+msgid "Compressor"
+msgstr "Συμπιεστής"
+
+msgid "How much to even out (compressor)"
+msgstr "Πόση εξομάλυνση (συμπιεστής)"
+
+msgid "Soften harsh S sounds"
+msgstr "Απάλυνση των τραχιών «σ»"
+
+msgid "De-esser"
+msgstr "De-esser"
+
+msgid "How much to soften (de-esser)"
+msgstr "Πόση απάλυνση (de-esser)"
+
+msgid "Raises or lowers each band of the voice"
+msgstr "Ενισχύει ή μειώνει κάθε ζώνη της φωνής"
+
+msgid "Microphones without filters of their own follow these"
+msgstr "Τα μικρόφωνα χωρίς δικά τους φίλτρα ακολουθούν αυτά"
+
+msgid "No microphone follows these filters now."
+msgstr "Κανένα μικρόφωνο δεν ακολουθεί αυτά τα φίλτρα τώρα."
+
+msgid "{count} microphone follows these filters now."
+msgid_plural "{count} microphones follow these filters now."
+msgstr[0] "{count} μικρόφωνο ακολουθεί αυτά τα φίλτρα τώρα."
+msgstr[1] "{count} μικρόφωνα ακολουθούν αυτά τα φίλτρα τώρα."
+
+msgid "{count} microphone has filters of its own."
+msgid_plural "{count} microphones have filters of their own."
+msgstr[0] "{count} μικρόφωνο έχει δικά του φίλτρα."
+msgstr[1] "{count} μικρόφωνα έχουν δικά τους φίλτρα."
+
+msgid "Voice sound"
+msgstr "Ήχος φωνής"
+
+msgid "Values set on the command line replace the recommended ones for DFN3."
+msgstr ""
+"Οι τιμές που ορίζονται από τη γραμμή εντολών αντικαθιστούν τις προτεινόμενες"
+" για το DFN3."
+
+msgid "Mutes leftover noise while you are not talking."
+msgstr "Βάζει σε σίγαση τον θόρυβο που απομένει όσο δεν μιλάτε."
+
+msgid "Voice detection"
+msgstr "Ανίχνευση φωνής"
+
+msgid ""
+"Sensitive keeps quiet voices and lets more noise through; strict mutes more "
+"noise and may cut faint words."
+msgstr ""
+"Η «Ευαίσθητη» κρατά τις σιγανές φωνές και αφήνει να περάσει περισσότερος "
+"θόρυβος· η «Αυστηρή» κόβει περισσότερο θόρυβο και μπορεί να κόψει λέξεις που"
+" ειπώθηκαν σιγανά."
+
+msgid "Very sensitive"
+msgstr "Πολύ ευαίσθητη"
+
+msgid "Sensitive"
+msgstr "Ευαίσθητη"
+
+msgid "Normal"
+msgstr "Κανονική"
+
+msgid "Strict"
+msgstr "Αυστηρή"
+
+msgid "Very strict"
+msgstr "Πολύ αυστηρή"
+
+msgid "Podcast"
+msgstr "Podcast"
+
+msgid "Always"
+msgstr "Πάντα"
+
+msgid "Checking"
+msgstr "Γίνεται έλεγχος"
+
+msgid "People on the call do not hear their own voice back"
+msgstr "Οι συμμετέχοντες στην κλήση δεν ακούν πίσω τη δική τους φωνή"
+
+msgid "Off with headphones"
+msgstr "Ανενεργή με ακουστικά"
+
+msgid "Not running: no microphone in use"
+msgstr "Δεν εκτελείται: δεν χρησιμοποιείται μικρόφωνο"
+
+msgid "Could not start"
+msgstr "Δεν ήταν δυνατή η εκκίνηση"
+
+msgid "Not running"
+msgstr "Δεν εκτελείται"
+
+msgid "Off while the microphone filters are off"
+msgstr "Ανενεργή όσο τα φίλτρα μικροφώνου είναι ανενεργά"
+
+msgctxt "echo cancellation"
+msgid "Off"
+msgstr "Ανενεργή"
+
+msgid "Microphone filters"
+msgstr "Φίλτρα μικροφώνου"
+
+msgid ""
+"Turns the filters of every microphone on or off, their own and echo "
+"cancellation included"
+msgstr ""
+"Ενεργοποιεί ή απενεργοποιεί τα φίλτρα όλων των μικροφώνων, μαζί με τα δικά "
+"τους φίλτρα και την αφαίρεση ηχούς"
+
+# === Entrada: volume for the voice ===
+msgid "Volume for your voice"
+msgstr "Ένταση για τη φωνή σας"
+
+msgid "Adjust volume"
+msgstr "Ρύθμιση έντασης"
+
+msgid "Adjust the volume of {device}"
+msgstr "Ρύθμιση της έντασης της συσκευής {device}"
+
+msgid "Unmute the microphone to adjust its volume"
+msgstr "Καταργήστε τη σίγαση του μικροφώνου για να ρυθμίσετε την έντασή του"
+
+msgid "Adjusted for your voice"
+msgstr "Ρυθμισμένο για τη φωνή σας"
+
+msgid "Not adjusted yet: measure once for this microphone"
+msgstr "Δεν έχει ρυθμιστεί ακόμη: κάντε μία μέτρηση για αυτό το μικρόφωνο"
+
+msgid "Adjust the volume for your voice"
+msgstr "Ρυθμίστε την ένταση για τη φωνή σας"
+
+msgid ""
+"Talk normally, and keep talking until the bar fills. The program will set "
+"the volume for this microphone."
+msgstr ""
+"Μιλήστε κανονικά και συνεχίστε να μιλάτε μέχρι να γεμίσει η γραμμή. Το "
+"πρόγραμμα θα ορίσει την ένταση γι’ αυτό το μικρόφωνο."
+
+msgid ""
+"Speak at the volume and distance you normally use in calls and recordings."
+msgstr ""
+"Μιλήστε με την ένταση και από την απόσταση που χρησιμοποιείτε συνήθως σε "
+"κλήσεις και ηχογραφήσεις."
+
+msgid "Start"
+msgstr "Έναρξη"
+
+msgid "Listening to your voice"
+msgstr "Ακρόαση της φωνής σας"
+
+msgid "Speak at the volume and distance you normally use."
+msgstr ""
+"Μιλήστε με την ένταση και από την απόσταση που χρησιμοποιείτε συνήθως."
+
+msgid "Cancelling…"
+msgstr "Γίνεται ακύρωση…"
+
+msgid "Your microphone is adjusted"
+msgstr "Το μικρόφωνό σας ρυθμίστηκε"
+
+msgid "The volume was set for your voice and this microphone."
+msgstr "Η ένταση ορίστηκε για τη φωνή σας και αυτό το μικρόφωνο."
+
+msgid "Ready to use"
+msgstr "Έτοιμο για χρήση"
+
+msgid "You can test your voice or finish now."
+msgstr "Μπορείτε να δοκιμάσετε τη φωνή σας ή να τελειώσετε τώρα."
+
+msgid "Done"
+msgstr "Τέλος"
+
+msgid "Adjust again"
+msgstr "Νέα ρύθμιση"
+
+msgid "I could not adjust the microphone"
+msgstr "Δεν ήταν δυνατή η ρύθμιση του μικροφώνου"
+
+msgid ""
+"Check that the right microphone is selected and try again while speaking "
+"normally."
+msgstr ""
+"Ελέγξτε ότι έχει επιλεγεί το σωστό μικρόφωνο και δοκιμάστε ξανά μιλώντας "
+"κανονικά."
+
+msgid "The microphone app stopped without saying why"
+msgstr "Η εφαρμογή μικροφώνου σταμάτησε χωρίς να αναφέρει τον λόγο"
+
+msgid "The microphone sent no sound"
+msgstr "Το μικρόφωνο δεν έστειλε ήχο"
+
+msgid "The microphone's sound stopped for 3 seconds"
+msgstr "Ο ήχος του μικροφώνου σταμάτησε για 3 δευτερόλεπτα"
+
+msgid "The microphone changed while it listened"
+msgstr "Το μικρόφωνο άλλαξε ενώ γινόταν η ακρόαση"
+
+msgid "The microphone app could not adjust the volume"
+msgstr "Η εφαρμογή μικροφώνου δεν μπόρεσε να ρυθμίσει την ένταση"
+
+msgid "The microphone app refused the change."
+msgstr "Η εφαρμογή μικροφώνου απέρριψε την αλλαγή."
+
+msgid "the microphone app did not answer"
+msgstr "η εφαρμογή μικροφώνου δεν απάντησε"
+
+msgid "No voice is recorded"
+msgstr "Δεν έχει ηχογραφηθεί φωνή"
+
+msgid ""
+"{file} cannot be read, so nothing changed: fix the file or move it away."
+msgstr ""
+"Το {file} δεν μπορεί να διαβαστεί, οπότε δεν άλλαξε τίποτα: διορθώστε το "
+"αρχείο ή μετακινήστε το αλλού."
+
+msgid "The microphone app printed no result"
+msgstr "Η εφαρμογή μικροφώνου δεν έδωσε αποτέλεσμα"
+
+msgid "Follow my voice"
+msgstr "Να ακολουθεί τη φωνή μου"
+
+msgid "Minimum volume (%)"
+msgstr "Ελάχιστη ένταση (%)"
+
+msgid "Maximum volume (%)"
+msgstr "Μέγιστη ένταση (%)"
+
+msgid "Apply volume limits"
+msgstr "Εφαρμογή ορίων έντασης"
+
+msgid "Moves the volume with your voice, between two limits"
+msgstr "Μετακινεί την ένταση μαζί με τη φωνή σας, ανάμεσα σε δύο όρια"
+
+msgid "Adjust the volume first"
+msgstr "Ρυθμίστε πρώτα την ένταση"
+
+msgid "Follows your voice between {low}% and {high}%"
+msgstr "Ακολουθεί τη φωνή σας μεταξύ {low}% και {high}%"
+
+msgid "Follows your voice between {low}% and {high}% while in use"
+msgstr "Ακολουθεί τη φωνή σας μεταξύ {low}% και {high}% όσο χρησιμοποιείται"
+
+msgid "Automatic, {low}–{high}%"
+msgstr "Αυτόματα, {low}–{high}%"
+
+msgid "Listen to the microphone"
+msgstr "Ακρόαση του μικροφώνου"
+
+msgid ""
+"Plays it 2 s later through the output in use. Use headphones: on speakers "
+"the sound goes back into the microphone."
+msgstr ""
+"Το παίζει 2 δευτερόλεπτα αργότερα από την έξοδο σε χρήση. Χρησιμοποιήστε "
+"ακουστικά: στα ηχεία ο ήχος επιστρέφει στο μικρόφωνο."
+
+msgid "Listen to {device}"
+msgstr "Ακρόαση της συσκευής {device}"
+
+msgid "Stopped: {cause}"
+msgstr "Σταμάτησε: {cause}"
+
+msgid ""
+"Latency is an estimate of processing only; it excludes your device and "
+"applications."
+msgstr ""
+"Η καθυστέρηση είναι εκτίμηση μόνο της επεξεργασίας· δεν περιλαμβάνει τη "
+"συσκευή σας και τις εφαρμογές."
+
+msgid "Noise filter quality chosen"
+msgstr "Επιλεγμένη ποιότητα φίλτρου θορύβου"
+
+msgid "Noise filter quality in use"
+msgstr "Ποιότητα φίλτρου θορύβου σε χρήση"
+
+msgid "Estimated latency"
+msgstr "Εκτιμώμενη καθυστέρηση"
+
+msgid "Unknown"
+msgstr "Άγνωστο"
+
+msgid "{name} is taking longer than the time available"
+msgstr "{name}: χρειάζεται περισσότερο από τον διαθέσιμο χρόνο"
+
+msgid "{name} did not finish {count} block of sound in time"
+msgid_plural "{name} did not finish {count} blocks of sound in time"
+msgstr[0] "{name}: δεν ολοκληρώθηκε εγκαίρως {count} μπλοκ ήχου"
+msgstr[1] "{name}: δεν ολοκληρώθηκαν εγκαίρως {count} μπλοκ ήχου"
+
+msgid ""
+"Each block of sound has {period} to be ready, and at its worst this one used"
+" {share} of that. It missed {count} block during the test, and a block that "
+"arrives late arrives as a gap."
+msgid_plural ""
+"Each block of sound has {period} to be ready, and at its worst this one used"
+" {share} of that. It missed {count} blocks during the test, and a block that"
+" arrives late arrives as a gap."
+msgstr[0] ""
+"Κάθε μπλοκ ήχου έχει {period} για να είναι έτοιμο, και στη χειρότερη στιγμή "
+"του αυτό χρησιμοποίησε το {share} αυτού του χρόνου. Έχασε {count} μπλοκ κατά"
+" τη δοκιμή, και ένα μπλοκ που φτάνει αργά φτάνει ως κενό."
+msgstr[1] ""
+"Κάθε μπλοκ ήχου έχει {period} για να είναι έτοιμο, και στη χειρότερη στιγμή "
+"του αυτό χρησιμοποίησε το {share} αυτού του χρόνου. Έχασε {count} μπλοκ κατά"
+" τη δοκιμή, και ένα μπλοκ που φτάνει αργά φτάνει ως κενό."
+
+msgid "The connection to {name} is unsteady"
+msgstr "Η σύνδεση με τη συσκευή {name} είναι ασταθής"
+
+msgid ""
+"Sound arrived late {count} time during the test. Bluetooth shares its band "
+"with Wi-Fi and microwave ovens, so distance and walls change this a lot."
+msgid_plural ""
+"Sound arrived late {count} times during the test. Bluetooth shares its band "
+"with Wi-Fi and microwave ovens, so distance and walls change this a lot."
+msgstr[0] ""
+"Ο ήχος έφτασε με καθυστέρηση {count} φορά κατά τη δοκιμή. Το Bluetooth "
+"μοιράζεται τη ζώνη του με το Wi-Fi και τους φούρνους μικροκυμάτων, οπότε η "
+"απόσταση και οι τοίχοι το επηρεάζουν πολύ."
+msgstr[1] ""
+"Ο ήχος έφτασε με καθυστέρηση {count} φορές κατά τη δοκιμή. Το Bluetooth "
+"μοιράζεται τη ζώνη του με το Wi-Fi και τους φούρνους μικροκυμάτων, οπότε η "
+"απόσταση και οι τοίχοι το επηρεάζουν πολύ."
+
+msgid "{name} is delivering some blocks late"
+msgstr "Η συσκευή {name} παραδίδει κάποια μπλοκ με καθυστέρηση"
+
+msgid ""
+"The device missed its moment {count} time during the test. Giving it a "
+"larger head start costs a little delay and usually stops the clicks."
+msgid_plural ""
+"The device missed its moment {count} times during the test. Giving it a "
+"larger head start costs a little delay and usually stops the clicks."
+msgstr[0] ""
+"Η συσκευή έχασε τη σειρά της {count} φορά κατά τη δοκιμή. Αν της δοθεί "
+"μεγαλύτερο προβάδισμα, κοστίζει λίγη καθυστέρηση και συνήθως σταματούν τα "
+"κλικ."
+msgstr[1] ""
+"Η συσκευή έχασε τη σειρά της {count} φορές κατά τη δοκιμή. Αν της δοθεί "
+"μεγαλύτερο προβάδισμα, κοστίζει λίγη καθυστέρηση και συνήθως σταματούν τα "
+"κλικ."
+
+msgid "Nothing was interrupted while we watched"
+msgstr "Τίποτα δεν διακόπηκε όσο παρακολουθούσαμε"
+
+msgid ""
+"But this computer's sound chip is allowed to power down after {seconds} "
+"seconds of quiet, and waking it up costs the start of the next sound. That "
+"fits clicks you hear when something begins, and not clicks in the middle."
+msgstr ""
+"Όμως το τσιπ ήχου αυτού του υπολογιστή επιτρέπεται να απενεργοποιείται μετά "
+"από {seconds} δευτερόλεπτα σιωπής, και η αφύπνισή του κοστίζει την αρχή του "
+"επόμενου ήχου. Αυτό ταιριάζει με κλικ που ακούτε όταν κάτι ξεκινά, όχι με "
+"κλικ στη μέση."
+
+msgid "The sound was interrupted, and nothing here says by what"
+msgstr "Ο ήχος διακόπηκε και τίποτα εδώ δεν δείχνει από τι"
+
+msgid ""
+"{count} interruption during the test, and no single program or device was "
+"behind it. That usually means the whole computer was busy: another program "
+"holding the processor, or a disk that stopped answering."
+msgid_plural ""
+"{count} interruptions during the test, and no single program or device was "
+"behind them. That usually means the whole computer was busy: another program"
+" holding the processor, or a disk that stopped answering."
+msgstr[0] ""
+"{count} διακοπή κατά τη δοκιμή, χωρίς να οφείλεται σε κάποιο συγκεκριμένο "
+"πρόγραμμα ή συσκευή. Αυτό συνήθως σημαίνει ότι ολόκληρος ο υπολογιστής ήταν "
+"απασχολημένος: ένα άλλο πρόγραμμα κρατούσε τον επεξεργαστή ή ένας δίσκος "
+"σταμάτησε να αποκρίνεται."
+msgstr[1] ""
+"{count} διακοπές κατά τη δοκιμή, χωρίς να οφείλονται σε κάποιο συγκεκριμένο "
+"πρόγραμμα ή συσκευή. Αυτό συνήθως σημαίνει ότι ολόκληρος ο υπολογιστής ήταν "
+"απασχολημένος: ένα άλλο πρόγραμμα κρατούσε τον επεξεργαστή ή ένας δίσκος "
+"σταμάτησε να αποκρίνεται."
+
+msgid "The sound played without a single interruption"
+msgstr "Ο ήχος παίχτηκε χωρίς ούτε μία διακοπή"
+
+msgid ""
+"Nothing was late during the test. If you hear it happen, run this again "
+"while it is happening: a few seconds of the problem is what this needs to "
+"see it."
+msgstr ""
+"Τίποτα δεν καθυστέρησε κατά τη δοκιμή. Αν ακούσετε το πρόβλημα, εκτελέστε τη"
+" δοκιμή ξανά την ώρα που συμβαίνει: χρειάζονται λίγα δευτερόλεπτα του "
+"προβλήματος για να εντοπιστεί."
+
+msgid "Listening to the sound service…"
+msgstr "Ακρόαση της υπηρεσίας ήχου…"
+
+msgid "Five seconds. Play something while this runs, if you can."
+msgstr "Πέντε δευτερόλεπτα. Αν μπορείτε, παίξτε κάτι όσο εκτελείται."
+
+msgid "This computer cannot report its sound timings"
+msgstr "Αυτός ο υπολογιστής δεν μπορεί να αναφέρει τους χρονισμούς του ήχου"
+
+msgid ""
+"The sound service is not publishing them, so there is nothing to measure: "
+"{cause}."
+msgstr ""
+"Η υπηρεσία ήχου δεν τους δημοσιεύει, οπότε δεν υπάρχει τίποτα για μέτρηση: "
+"{cause}."
+
+msgid "Measure again"
+msgstr "Νέα μέτρηση"
+
+msgid "Nothing played during the test"
+msgstr "Δεν έπαιξε τίποτα κατά τη δοκιμή"
+
+msgid ""
+"The sound service runs no cycles while nothing plays, so there was nothing "
+"to time. Play something and measure again."
+msgstr ""
+"Η υπηρεσία ήχου δεν εκτελεί κύκλους όσο δεν παίζει τίποτα, οπότε δεν υπήρχε "
+"κάτι για χρονομέτρηση. Παίξτε κάτι και μετρήστε ξανά."
+
+msgid "Where the sound goes"
+msgstr "Πού πηγαίνει ο ήχος"
+
+msgid "What you hear"
+msgstr "Τι ακούτε"
+
+msgid ""
+"Sound travels left to right. Anything between the two ends is on the way."
+msgstr ""
+"Ο ήχος κινείται από αριστερά προς τα δεξιά. Ό,τι βρίσκεται ανάμεσα στα δύο "
+"άκρα είναι στη διαδρομή του."
+
+msgid "What is heard from you"
+msgstr "Τι ακούγεται από εσάς"
+
+msgid "The names the sound service uses"
+msgstr "Τα ονόματα που χρησιμοποιεί η υπηρεσία ήχου"
+
+msgid "Refresh"
+msgstr "Ανανέωση"
+
+msgid "The sound service did not answer"
+msgstr "Η υπηρεσία ήχου δεν απάντησε"
+
+msgid "There is nothing to draw until it does."
+msgstr "Δεν υπάρχει τίποτα για σχεδίαση μέχρι να απαντήσει."
+
+msgid "{count} thing is connected to it"
+msgid_plural "{count} things are connected to it"
+msgstr[0] "{count} στοιχείο είναι συνδεδεμένο σε αυτό"
+msgstr[1] "{count} στοιχεία είναι συνδεδεμένα σε αυτό"
+
+msgid "Nothing is listening"
+msgstr "Τίποτα δεν ακούει"
+
+msgid "Nothing is playing"
+msgstr "Δεν παίζει τίποτα"
+
+msgid "Paths appear here while something is using the sound."
+msgstr "Οι διαδρομές εμφανίζονται εδώ όσο κάτι χρησιμοποιεί τον ήχο."
+
+msgid "No output is in use"
+msgstr "Δεν χρησιμοποιείται καμία έξοδος"
+
+msgid "The sound goes to {name}, which is not a sound card"
+msgstr "Ο ήχος πηγαίνει στη συσκευή {name}, που δεν είναι κάρτα ήχου"
+
+msgid ""
+"Whether it plays from there is up to {name}. Where the sound goes shows the "
+"whole path."
+msgstr ""
+"Το αν παίζει από εκεί εξαρτάται από τη συσκευή {name}. Το «Πού πηγαίνει ο "
+"ήχος» δείχνει ολόκληρη τη διαδρομή."
+
+msgid "{name} is playing and turned up"
+msgstr "{name}: παίζει και η ένταση είναι ανεβασμένη"
+
+msgid ""
+"The output is fine, so the silence is further in: the program's own volume, "
+"or its own choice of where to play. Programs has a row for each."
+msgstr ""
+"Η έξοδος είναι εντάξει, οπότε η σιωπή βρίσκεται πιο μέσα: στην ένταση του "
+"ίδιου του προγράμματος ή στη δική του επιλογή για το πού θα παίξει. Στα "
+"«Προγράμματα» υπάρχει μια γραμμή για το καθένα."
+
+msgid "Open Speak"
+msgstr "Άνοιγμα της «Ομιλίας»"
+
+msgid "Open Microphones"
+msgstr "Άνοιγμα των «Μικροφώνων»"
+
+msgid "This computer has no microphone"
+msgstr "Αυτός ο υπολογιστής δεν έχει μικρόφωνο"
+
+msgid ""
+"Nothing is offering to record. A headset microphone needs the headset "
+"connected and its card in a mode that records."
+msgstr ""
+"Τίποτα δεν προσφέρεται για ηχογράφηση. Για το μικρόφωνο ενός σετ ακουστικών,"
+" τα ακουστικά πρέπει να είναι συνδεδεμένα και η κάρτα τους σε λειτουργία που"
+" ηχογραφεί."
+
+msgid ""
+"{card} can record, and the mode it is in does not. Microphones offers the "
+"mode that does."
+msgstr ""
+"Η κάρτα {card} μπορεί να ηχογραφήσει, αλλά η λειτουργία στην οποία βρίσκεται"
+" δεν ηχογραφεί. Τα «Μικρόφωνα» προσφέρουν τη λειτουργία που ηχογραφεί."
+
+msgid "No microphone is in use"
+msgstr "Δεν χρησιμοποιείται κανένα μικρόφωνο"
+
+msgid "Microphones exist, but none is chosen. Choose one in Speak."
+msgstr ""
+"Υπάρχουν μικρόφωνα, αλλά δεν έχει επιλεγεί κανένα. Επιλέξτε ένα στην "
+"«Ομιλία»."
+
+msgid "{name} is muted"
+msgstr "{name}: σε σίγαση"
+
+msgid ""
+"Programs are given this microphone and hear nothing from it. They are not "
+"told it is muted, so they show no error either."
+msgstr ""
+"Τα προγράμματα λαμβάνουν αυτό το μικρόφωνο και δεν ακούν τίποτα από αυτό. "
+"Δεν ενημερώνονται ότι είναι σε σίγαση, οπότε ούτε εμφανίζουν σφάλμα."
+
+msgid "The level of {name} is at 0%"
+msgstr "Το επίπεδο της συσκευής {name} είναι στο 0%"
+
+msgid "Not muted, but turned all the way down. Its slider is in Speak."
+msgstr ""
+"Δεν είναι σε σίγαση, αλλά είναι χαμηλωμένο τελείως. Το ρυθμιστικό του "
+"βρίσκεται στην «Ομιλία»."
+
+msgid "{name} is listening"
+msgstr "{name}: ακούει"
+
+msgid "If you meant {card}, it is in a mode with no microphone."
+msgstr ""
+"Αν εννοούσατε την κάρτα {card}, βρίσκεται σε λειτουργία χωρίς μικρόφωνο."
+
+msgid ""
+"The microphone is fine here, so the problem is in the program: many ask for "
+"permission the first time, and a browser that was refused once stays "
+"refused."
+msgstr ""
+"Το μικρόφωνο εδώ είναι εντάξει, οπότε το πρόβλημα είναι στο πρόγραμμα: πολλά"
+" ζητούν άδεια την πρώτη φορά, και ένα πρόγραμμα περιήγησης στο οποίο "
+"αρνηθήκατε μία φορά παραμένει με άρνηση."
+
+msgid "There is no level to be wrong until one is chosen."
+msgstr ""
+"Δεν υπάρχει επίπεδο που να είναι λάθος μέχρι να επιλεγεί ένα μικρόφωνο."
+
+msgid "This microphone does not say what its own level should be"
+msgstr ""
+"Αυτό το μικρόφωνο δεν αναφέρει ποιο πρέπει να είναι το δικό του επίπεδο"
+
+msgid ""
+"Without it there is no way to tell a quiet setting from a quiet microphone. "
+"The level is in Speak if you want to move it by hand."
+msgstr ""
+"Χωρίς αυτό δεν υπάρχει τρόπος να ξεχωρίσει μια χαμηλή ρύθμιση από ένα σιγανό"
+" μικρόφωνο. Το επίπεδο βρίσκεται στην «Ομιλία», αν θέλετε να το αλλάξετε "
+"χειροκίνητα."
+
+msgid "Set it to what the card was built for"
+msgstr "Ορισμός στο επίπεδο για το οποίο κατασκευάστηκε η κάρτα"
+
+msgid "The microphone's own level is turned well down"
+msgstr "Το επίπεδο του ίδιου του μικροφώνου είναι πολύ χαμηλωμένο"
+
+msgid ""
+"It is at {now}% where this card expects {base}%, so everything it picks up "
+"arrives faint, and the noise filter has less to work with."
+msgstr ""
+"Είναι στο {now}% ενώ αυτή η κάρτα αναμένει {base}%, οπότε ό,τι πιάνει φτάνει"
+" αδύναμο και το φίλτρο θορύβου έχει λιγότερο υλικό για να δουλέψει."
+
+msgid "The microphone is amplified past what the card does cleanly"
+msgstr "Το μικρόφωνο είναι ενισχυμένο πέρα από όσο η κάρτα αντέχει καθαρά"
+
+msgid ""
+"It is at {now}% where this card expects {base}%. Past that point the extra "
+"is added afterwards, and what it adds is hiss and crackle rather than voice."
+msgstr ""
+"Είναι στο {now}% ενώ αυτή η κάρτα αναμένει {base}%. Πέρα από αυτό το σημείο "
+"η επιπλέον ενίσχυση προστίθεται εκ των υστέρων και προσθέτει σφύριγμα και "
+"τριξίματα αντί για φωνή."
+
+msgid "The microphone's level is where this card wants it"
+msgstr "Το επίπεδο του μικροφώνου είναι εκεί που το θέλει αυτή η κάρτα"
+
+msgid ""
+"So a voice that still comes through faint is the microphone itself, how far "
+"away it is, or a filter taking volume with the noise."
+msgstr ""
+"Άρα, αν η φωνή εξακολουθεί να φτάνει αδύναμη, φταίει το ίδιο το μικρόφωνο, η"
+" απόστασή του ή ένα φίλτρο που αφαιρεί ένταση μαζί με τον θόρυβο."
+
+msgid "I cannot hear any sound"
+msgstr "Δεν ακούω κανέναν ήχο"
+
+msgid "The sound comes out of the wrong place"
+msgstr "Ο ήχος βγαίνει από λάθος σημείο"
+
+msgid "What each program is playing to"
+msgstr "Πού παίζει το κάθε πρόγραμμα"
+
+msgid "One program has no sound"
+msgstr "Ένα πρόγραμμα δεν έχει ήχο"
+
+msgid "My microphone does not work"
+msgstr "Το μικρόφωνό μου δεν λειτουργεί"
+
+msgid "My microphone is too quiet, or it distorts"
+msgstr "Το μικρόφωνό μου είναι πολύ σιγανό ή παραμορφώνει"
+
+msgid "The volume is too low even at 100%"
+msgstr "Η ένταση είναι πολύ χαμηλή ακόμη και στο 100%"
+
+msgid "The volume of the device in use"
+msgstr "Η ένταση της συσκευής σε χρήση"
+
+msgid "What is happening?"
+msgstr "Τι συμβαίνει;"
+
+msgid "Looking at this computer…"
+msgstr "Εξέταση αυτού του υπολογιστή…"
+
+msgid "Nothing about this computer's sound can be checked until it does."
+msgstr ""
+"Δεν μπορεί να ελεγχθεί τίποτα σχετικά με τον ήχο αυτού του υπολογιστή μέχρι "
+"να απαντήσει."
+
+msgid ""
+"BigSound writes a rule for {device} in the sound service's settings, then "
+"restarts the sound service to use it. The sound stops for a moment: finish "
+"calls and recordings first. You can remove the rule here or from the support"
+" report."
+msgstr ""
+"Το BigSound γράφει έναν κανόνα για τη συσκευή {device} στις ρυθμίσεις της "
+"υπηρεσίας ήχου και μετά επανεκκινεί την υπηρεσία ήχου για να τον "
+"χρησιμοποιήσει. Ο ήχος σταματά για λίγο: ολοκληρώστε πρώτα κλήσεις και "
+"ηχογραφήσεις. Μπορείτε να αφαιρέσετε τον κανόνα εδώ ή από την αναφορά για "
+"υποστήριξη."
+
+msgid "Write and restart"
+msgstr "Εγγραφή και επανεκκίνηση"
+
+msgid ""
+"BigSound removes its rule for {device} from the sound service's settings, "
+"then restarts the sound service. The sound stops for a moment: finish calls "
+"and recordings first."
+msgstr ""
+"Το BigSound αφαιρεί τον κανόνα του για τη συσκευή {device} από τις ρυθμίσεις"
+" της υπηρεσίας ήχου και μετά επανεκκινεί την υπηρεσία ήχου. Ο ήχος σταματά "
+"για λίγο: ολοκληρώστε πρώτα κλήσεις και ηχογραφήσεις."
+
+msgid "Remove and restart"
+msgstr "Αφαίρεση και επανεκκίνηση"
+
+msgid "Restart the sound service?"
+msgstr "Επανεκκίνηση της υπηρεσίας ήχου;"
+
+msgid "Could not change the rule"
+msgstr "Δεν ήταν δυνατή η αλλαγή του κανόνα"
+
+msgid ""
+"The change is saved and takes effect when the sound service next starts: "
+"{cause}"
+msgstr ""
+"Η αλλαγή αποθηκεύτηκε και θα ισχύσει την επόμενη φορά που θα ξεκινήσει η "
+"υπηρεσία ήχου: {cause}"
+
+msgid "Rules BigSound wrote"
+msgstr "Κανόνες που έγραψε το BigSound"
+
+msgid ""
+"The sound service applies these to the device each names. Removing one "
+"undoes it."
+msgstr ""
+"Η υπηρεσία ήχου εφαρμόζει αυτούς τους κανόνες στη συσκευή που ορίζει ο "
+"καθένας. Η αφαίρεση ενός κανόνα αναιρεί την επίδρασή του."
+
+msgid "The rules BigSound wrote could not be read"
+msgstr "Δεν ήταν δυνατή η ανάγνωση των κανόνων που έγραψε το BigSound"
+
+msgid "Remove"
+msgstr "Αφαίρεση"
+
+msgid "Remove the rule for {device}"
+msgstr "Αφαίρεση του κανόνα για τη συσκευή {device}"
+
+msgid "Checking…"
+msgstr "Γίνεται έλεγχος…"
+
+msgid "Undo"
+msgstr "Αναίρεση"
+
+msgid "Try it"
+msgstr "Δοκιμή"
+
+msgid "Could not check"
+msgstr "Δεν ήταν δυνατός ο έλεγχος"
+
+msgid "The rule's file could not be read: {cause}"
+msgstr "Δεν ήταν δυνατή η ανάγνωση του αρχείου του κανόνα: {cause}"
+
+msgid "The rule is removed, and the sound service restarted."
+msgstr "Ο κανόνας αφαιρέθηκε και η υπηρεσία ήχου επανεκκινήθηκε."
+
+msgid ""
+"The rule is written, and the sound service restarted. Measure again to "
+"compare."
+msgstr ""
+"Ο κανόνας γράφτηκε και η υπηρεσία ήχου επανεκκινήθηκε. Μετρήστε ξανά για "
+"σύγκριση."
+
+msgid ""
+"Import the ParametricEQ.txt file that autoeq.app makes for your headphone "
+"model"
+msgstr ""
+"Εισαγάγετε το αρχείο ParametricEQ.txt που δημιουργεί το autoeq.app για το "
+"μοντέλο των ακουστικών σας"
+
+msgid "Correction for {name} kept, turned off"
+msgstr "Η διόρθωση για τα ακουστικά {name} διατηρήθηκε, απενεργοποιημένη"
+
+msgid "Correction for {name} applied · {count} filter"
+msgid_plural "Correction for {name} applied · {count} filters"
+msgstr[0] "Εφαρμόστηκε διόρθωση για τα ακουστικά {name} · {count} φίλτρο"
+msgstr[1] "Εφαρμόστηκε διόρθωση για τα ακουστικά {name} · {count} φίλτρα"
+
+msgid "Correct my headphones"
+msgstr "Διόρθωση των ακουστικών μου"
+
+msgid "Remove the correction"
+msgstr "Αφαίρεση της διόρθωσης"
+
+msgid "Import…"
+msgstr "Εισαγωγή…"
+
+msgid "Replace…"
+msgstr "Αντικατάσταση…"
+
+msgid ""
+"Original sound plays no correction; choose another optimization to use one"
+msgstr ""
+"Ο «Αρχικός ήχος» δεν εφαρμόζει διόρθωση· επιλέξτε άλλη βελτιστοποίηση για να"
+" χρησιμοποιήσετε μία"
+
+msgid "Import a headphone correction for {device}"
+msgstr "Εισαγωγή διόρθωσης ακουστικών για τη συσκευή {device}"
+
+msgid "Play the headphone correction on {device}"
+msgstr "Εφαρμογή της διόρθωσης ακουστικών στη συσκευή {device}"
+
+msgid "Remove the headphone correction of {device}"
+msgstr "Αφαίρεση της διόρθωσης ακουστικών από τη συσκευή {device}"
+
+msgid "Headphone corrections (Equalizer APO)"
+msgstr "Διορθώσεις ακουστικών (Equalizer APO)"
+
+msgid "Import a headphone correction"
+msgstr "Εισαγωγή διόρθωσης ακουστικών"
+
+msgid "Headphone correction applied on {device}"
+msgstr "Η διόρθωση ακουστικών εφαρμόστηκε στη συσκευή {device}"
+
+msgid "Could not import the headphone correction"
+msgstr "Δεν ήταν δυνατή η εισαγωγή της διόρθωσης ακουστικών"
+
+msgid "“{file}” is not an Equalizer APO correction BigSound can play."
+msgstr ""
+"Το «{file}» δεν είναι διόρθωση Equalizer APO που μπορεί να εφαρμόσει το "
+"BigSound."
+
+msgid "Adjust to my hearing"
+msgstr "Προσαρμογή στην ακοή μου"
+
+msgid "Remove the hearing adjustment"
+msgstr "Αφαίρεση της προσαρμογής ακοής"
+
+msgid "Start…"
+msgstr "Έναρξη…"
+
+msgid ""
+"The volume, the output or its socket changed, so the levels found no longer "
+"compare. Start again with them as they are."
+msgstr ""
+"Η ένταση, η έξοδος ή η υποδοχή της άλλαξαν, οπότε τα επίπεδα που βρέθηκαν "
+"δεν συγκρίνονται πλέον. Ξεκινήστε ξανά με αυτά όπως είναι τώρα."
+
+msgid "The test needs an output with a left and a right channel"
+msgstr "Η δοκιμή χρειάζεται μια έξοδο με αριστερό και δεξί κανάλι"
+
+msgid ""
+"With headphones, find the quietest tone each ear hears; BigSound evens out "
+"the rest"
+msgstr ""
+"Με ακουστικά, βρείτε τον πιο σιγανό τόνο που ακούει κάθε αυτί· το BigSound "
+"εξισορροπεί τα υπόλοιπα"
+
+msgid "Test again…"
+msgstr "Νέα δοκιμή…"
+
+msgid "Test my hearing with {device}"
+msgstr "Δοκιμή της ακοής μου με τη συσκευή {device}"
+
+msgid "Remove the hearing adjustment of {device}"
+msgstr "Αφαίρεση της προσαρμογής ακοής από τη συσκευή {device}"
+
+msgid ""
+"Put on the headphones and pause other sound. Keep the volume, the output and"
+" its socket as they are: changing them stops the test. Each tone starts "
+"quiet; raise it until you just hear it."
+msgstr ""
+"Φορέστε τα ακουστικά και σταματήστε άλλους ήχους. Αφήστε την ένταση, την "
+"έξοδο και την υποδοχή της όπως είναι: αν τις αλλάξετε, η δοκιμή σταματά. "
+"Κάθε τόνος ξεκινά σιγανά· ανεβάστε τον μέχρι μόλις να τον ακούτε."
+
+msgid "Start the test"
+msgstr "Έναρξη της δοκιμής"
+
+msgid ""
+"This is the loudest the test plays. If you do not hear it, cancel the test."
+msgstr ""
+"Αυτό είναι το πιο δυνατό που παίζει η δοκιμή. Αν δεν το ακούτε, ακυρώστε τη "
+"δοκιμή."
+
+msgid "Quieter"
+msgstr "Πιο χαμηλά"
+
+msgid "Louder"
+msgstr "Πιο δυνατά"
+
+msgid "Play again"
+msgstr "Αναπαραγωγή ξανά"
+
+msgid "I hear it"
+msgstr "Το ακούω"
+
+msgid ""
+"This is not a medical exam: it evens out what each ear hears through these "
+"headphones, and does not measure your hearing."
+msgstr ""
+"Δεν πρόκειται για ιατρική εξέταση: εξισορροπεί ό,τι ακούει κάθε αυτί μέσα "
+"από αυτά τα ακουστικά και δεν μετρά την ακοή σας."
+
+msgid "Left ear · {frequency}"
+msgstr "Αριστερό αυτί · {frequency}"
+
+msgid "Right ear · {frequency}"
+msgstr "Δεξί αυτί · {frequency}"
+
+msgid "Tone {number} of {count}"
+msgstr "Τόνος {number} από {count}"
+
+msgid "Tone level: {level}"
+msgstr "Επίπεδο τόνου: {level}"
+
+msgid "Adjusted to your hearing"
+msgstr "Προσαρμοσμένο στην ακοή σας"
+
+msgid "The hearing test stopped"
+msgstr "Η δοκιμή ακοής σταμάτησε"
+
+msgid ""
+"Adjusted to your hearing · up to {left} on the left, {right} on the right"
+msgstr "Προσαρμοσμένο στην ακοή σας · έως {left} αριστερά, {right} δεξιά"
+
+msgid "Play on more than one place at once…"
+msgstr "Αναπαραγωγή σε περισσότερα από ένα σημεία ταυτόχρονα…"
+
+msgid "Fix the sync"
+msgstr "Διόρθωση συγχρονισμού"
+
+msgid ""
+"Positive plays the other places later; negative plays the output in use "
+"later"
+msgstr ""
+"Θετική τιμή: τα άλλα σημεία παίζουν αργότερα· αρνητική: η έξοδος σε χρήση "
+"παίζει αργότερα"
+
+msgid "Back to one place only"
+msgstr "Επιστροφή σε ένα μόνο σημείο"
+
+msgid ""
+"The sound may be a little out of sync between them; adjust it in Fix the "
+"sync"
+msgstr ""
+"Ο ήχος μπορεί να είναι ελαφρώς εκτός συγχρονισμού ανάμεσά τους· ρυθμίστε τον"
+" στη «Διόρθωση συγχρονισμού»"
+
+msgid "Choose 2 places or more"
+msgstr "Επιλέξτε 2 ή περισσότερα σημεία"
+
+msgid "{ms} ms"
+msgstr "{ms} ms"
+
+msgid "Low"
+msgstr "Χαμηλό"
+
+msgid "Almost too loud"
+msgstr "Σχεδόν πολύ δυνατά"
+
+msgid "Home"
+msgstr "Αρχική"
+
+msgid "Sound service stopped"
+msgstr "Η υπηρεσία ήχου σταμάτησε"
+
+msgid "Enhancements not loaded"
+msgstr "Οι βελτιώσεις δεν φορτώθηκαν"
+
+msgid "Voice enhancements stopped"
+msgstr "Οι βελτιώσεις φωνής σταμάτησαν"
+
+msgid "Enhancements stopped"
+msgstr "Οι βελτιώσεις σταμάτησαν"
+
+msgid "No sound: muted"
+msgstr "Χωρίς ήχο: σε σίγαση"
+
+msgid "All good"
+msgstr "Όλα καλά"
+
+msgid "{program} is playing, but nothing comes out"
+msgstr "Το {program} παίζει, αλλά δεν βγαίνει τίποτα"
+
+msgid "The sound service stopped"
+msgstr "Η υπηρεσία ήχου σταμάτησε"
+
+msgid ""
+"Nothing carries the sound from programs to the speakers and headphones now, "
+"so nothing plays or records."
+msgstr ""
+"Τίποτα δεν μεταφέρει τώρα τον ήχο από τα προγράμματα στα ηχεία και τα "
+"ακουστικά, οπότε τίποτα δεν παίζει ούτε ηχογραφεί."
+
+msgid "Restart the sound service"
+msgstr "Επανεκκίνηση της υπηρεσίας ήχου"
+
+msgid "Restarting the sound service…"
+msgstr "Επανεκκίνηση της υπηρεσίας ήχου…"
+
+msgid "Could not restart the sound service"
+msgstr "Δεν ήταν δυνατή η επανεκκίνηση της υπηρεσίας ήχου"
+
+msgid "systemd did not finish within {seconds} seconds"
+msgstr "Το systemd δεν ολοκλήρωσε μέσα σε {seconds} δευτερόλεπτα"
+
+msgid "Restart again"
+msgstr "Νέα επανεκκίνηση"
+
+msgid "Sound service unstable"
+msgstr "Ασταθής υπηρεσία ήχου"
+
+msgid "The sound service keeps restarting"
+msgstr "Η υπηρεσία ήχου επανεκκινείται συνεχώς"
+
+msgid ""
+"The sound service went down {count} time in the last minute. The sound may "
+"cut out or disappear."
+msgid_plural ""
+"The sound service went down {count} times in the last minute. The sound may "
+"cut out or disappear."
+msgstr[0] ""
+"Η υπηρεσία ήχου έπεσε {count} φορά το τελευταίο λεπτό. Ο ήχος μπορεί να "
+"διακόπτεται ή να εξαφανιστεί."
+msgstr[1] ""
+"Η υπηρεσία ήχου έπεσε {count} φορές το τελευταίο λεπτό. Ο ήχος μπορεί να "
+"διακόπτεται ή να εξαφανιστεί."
+
+msgid "Restarting did not help"
+msgstr "Η επανεκκίνηση δεν βοήθησε"
+
+msgid ""
+"The sound service keeps going down after restarting. Ask for help: BigSound "
+"prepares a summary without personal data."
+msgstr ""
+"Η υπηρεσία ήχου συνεχίζει να πέφτει μετά την επανεκκίνηση. Ζητήστε βοήθεια: "
+"το BigSound ετοιμάζει μια σύνοψη χωρίς προσωπικά δεδομένα."
+
+msgid "Unstable"
+msgstr "Ασταθής"
+
+msgid "{device} · unstable"
+msgstr "{device} · ασταθής"
+
+msgid "The enhancements were not loaded"
+msgstr "Οι βελτιώσεις δεν φορτώθηκαν"
+
+msgid ""
+"The sound service started without BigSound's configuration. The sound plays "
+"without enhancements and voices cannot be highlighted."
+msgstr ""
+"Η υπηρεσία ήχου ξεκίνησε χωρίς τη διαμόρφωση του BigSound. Ο ήχος παίζει "
+"χωρίς βελτιώσεις και οι φωνές δεν μπορούν να αναδειχθούν."
+
+msgid "The sound enhancements stopped"
+msgstr "Οι βελτιώσεις ήχου σταμάτησαν"
+
+msgid "The sound goes on without them"
+msgstr "Ο ήχος συνεχίζει χωρίς αυτές"
+
+msgid "The voice enhancements stopped"
+msgstr "Οι βελτιώσεις φωνής σταμάτησαν"
+
+msgid "Your microphone keeps working without them"
+msgstr "Το μικρόφωνό σας συνεχίζει να λειτουργεί χωρίς αυτές"
+
+msgid "Listen"
+msgstr "Ακρόαση"
+
+msgid "Speak"
+msgstr "Ομιλία"
+
+msgid "Change where the sound plays"
+msgstr "Αλλαγή του σημείου όπου παίζει ο ήχος"
+
+msgid "Change the microphone"
+msgstr "Αλλαγή μικροφώνου"
+
+msgid "Speak through"
+msgstr "Ομιλία μέσω"
+
+msgid "Nothing playing"
+msgstr "Δεν παίζει τίποτα"
+
+msgid "Microphone not in use now"
+msgstr "Το μικρόφωνο δεν χρησιμοποιείται τώρα"
+
+msgid "Muted"
+msgstr "Σε σίγαση"
+
+msgid "No sound service"
+msgstr "Χωρίς υπηρεσία ήχου"
+
+msgid "Sound level of {device}"
+msgstr "Επίπεδο ήχου της συσκευής {device}"
+
+msgid "Improve the sound"
+msgstr "Βελτίωση του ήχου"
+
+msgid "Automatic: tuned for laptop speakers"
+msgstr "Αυτόματο: ρυθμισμένο για ηχεία φορητού"
+
+msgid "Automatic: tuned for headphones"
+msgstr "Αυτόματο: ρυθμισμένο για ακουστικά"
+
+msgid "Automatic: tuned for a Bluetooth speaker"
+msgstr "Αυτόματο: ρυθμισμένο για ηχείο Bluetooth"
+
+msgid "Automatic: tuned for a TV or monitor"
+msgstr "Αυτόματο: ρυθμισμένο για τηλεόραση ή οθόνη"
+
+msgid "Automatic: tuned for speakers"
+msgstr "Αυτόματο: ρυθμισμένο για ηχεία"
+
+msgid "Automatic: original sound"
+msgstr "Αυτόματο: αρχικός ήχος"
+
+msgid "Remove background noise"
+msgstr "Αφαίρεση θορύβου φόντου"
+
+msgid "Removes fan, keyboard and other noises."
+msgstr "Αφαιρεί θορύβους από ανεμιστήρα, πληκτρολόγιο και άλλες πηγές."
+
+msgid "Hear my voice"
+msgstr "Ακρόαση της φωνής μου"
+
+msgid "Stop listening"
+msgstr "Διακοπή ακρόασης"
+
+msgid "Something wrong with the sound?"
+msgstr "Κάποιο πρόβλημα με τον ήχο;"
+
+msgid "Say what happens and see what to do"
+msgstr "Πείτε τι συμβαίνει και δείτε τι να κάνετε"
+
+msgid "The sound arrives a little late, and the maximum volume is limited"
+msgstr ""
+"Ο ήχος φτάνει με μικρή καθυστέρηση και η μέγιστη ένταση είναι περιορισμένη"
+
+msgid "The sound may be a little out of sync between them."
+msgstr "Ο ήχος μπορεί να είναι ελαφρώς εκτός συγχρονισμού ανάμεσά τους."
+
+msgid "Play on {count}"
+msgid_plural "Play on {count}"
+msgstr[0] "Αναπαραγωγή σε {count} σημείο"
+msgstr[1] "Αναπαραγωγή σε {count} σημεία"
+
+msgid "Playing on:"
+msgstr "Αναπαράγεται σε:"
+
+msgid "Details"
+msgstr "Λεπτομέρειες"
+
+msgid "Show the analyzer's details: dB, ruler and frequencies"
+msgstr "Εμφάνιση των λεπτομερειών του αναλυτή: dB, κλίμακα και συχνότητες"
+
+msgid "Hide the analyzer's details"
+msgstr "Απόκρυψη των λεπτομερειών του αναλυτή"
+
+msgid "Too loud: it may distort."
+msgstr "Πολύ δυνατά: μπορεί να παραμορφωθεί."
+
+msgid "Turn it down here and up on the receiver or the speaker."
+msgstr "Χαμηλώστε την ένταση εδώ και δυναμώστε τη στον δέκτη ή στο ηχείο."
+
+msgid "{list} and {last}"
+msgstr "{list} και {last}"
+
+msgid "Where the sound plays"
+msgstr "Πού παίζει ο ήχος"
+
+msgid "Playing on {count} place"
+msgid_plural "Playing on {count} places"
+msgstr[0] "Αναπαράγεται σε {count} σημείο"
+msgstr[1] "Αναπαράγεται σε {count} σημεία"
+
+msgid "{places}, at the same time"
+msgstr "{places}, ταυτόχρονα"
+
+msgid "Now / Peak"
+msgstr "Τώρα / Κορυφή"
+
+msgid "Now {now} dB, peak {peak} dB"
+msgstr "Τώρα {now} dB, κορυφή {peak} dB"
+
+msgid "Show the volume"
+msgstr "Εμφάνιση της έντασης"
+
+msgid "Check the sound card"
+msgstr "Έλεγχος της κάρτας ήχου"
+
+msgid "Receiver formats and speaker test, in Sound outputs"
+msgstr "Μορφές του δέκτη και δοκιμή ηχείων, στις «Εξόδους ήχου»"
+
+msgid "Type of sound"
+msgstr "Τύπος ήχου"
+
+msgid "Adjust to my taste"
+msgstr "Προσαρμογή στο γούστο μου"
+
+msgid "Sound outputs"
+msgstr "Έξοδοι ήχου"
+
+msgid "{count} place"
+msgid_plural "{count} places"
+msgstr[0] "{count} σημείο"
+msgstr[1] "{count} σημεία"
+
+msgid "More bass, clear voices and steady volume"
+msgstr "Περισσότερα μπάσα, καθαρές φωνές και σταθερή ένταση"
+
+msgid "Bass, clarity, equalizer, profiles and more options"
+msgstr "Μπάσα, καθαρότητα, ισοσταθμιστής, προφίλ και περισσότερες επιλογές"
+
+msgid "Six points, from 100 Hz to 12 kHz"
+msgstr "Έξι σημεία, από 100 Hz έως 12 kHz"
+
+msgid "Bass boost, clarity, stereo, depth and protection"
+msgstr "Ενίσχυση μπάσων, καθαρότητα, στερεοφωνία, βάθος και προστασία"
+
+msgid ""
+"Each side's volume, connector, sync with the picture, formats, and the "
+"corrections of headphones and hearing"
+msgstr ""
+"Ένταση κάθε πλευράς, υποδοχή, συγχρονισμός με την εικόνα, μορφές και "
+"διορθώσεις για τα ακουστικά και την ακοή"
+
+msgid "More options"
+msgstr "Περισσότερες επιλογές"
+
+msgid "Echo removal could not start."
+msgstr "Δεν ήταν δυνατή η εκκίνηση της αφαίρεσης ηχούς."
+
+msgid "Stopped working: use Try again above"
+msgstr "Σταμάτησε να λειτουργεί: χρησιμοποιήστε το «Δοκιμάστε ξανά» παραπάνω"
+
+msgid "Choose the type: speakers, headphones, TV…"
+msgstr "Επιλέξτε τον τύπο: ηχεία, ακουστικά, τηλεόραση…"
+
+msgid ""
+"Devices exist, but none is chosen, so a program asking for the speakers is "
+"given nothing. Choose one in Listen."
+msgstr ""
+"Υπάρχουν συσκευές, αλλά δεν έχει επιλεγεί καμία, οπότε ένα πρόγραμμα που "
+"ζητά τα ηχεία δεν λαμβάνει τίποτα. Επιλέξτε μία στην «Ακρόαση»."
+
+msgid "Choose an output"
+msgstr "Επιλογή εξόδου"
+
+msgid ""
+"A program remembers where it was last playing, even after that device is "
+"gone. Listen sets the usual device; Programs sets the exception."
+msgstr ""
+"Ένα πρόγραμμα θυμάται πού έπαιζε τελευταία φορά, ακόμη κι αν εκείνη η "
+"συσκευή δεν υπάρχει πια. Η «Ακρόαση» ορίζει τη συνήθη συσκευή· τα "
+"«Προγράμματα» ορίζουν τις εξαιρέσεις."
+
+msgid ""
+"Some recordings are simply quiet, and some devices are. The volume in Listen"
+" goes past 100% for those, at the cost of distortion at the top."
+msgstr ""
+"Ορισμένες ηχογραφήσεις είναι απλώς σιγανές, όπως και ορισμένες συσκευές. Η "
+"ένταση στην «Ακρόαση» ξεπερνά το 100% γι’ αυτές, με κόστος παραμόρφωση στο "
+"ανώτατο σημείο."
+
+msgid "Analyzer of the sound that plays"
+msgstr "Αναλυτής του ήχου που παίζει"
+
+# === Falar ===
+msgid "You speak through this microphone"
+msgstr "Μιλάτε μέσω αυτού του μικροφώνου"
+
+msgid "You speak through this microphone · {model}"
+msgstr "Μιλάτε μέσω αυτού του μικροφώνου · {model}"
+
+msgid "Adjust each microphone…"
+msgstr "Ρύθμιση κάθε μικροφώνου…"
+
+msgid "Microphone in use"
+msgstr "Μικρόφωνο σε χρήση"
+
+msgid "Analyzer of the microphone's sound"
+msgstr "Αναλυτής του ήχου του μικροφώνου"
+
+msgid "Adjust volume for my voice"
+msgstr "Ρύθμιση έντασης για τη φωνή μου"
+
+msgid "Voice cleaning"
+msgstr "Καθαρισμός φωνής"
+
+msgid "Noise filter quality"
+msgstr "Ποιότητα φίλτρου θορύβου"
+
+msgid "Noise filter intensity"
+msgstr "Ισχύς φίλτρου θορύβου"
+
+msgid "Which to choose?"
+msgstr "Ποιο να επιλέξω;"
+
+msgid "fast, removes common noise."
+msgstr "γρήγορο, αφαιρεί τον συνηθισμένο θόρυβο."
+
+msgid "removes more, uses more of the computer."
+msgstr "αφαιρεί περισσότερο, απασχολεί περισσότερο τον υπολογιστή."
+
+msgid "Technical details"
+msgstr "Τεχνικές λεπτομέρειες"
+
+msgid "Remove echo"
+msgstr "Αφαίρεση ηχούς"
+
+msgid "Only for {device}, which has filters of its own"
+msgstr "Μόνο για τη συσκευή {device}, που έχει δικά της φίλτρα"
+
+msgid ""
+"When to remove the echo, silence when I'm not speaking, even out loud and "
+"quiet speech, and each microphone"
+msgstr ""
+"Πότε αφαιρείται η ηχώ, σίγαση όταν δεν μιλάω, εξομάλυνση δυνατής και σιγανής"
+" ομιλίας και κάθε μικρόφωνο"
+
+msgid "Your voice as it is"
+msgstr "Η φωνή σας όπως είναι"
+
+msgid "More body and brightness, as on the radio"
+msgstr "Περισσότερο σώμα και λάμψη, όπως στο ραδιόφωνο"
+
+msgid "Adjusted by you in the bands below"
+msgstr "Ρυθμισμένο από εσάς στις ζώνες παρακάτω"
+
+msgid "Even out loud and quiet speech"
+msgstr "Εξομάλυνση δυνατής και σιγανής ομιλίας"
+
+msgid "Silence when I'm not speaking"
+msgstr "Σίγαση όταν δεν μιλάω"
+
+msgid "When to remove the echo"
+msgstr "Πότε αφαιρείται η ηχώ"
+
+msgid ""
+"Automatic removes it when the microphone can hear the speakers, not with "
+"headphones"
+msgstr ""
+"Το «Αυτόματο» την αφαιρεί όταν το μικρόφωνο μπορεί να ακούσει τα ηχεία, όχι "
+"με ακουστικά"
+
+msgid "Every microphone"
+msgstr "Όλα τα μικρόφωνα"
+
+msgid ""
+"Each microphone's volume, connector, volume for your voice and own filters, "
+"and the sound that plays, for recording"
+msgstr ""
+"Η ένταση, η υποδοχή, η ένταση για τη φωνή σας και τα δικά φίλτρα κάθε "
+"μικροφώνου, καθώς και ο ήχος που παίζει, για ηχογράφηση"
+
+msgid "Playing"
+msgstr "Αναπαραγωγή"
+
+msgid "Recording"
+msgstr "Ηχογράφηση"
+
+msgid "Silent"
+msgstr "Σιωπηλό"
+
+msgid "Computer alerts"
+msgstr "Ειδοποιήσεις του υπολογιστή"
+
+msgid "Alerts and notifications"
+msgstr "Ηχητικά σήματα και ειδοποιήσεις"
+
+msgid "Open: {name}"
+msgstr "Άνοιγμα: {name}"
+
+msgid "Collapse: {name}"
+msgstr "Σύμπτυξη: {name}"
+
+msgid "Playing on: {device}"
+msgstr "Αναπαράγεται σε: {device}"
+
+msgid "Change where {program} plays"
+msgstr "Αλλαγή του σημείου όπου παίζει το {program}"
+
+msgid "Removes noise and background music · Voice filter"
+msgstr "Αφαιρεί τον θόρυβο και τη μουσική υπόκρουση · Φίλτρο φωνής"
+
+msgid "Turn on every time in this program"
+msgstr "Ενεργοποίηση κάθε φορά σε αυτό το πρόγραμμα"
+
+msgid "Clears the voice every time it plays"
+msgstr "Καθαρίζει τη φωνή κάθε φορά που παίζει"
+
+msgid "Record from: {device}"
+msgstr "Ηχογράφηση από: {device}"
+
+msgid "Volume of this recording · How much {program} hears of what plays"
+msgstr ""
+"Ένταση αυτής της ηχογράφησης · Πόσο ακούει το {program} από ό,τι παίζει"
+
+msgid "Volume of this recording · How much {program} hears of you"
+msgstr "Ένταση αυτής της ηχογράφησης · Πόσο σας ακούει το {program}"
+
+msgid ""
+"Programs show here when they play or record sound, each with its volume and "
+"where it plays."
+msgstr ""
+"Τα προγράμματα εμφανίζονται εδώ όταν παίζουν ή ηχογραφούν ήχο, το καθένα με "
+"την έντασή του και το σημείο όπου παίζει."
+
+#, rust-format
+msgid "{count} recording"
+msgid_plural "{count} recording"
+msgstr[0] "{count} σε ηχογράφηση"
+msgstr[1] "{count} σε ηχογράφηση"
+
+msgid "Only my voice"
+msgstr "Μόνο η φωνή μου"
+
+msgid "experimental"
+msgstr "πειραματικό"
+
+msgid "Keeps only your voice: other voices near you and the TV are removed."
+msgstr ""
+"Κρατά μόνο τη φωνή σας: οι άλλες φωνές κοντά σας και η τηλεόραση "
+"αφαιρούνται."
+
+msgid "Record again"
+msgstr "Νέα ηχογράφηση"
+
+msgid "Record your voice again"
+msgstr "Ηχογραφήστε ξανά τη φωνή σας"
+
+msgid "Delete my voice"
+msgstr "Διαγραφή της φωνής μου"
+
+msgid "Delete the recording of your voice"
+msgstr "Διαγραφή της ηχογράφησης της φωνής σας"
+
+msgid "The check stopped unexpectedly"
+msgstr "Ο έλεγχος σταμάτησε απρόσμενα"
+
+msgid "Could not check this computer: {cause}"
+msgstr "Δεν ήταν δυνατός ο έλεγχος αυτού του υπολογιστή: {cause}"
+
+msgid "Not installed"
+msgstr "Δεν είναι εγκατεστημένο"
+
+msgid "Could not measure this computer: {error}"
+msgstr "Δεν ήταν δυνατή η μέτρηση αυτού του υπολογιστή: {error}"
+
+msgid "This computer cannot use this without delaying the sound"
+msgstr ""
+"Αυτός ο υπολογιστής δεν μπορεί να το χρησιμοποιήσει χωρίς να καθυστερήσει "
+"τον ήχο"
+
+msgid "Only my voice: {reason}."
+msgstr "«Μόνο η φωνή μου»: {reason}."
+
+msgid "Could not use Only my voice"
+msgstr "Δεν ήταν δυνατή η χρήση του «Μόνο η φωνή μου»"
+
+msgid "Record your voice"
+msgstr "Ηχογράφηση της φωνής σας"
+
+msgid ""
+"BigSound learns your voice to remove the others. Read aloud, alone, for "
+"about 8 seconds."
+msgstr ""
+"Το BigSound μαθαίνει τη φωνή σας για να αφαιρεί τις άλλες. Διαβάστε φωναχτά,"
+" μόνοι σας, για περίπου 8 δευτερόλεπτα."
+
+msgid ""
+"“Today is a beautiful day. I will read this text calmly, in my usual voice, "
+"so the computer learns how I speak.”"
+msgstr ""
+"«Σήμερα είναι μια όμορφη μέρα. Θα διαβάσω αυτό το κείμενο ήρεμα, με τη "
+"συνηθισμένη μου φωνή, ώστε ο υπολογιστής να μάθει πώς μιλάω.»"
+
+msgid "Waiting for your voice"
+msgstr "Αναμονή για τη φωνή σας"
+
+msgid "Level of your voice"
+msgstr "Επίπεδο της φωνής σας"
+
+msgid "Recorded voice"
+msgstr "Ηχογραφημένη φωνή"
+
+msgid "Getting the microphone ready…"
+msgstr "Προετοιμασία του μικροφώνου…"
+
+msgid "Your voice was recorded"
+msgstr "Η φωνή σας ηχογραφήθηκε"
+
+msgid ""
+"From now on, only your voice gets through. The recording stays on this "
+"computer only."
+msgstr ""
+"Από εδώ και πέρα περνά μόνο η φωνή σας. Η ηχογράφηση μένει μόνο σε αυτόν τον"
+" υπολογιστή."
+
+msgid "Use"
+msgstr "Χρήση"
+
+msgid "Use Only my voice"
+msgstr "Χρήση του «Μόνο η φωνή μου»"
+
+msgid "Your voice was not recorded"
+msgstr "Η φωνή σας δεν ηχογραφήθηκε"
+
+msgid "Speak a little louder"
+msgstr "Μιλήστε λίγο πιο δυνατά"
+
+msgid "Listening to your voice…"
+msgstr "Ακρόαση της φωνής σας…"
+
+msgid ""
+"BigSound heard too little of your voice. Read the text aloud, close to the "
+"microphone, and try again."
+msgstr ""
+"Το BigSound άκουσε πολύ λίγο από τη φωνή σας. Διαβάστε το κείμενο φωναχτά, "
+"κοντά στο μικρόφωνο, και δοκιμάστε ξανά."
+
+msgid "Something went wrong while recording your voice."
+msgstr "Κάτι πήγε στραβά κατά την ηχογράφηση της φωνής σας."
+
+msgid "Delete your voice?"
+msgstr "Διαγραφή της φωνής σας;"
+
+msgid "Only my voice turns off. To use it again, record your voice once more."
+msgstr ""
+"Το «Μόνο η φωνή μου» θα απενεργοποιηθεί. Για να το χρησιμοποιήσετε ξανά, "
+"ηχογραφήστε τη φωνή σας άλλη μία φορά."
+
+msgid "The deletion stopped unexpectedly"
+msgstr "Η διαγραφή σταμάτησε απρόσμενα"
+
+msgid "Could not delete your voice"
+msgstr "Δεν ήταν δυνατή η διαγραφή της φωνής σας"
+
+msgctxt "voice print"
+msgid "Delete"
+msgstr "Διαγραφή"
+
+msgid "Other voices get through: no voice is recorded for Only my voice."
+msgstr ""
+"Οι άλλες φωνές περνούν: δεν έχει ηχογραφηθεί φωνή για το «Μόνο η φωνή μου»."
+
+msgid ""
+"Other voices get through: Only my voice is not installed (the voxlock-native"
+" package)."
+msgstr ""
+"Οι άλλες φωνές περνούν: το «Μόνο η φωνή μου» δεν είναι εγκατεστημένο (πακέτο"
+" voxlock-native)."
+
+msgid "Other voices get through: {reason}"
+msgstr "Οι άλλες φωνές περνούν: {reason}"
+
+msgctxt "thousands separator"
+msgid ","
+msgstr "."
+
+msgid "[IP removed]"
+msgstr "[αφαιρέθηκε IP]"
+
+msgid "[MAC removed]"
+msgstr "[αφαιρέθηκε MAC]"
+
+msgid "[computer]"
+msgstr "[υπολογιστής]"
+
+msgid "[user]"
+msgstr "[χρήστης]"
+
+msgid "[serial number removed]"
+msgstr "[αφαιρέθηκε σειριακός αριθμός]"
+
+msgid "Devices: the sound service did not answer"
+msgstr "Συσκευές: η υπηρεσία ήχου δεν απάντησε"
+
+msgid "none"
+msgstr "κανένα"
+
+msgid "Default output: {device}"
+msgstr "Προεπιλεγμένη έξοδος: {device}"
+
+msgid "Default input: {device}"
+msgstr "Προεπιλεγμένη είσοδος: {device}"
+
+msgid "{card}, mode \"{mode}\""
+msgstr "{card}, λειτουργία «{mode}»"
+
+msgid "Rate {rate} Hz, quantum {quantum}"
+msgstr "Ρυθμός {rate} Hz, quantum {quantum}"
+
+msgid "unknown"
+msgstr "άγνωστο"
+
+msgid "System"
+msgstr "Σύστημα"
+
+msgid "{system}, kernel {kernel}"
+msgstr "{system}, πυρήνας {kernel}"
+
+msgid "Points with a problem: none"
+msgstr "Σημεία με πρόβλημα: κανένα"
+
+msgid "Points with a problem"
+msgstr "Σημεία με πρόβλημα"
+
+msgid "Units"
+msgstr "Μονάδες systemd"
+
+msgid "Units: systemd did not say"
+msgstr "Μονάδες systemd: το systemd δεν απάντησε"
+
+msgid "Units: could not be read ({cause})"
+msgstr "Μονάδες systemd: δεν ήταν δυνατή η ανάγνωση ({cause})"
+
+msgid "BigSound plugin faults: none"
+msgstr "Σφάλματα πρόσθετων του BigSound: κανένα"
+
+msgid "BigSound plugin faults"
+msgstr "Σφάλματα πρόσθετων του BigSound"
+
+msgid "This session's journal: no warning or error"
+msgstr "Ημερολόγιο αυτής της συνεδρίας: καμία προειδοποίηση ή σφάλμα"
+
+msgid "This session's journal: could not be read ({cause})"
+msgstr "Ημερολόγιο αυτής της συνεδρίας: δεν ήταν δυνατή η ανάγνωση ({cause})"
+
+msgid ""
+"Analyze this and suggest solutions step by step. I am not technical: say "
+"what to click or type at each step."
+msgstr ""
+"Ανάλυσε αυτό και πρότεινε λύσεις βήμα προς βήμα. Δεν είμαι τεχνικός: πες μου"
+" τι να πατήσω ή να πληκτρολογήσω σε κάθε βήμα."
+
+msgid "What I notice: {symptom}."
+msgstr "Τι παρατηρώ: {symptom}."
+
+msgid "Preparing the text…"
+msgstr "Προετοιμασία του κειμένου…"
+
+msgid "Text for the AI assistant"
+msgstr "Κείμενο για τον βοηθό ΤΝ"
+
+msgid ""
+"Paste this text into an AI site to get suggestions. Check it first: this is "
+"exactly what will be copied."
+msgstr ""
+"Επικολλήστε αυτό το κείμενο σε έναν ιστότοπο ΤΝ για να λάβετε προτάσεις. "
+"Ελέγξτε το πρώτα: αυτό ακριβώς θα αντιγραφεί."
+
+msgid ""
+"Removed: IP and MAC addresses, the computer's and the user's name, the home "
+"folder (it became ~), serial numbers."
+msgstr ""
+"Αφαιρέθηκαν: διευθύνσεις IP και MAC, το όνομα του υπολογιστή και του χρήστη,"
+" ο προσωπικός φάκελος (έγινε ~), σειριακοί αριθμοί."
+
+msgid "it did not answer in time"
+msgstr "δεν απάντησε εγκαίρως"
+
+msgid "The text could not be prepared."
+msgstr "Δεν ήταν δυνατή η προετοιμασία του κειμένου."
+
+msgid "Copy for an AI assistant"
+msgstr "Αντιγραφή για βοηθό ΤΝ"
+
+msgid "This session's journal, warnings and errors (last {count} line)"
+msgid_plural ""
+"This session's journal, warnings and errors (last {count} lines)"
+msgstr[0] ""
+"Ημερολόγιο αυτής της συνεδρίας, προειδοποιήσεις και σφάλματα (τελευταία "
+"{count} γραμμή)"
+msgstr[1] ""
+"Ημερολόγιο αυτής της συνεδρίας, προειδοποιήσεις και σφάλματα (τελευταίες "
+"{count} γραμμές)"
+
+msgid "{count} character · fits in a conversation"
+msgid_plural "{count} characters · fits in a conversation"
+msgstr[0] "{count} χαρακτήρας · χωράει σε μια συνομιλία"
+msgstr[1] "{count} χαρακτήρες · χωράει σε μια συνομιλία"
+
+msgid "The sound stutters or takes a moment to start"
+msgstr "Ο ήχος κολλάει ή αργεί να ξεκινήσει"
+
+msgid "I hear from one side only"
+msgstr "Ακούω μόνο από τη μία πλευρά"
+
+msgid "The Bluetooth headphones sound bad"
+msgstr "Τα ακουστικά Bluetooth ακούγονται άσχημα"
+
+msgid "The TV or the monitor (HDMI) does not appear"
+msgstr "Η τηλεόραση ή η οθόνη (HDMI) δεν εμφανίζεται"
+
+msgid "The sound stopped after suspending the computer"
+msgstr "Ο ήχος σταμάτησε μετά την αναστολή του υπολογιστή"
+
+msgid "See where the sound plays and the volume"
+msgstr "Δείτε πού παίζει ο ήχος και την ένταση"
+
+msgid "Opens Listen: the place, the volume and the mute"
+msgstr "Ανοίγει την «Ακρόαση»: το σημείο, την ένταση και τη σίγαση"
+
+msgid "See the microphone in Speak"
+msgstr "Δείτε το μικρόφωνο στην «Ομιλία»"
+
+msgid "Which microphone is in use, the volume and the mute"
+msgstr "Ποιο μικρόφωνο χρησιμοποιείται, η ένταση και η σίγαση"
+
+msgid "Play the same sound on both sides"
+msgstr "Αναπαραγωγή του ίδιου ήχου και στις δύο πλευρές"
+
+msgid "Opens Devices at that setting"
+msgstr "Ανοίγει τις «Συσκευές» σε αυτή τη ρύθμιση"
+
+msgid "See the program in Programs"
+msgstr "Δείτε το πρόγραμμα στα «Προγράμματα»"
+
+msgid "Opens its row, with the volume and where it plays"
+msgstr "Ανοίγει τη γραμμή του, με την ένταση και το σημείο όπου παίζει"
+
+msgid "See the headphones' mode in Devices"
+msgstr "Δείτε τη λειτουργία των ακουστικών στις «Συσκευές»"
+
+msgid "Listening only has the best sound"
+msgstr "Η «Μόνο ακρόαση» έχει τον καλύτερο ήχο"
+
+msgid "See the card's mode in Devices"
+msgstr "Δείτε τη λειτουργία της κάρτας στις «Συσκευές»"
+
+msgid "The TV needs a mode with HDMI"
+msgstr "Η τηλεόραση χρειάζεται λειτουργία με HDMI"
+
+msgid "Restart"
+msgstr "Επανεκκίνηση"
+
+msgid "Restarted"
+msgstr "Επανεκκινήθηκε"
+
+msgid "The sound service restarted"
+msgstr "Η υπηρεσία ήχου επανεκκινήθηκε"
+
+msgid "Programs stop playing for a moment"
+msgstr "Τα προγράμματα σταματούν να παίζουν για λίγο"
+
+msgid "Use headphones"
+msgstr "Χρησιμοποιήστε ακουστικά"
+
+msgid "Adjust"
+msgstr "Ρύθμιση"
+
+msgid "BigSound listens to you and sets the microphone's volume"
+msgstr "Το BigSound σας ακούει και ρυθμίζει την ένταση του μικροφώνου"
+
+msgid "Plays a short sound on {device}"
+msgstr "Παίζει έναν σύντομο ήχο στη συσκευή {device}"
+
+msgid "None of this solved it?"
+msgstr "Τίποτα από αυτά δεν το έλυσε;"
+
+msgid "Ask an AI for help"
+msgstr "Ζητήστε βοήθεια από ΤΝ"
+
+msgid "BigSound saw WirePlumber go down {count} time in the last minute."
+msgid_plural ""
+"BigSound saw WirePlumber go down {count} times in the last minute."
+msgstr[0] ""
+"Το BigSound είδε το WirePlumber να πέφτει {count} φορά το τελευταίο λεπτό."
+msgstr[1] ""
+"Το BigSound είδε το WirePlumber να πέφτει {count} φορές το τελευταίο λεπτό."
+
+msgid ""
+"Pick what you notice. What BigSound detects by itself already shows on Home."
+msgstr ""
+"Επιλέξτε τι παρατηρείτε. Ό,τι εντοπίζει μόνο του το BigSound εμφανίζεται ήδη"
+" στην «Αρχική»."
+
+msgid "Leave what usually fails playing. BigSound measures for 5 seconds."
+msgstr ""
+"Αφήστε να παίζει αυτό που συνήθως παρουσιάζει πρόβλημα. Το BigSound μετρά "
+"για 5 δευτερόλεπτα."
+
+msgid "Measure 5 seconds"
+msgstr "Μέτρηση 5 δευτερολέπτων"
+
+msgid "Make the sound steadier (with a little delay)"
+msgstr "Πιο σταθερός ήχος (με λίγη καθυστέρηση)"
+
+msgid "More buffer"
+msgstr "Μεγαλύτερη ενδιάμεση μνήμη"
+
+msgid "Do not let the speaker switch itself off"
+msgstr "Να μην απενεργοποιείται μόνο του το ηχείο"
+
+msgid "Keeps {device} on between one sound and the next"
+msgstr "Κρατά τη συσκευή {device} ενεργή ανάμεσα σε έναν ήχο και τον επόμενο"
+
+msgid "Support report"
+msgstr "Αναφορά για υποστήριξη"
+
+msgid "Copy the report"
+msgstr "Αντιγραφή της αναφοράς"
+
+msgid ""
+"Copy it and send it to whoever is helping you. Addresses, names and serial "
+"numbers leave before it is copied."
+msgstr ""
+"Αντιγράψτε την και στείλτε την σε όποιον σας βοηθά. Διευθύνσεις, ονόματα και"
+" σειριακοί αριθμοί αφαιρούνται πριν από την αντιγραφή."
+
+msgid "Each path, from the program to the speaker or the headphones"
+msgstr "Κάθε διαδρομή, από το πρόγραμμα ως το ηχείο ή τα ακουστικά"
+
+msgid "None now"
+msgstr "Κανένας προς το παρόν"
+
+msgid "Versions, modules and original messages"
+msgstr "Εκδόσεις, αρθρώματα και αρχικά μηνύματα"
+
+msgid "No one to help right now?"
+msgstr "Δεν υπάρχει κανείς να βοηθήσει αυτή τη στιγμή;"
+
+msgid "Ask an AI for help, with a summary without personal data"
+msgstr "Ζητήστε βοήθεια από ΤΝ, με μια σύνοψη χωρίς προσωπικά δεδομένα"
+
+msgid "Text of the support report"
+msgstr "Κείμενο της αναφοράς για υποστήριξη"
+
+msgid "this session could not be read"
+msgstr "δεν ήταν δυνατή η ανάγνωση αυτής της συνεδρίας"
+
+msgid "{count} rule"
+msgid_plural "{count} rules"
+msgstr[0] "{count} κανόνας"
+msgstr[1] "{count} κανόνες"
+
+msgid "Remove noise, Light"
+msgstr "Αφαίρεση θορύβου, «Ελαφρύ»"
+
+msgid "Remove noise, High quality"
+msgstr "Αφαίρεση θορύβου, «Υψηλή ποιότητα»"
+
+msgid "localai-org; GTCRN architecture by Xiaobin Rong and colleagues"
+msgstr ""
+"localai-org· αρχιτεκτονική GTCRN από τον Xiaobin Rong και τους συνεργάτες "
+"του"
+
+msgid "Only my voice, when its optional package is installed"
+msgstr "«Μόνο η φωνή μου», όταν είναι εγκατεστημένο το προαιρετικό του πακέτο"
+
+msgid "Engines that run the models"
+msgstr "Μηχανές που εκτελούν τα μοντέλα"
+
+msgid "Psychoacoustic bass synthesis (BigBass)"
+msgstr "Ψυχοακουστική σύνθεση μπάσων (BigBass)"
+
+msgid "Exciter topology (BigClarity)"
+msgstr "Τοπολογία exciter (BigClarity)"
+
+msgid "Stereo crossfeed (BigCross)"
+msgstr "Στερεοφωνικό crossfeed (BigCross)"
+
+msgid "RBJ biquad cookbook (all filters)"
+msgstr "RBJ biquad cookbook (όλα τα φίλτρα)"
+
+msgid ""
+"The voice cleaning uses models created and published by the projects in the "
+"credits. Thank you to those who made them."
+msgstr ""
+"Ο καθαρισμός φωνής χρησιμοποιεί μοντέλα που δημιούργησαν και δημοσίευσαν τα "
+"έργα που αναφέρονται στις ευχαριστίες. Ευχαριστούμε όσους τα δημιούργησαν."
+
+msgid "Voice filters"
+msgstr "Φίλτρα φωνής"
+
+msgid "Head measurements"
+msgstr "Μετρήσεις κεφαλιού"
+
+msgid "Sound server"
+msgstr "Διακομιστής ήχου"
+
+msgid "Transforms"
+msgstr "Μετασχηματισμοί"
+
+msgctxt "card mode"
+msgid "Off"
+msgstr "Ανενεργή"
+
+msgctxt "card mode"
+msgid "Headphones"
+msgstr "Ακουστικά"
+
+msgctxt "card mode"
+msgid "Sound"
+msgstr "Ήχος"
+
+msgctxt "card mode"
+msgid "Stereo"
+msgstr "Στερεοφωνικό"
+
+msgid "Stereo, output {number}"
+msgstr "Στερεοφωνικό, έξοδος {number}"
+
+msgid "{channels} surround"
+msgstr "Surround {channels}"
+
+msgid "{channels} surround, output {number}"
+msgstr "Surround {channels}, έξοδος {number}"
+
+msgid "{channels} surround for a receiver"
+msgstr "Surround {channels} για δέκτη"
+
+msgid "{channels} surround for a receiver, other format"
+msgstr "Surround {channels} για δέκτη, άλλη μορφή"
+
+msgid "{channels} surround for a receiver, other format, output {number}"
+msgstr "Surround {channels} για δέκτη, άλλη μορφή, έξοδος {number}"
+
+msgid "Digital stereo output"
+msgstr "Ψηφιακή στερεοφωνική έξοδος"
+
+msgid "Separate channels (advanced)"
+msgstr "Ξεχωριστά κανάλια (για προχωρημένους)"
+
+msgid "For calls; the sound loses quality"
+msgstr "Για κλήσεις· ο ήχος χάνει ποιότητα"
+
+msgid "This mode has no microphone: your voice does not reach calls."
+msgstr ""
+"Αυτή η λειτουργία δεν έχει μικρόφωνο: η φωνή σας δεν φτάνει στις κλήσεις."
+
+msgctxt "bluetooth codec"
+msgid "Best quality near the headphones; uses more battery"
+msgstr ""
+"Καλύτερη ποιότητα κοντά στα ακουστικά· καταναλώνει περισσότερη μπαταρία"
+
+msgctxt "bluetooth codec"
+msgid "Little delay, for games and videos"
+msgstr "Μικρή καθυστέρηση, για παιχνίδια και βίντεο"
+
+msgctxt "bluetooth codec"
+msgid "Little delay, plain sound"
+msgstr "Μικρή καθυστέρηση, απλός ήχος"
+
+msgctxt "bluetooth codec"
+msgid "Better than the standard one; some headphones fail"
+msgstr "Καλύτερο από το τυπικό· σε ορισμένα ακουστικά αποτυγχάνει"
+
+msgctxt "bluetooth codec"
+msgid "Voice in calls, good"
+msgstr "Φωνή σε κλήσεις, καλή"
+
+msgctxt "bluetooth codec"
+msgid "Voice in calls, better"
+msgstr "Φωνή σε κλήσεις, καλύτερη"
+
+msgctxt "bluetooth codec"
+msgid "Voice in calls, basic"
+msgstr "Φωνή σε κλήσεις, βασική"
+
+msgid "Keep talking"
+msgstr "Συνεχίστε να μιλάτε"
+
+msgid ""
+"The bar fills while you talk. Only your voice counts: the noise filter and "
+"the voice detector are on while the volume is set."
+msgstr ""
+"Η γραμμή γεμίζει όσο μιλάτε. Μετρά μόνο η φωνή σας: το φίλτρο θορύβου και η "
+"ανίχνευση φωνής είναι ενεργά όσο ρυθμίζεται η ένταση."
+
+msgid "Voice heard"
+msgstr "Ακούστηκε φωνή"
+
+msgid "Setting the volume…"
+msgstr "Ρύθμιση της έντασης…"
+
+msgctxt "volume"
+msgid "Muted"
+msgstr "Σε σίγαση"
+
+msgid "Volume of {name}, in percent"
+msgstr "{name}: ένταση, τοις εκατό"
+
+msgid "Fix the sync, in milliseconds"
+msgstr "Διόρθωση συγχρονισμού, σε χιλιοστά του δευτερολέπτου"
+
+msgid "degrees"
+msgstr "μοίρες"
+
+msgid "What Light and High quality are"
+msgstr "Τι είναι το «Ελαφρύ» και η «Υψηλή ποιότητα»"
+
+msgid ""
+"Light uses DeepFilterNet3 (about 40 ms of delay). High quality uses "
+"DPDFNet-2 at 48 kHz (about 60 ms; some 5 times the processing)."
+msgstr ""
+"Το «Ελαφρύ» χρησιμοποιεί το DeepFilterNet3 (περίπου 40 ms καθυστέρηση). Η "
+"«Υψηλή ποιότητα» χρησιμοποιεί το DPDFNet-2 στα 48 kHz (περίπου 60 ms· "
+"περίπου 5 φορές περισσότερη επεξεργασία)."
+
+msgid "{program} is running"
+msgstr "Το {program} εκτελείται"
+
+msgid ""
+"{program} also changes the sound of the system, so its effects add up with "
+"BigSound's and BigSound may not sound as you set it. Turn {program} off "
+"while you use BigSound, or remove it from the system."
+msgstr ""
+"Το {program} αλλάζει επίσης τον ήχο του συστήματος, οπότε τα εφέ του "
+"προστίθενται σε αυτά του BigSound και το BigSound μπορεί να μην ακούγεται "
+"όπως το ρυθμίσατε. Απενεργοποιήστε το {program} όσο χρησιμοποιείτε το "
+"BigSound ή απεγκαταστήστε το από το σύστημα."
+
+msgid ""
+"{program} also changes the sound of the system, so its effects add up with "
+"BigSound's and BigSound may not sound as you set it. Turn {program} off "
+"while you use BigSound."
+msgstr ""
+"Το {program} αλλάζει επίσης τον ήχο του συστήματος, οπότε τα εφέ του "
+"προστίθενται σε αυτά του BigSound και το BigSound μπορεί να μην ακούγεται "
+"όπως το ρυθμίσατε. Απενεργοποιήστε το {program} όσο χρησιμοποιείτε το "
+"BigSound."
+
+msgid "Don't warn again"
+msgstr "Να μην εμφανιστεί ξανά"
+
+msgid "Remove {program}"
+msgstr "Απεγκατάσταση του {program}"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Enhance the sound of your speakers and headphones"
+msgstr "Βελτιώστε τον ήχο των ηχείων και των ακουστικών σας"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "BigSound improves the sound of the speakers or headphones chosen in the system sound menu and cleans the microphone: richer bass on small speakers, clearer treble, a wider or more natural stereo image, steadier playback, and a voice without background noise or echo before any program records it. Each kind of output device gets a profile tuned for it when you switch to it."
+msgstr "Το BigSound βελτιώνει τον ήχο των ηχείων ή των ακουστικών που έχουν επιλεγεί στο μενού ήχου του συστήματος και καθαρίζει το μικρόφωνο: πιο πλούσια μπάσα σε μικρά ηχεία, πιο καθαρά πρίμα, ευρύτερη ή πιο φυσική στερεοφωνική εικόνα, πιο σταθερή αναπαραγωγή και φωνή χωρίς θόρυβο φόντου ή ηχώ πριν την ηχογραφήσει οποιοδήποτε πρόγραμμα. Κάθε είδος συσκευής εξόδου αποκτά ένα προφίλ ρυθμισμένο γι’ αυτό μόλις μεταβείτε σε αυτήν."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Features:"
+msgstr "Χαρακτηριστικά:"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A home page that says whether the sound works and offers the fix when it does not"
+msgstr "Μια αρχική σελίδα που δείχνει αν ο ήχος λειτουργεί και προτείνει τη λύση όταν δεν λειτουργεί"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Psychoacoustic bass, a treble exciter, stereo widening, headphone crossfeed and HRTF spatialization"
+msgstr "Ψυχοακουστικά μπάσα, exciter για τα πρίμα, στερεοφωνική διεύρυνση, crossfeed για ακουστικά και χωρικός ήχος HRTF"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A six-band equalizer, headphone correction and a compressor with a true-peak limiter"
+msgstr "Ισοσταθμιστής έξι ζωνών, διόρθωση ακουστικών και συμπιεστής με περιοριστή πραγματικών κορυφών"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "An automatic profile for laptop speakers, headphones, Bluetooth, TV and desktop speakers, or one you choose per device, and presets of your own"
+msgstr "Αυτόματο προφίλ για ηχεία φορητού, ακουστικά, Bluetooth, τηλεόραση και ηχεία γραφείου, ή ένα που επιλέγετε εσείς για κάθε συσκευή, καθώς και δικά σας προφίλ"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Microphone noise removal and echo cancellation, and an optional filter that lets through only your recorded voice"
+msgstr "Αφαίρεση θορύβου και ηχούς για το μικρόφωνο, καθώς και ένα προαιρετικό φίλτρο που αφήνει να περάσει μόνο η ηχογραφημένη φωνή σας"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Volume, output and voice cleanup for each program and browser tab"
+msgstr "Ένταση, έξοδος και καθαρισμός φωνής για κάθε πρόγραμμα και καρτέλα προγράμματος περιήγησης"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A symptom guide and a summary without personal data to paste into an AI assistant"
+msgstr "Οδηγός συμπτωμάτων και σύνοψη χωρίς προσωπικά δεδομένα για επικόλληση σε βοηθό ΤΝ"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Whether the sound works, with the output and the microphone in use"
+msgstr "Αν ο ήχος λειτουργεί, με την έξοδο και το μικρόφωνο σε χρήση"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Listening: the output in use, its profile and quick adjustments"
+msgstr "Ακρόαση: η έξοδος σε χρήση, το προφίλ της και γρήγορες ρυθμίσεις"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Speaking: the microphone, its noise removal and echo cancellation"
+msgstr "Ομιλία: το μικρόφωνο, η αφαίρεση θορύβου και η αφαίρεση ηχούς του"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Programs playing and recording, each with its volume, device and voice highlighting"
+msgstr "Προγράμματα που παίζουν και ηχογραφούν, το καθένα με την έντασή του, τη συσκευή του και την ανάδειξη φωνής"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A new window and a new icon, and no service of its own: WirePlumber loads the processing into each output."
+msgstr "Νέο παράθυρο και νέο εικονίδιο, χωρίς δική του υπηρεσία: το WirePlumber φορτώνει την επεξεργασία σε κάθε έξοδο."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Pages for listening, speaking, programs and devices, with a status card that says why there is no sound and how to fix it."
+msgstr "Σελίδες για ακρόαση, ομιλία, προγράμματα και συσκευές, με μια κάρτα κατάστασης που εξηγεί γιατί δεν υπάρχει ήχος και πώς διορθώνεται."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Natural depth places the sound in front while keeping each side in its place; it is the default."
+msgstr "Το βάθος «Φυσικό» τοποθετεί τον ήχο μπροστά σας, κρατώντας κάθε πλευρά στη θέση της· είναι η προεπιλογή."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Each microphone runs its own filters: noise reduction, a voice print that keeps only your voice, a de-esser and echo cancellation."
+msgstr "Κάθε μικρόφωνο έχει τα δικά του φίλτρα: αφαίρεση θορύβου, αποτύπωμα φωνής που κρατά μόνο τη φωνή σας, de-esser και αφαίρεση ηχούς."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Headphone correction adjusted to each ear, or imported from an Equalizer APO file."
+msgstr "Διόρθωση ακουστικών προσαρμοσμένη σε κάθε αυτί ή εισαγμένη από αρχείο Equalizer APO."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Head models loaded from SOFA files, and sound played on several outputs at once."
+msgstr "Μετρήσεις κεφαλιού από αρχεία SOFA και αναπαραγωγή ήχου σε πολλές εξόδους ταυτόχρονα."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A support report in plain words, with fixes and a text ready for an AI assistant."
+msgstr "Αναφορά για υποστήριξη σε απλά λόγια, με λύσεις και ένα κείμενο έτοιμο για βοηθό ΤΝ."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Processing follows the system when it switches outputs, and the daemon starts at login and on demand."
+msgstr "Η επεξεργασία ακολουθεί το σύστημα όταν αλλάζει έξοδο, και η διεργασία παρασκηνίου ξεκινά κατά τη σύνδεση και όποτε χρειάζεται."

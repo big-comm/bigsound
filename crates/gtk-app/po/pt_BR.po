@@ -3138,3 +3138,91 @@ msgstr "Não avisar mais"
 
 msgid "Remove {program}"
 msgstr "Remover {program}"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Enhance the sound of your speakers and headphones"
+msgstr "Melhore o som dos seus alto-falantes e fones de ouvido"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "BigSound improves the sound of the speakers or headphones chosen in the system sound menu and cleans the microphone: richer bass on small speakers, clearer treble, a wider or more natural stereo image, steadier playback, and a voice without background noise or echo before any program records it. Each kind of output device gets a profile tuned for it when you switch to it."
+msgstr "O BigSound melhora o som dos alto-falantes ou fones escolhidos no menu de som do sistema e limpa o microfone: graves mais encorpados em caixas pequenas, agudos mais claros, um estéreo mais amplo ou mais natural, reprodução mais estável e uma voz sem ruído de fundo nem eco antes que qualquer programa a grave. Cada tipo de aparelho de saída recebe um perfil ajustado para ele quando você muda para ele."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Features:"
+msgstr "Recursos:"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A home page that says whether the sound works and offers the fix when it does not"
+msgstr "Uma página inicial que diz se o som funciona e oferece a correção quando não funciona"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Psychoacoustic bass, a treble exciter, stereo widening, headphone crossfeed and HRTF spatialization"
+msgstr "Grave psicoacústico, realce de agudos, alargamento do estéreo, crossfeed para fones e espacialização HRTF"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A six-band equalizer, headphone correction and a compressor with a true-peak limiter"
+msgstr "Um equalizador de seis faixas, correção de fones e um compressor com limitador de pico real"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "An automatic profile for laptop speakers, headphones, Bluetooth, TV and desktop speakers, or one you choose per device, and presets of your own"
+msgstr "Um perfil automático para alto-falantes de notebook, fones, Bluetooth, TV e caixas de som, ou um que você escolhe para cada aparelho, e perfis próprios"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Microphone noise removal and echo cancellation, and an optional filter that lets through only your recorded voice"
+msgstr "Remoção de ruído e cancelamento de eco do microfone, e um filtro opcional que deixa passar só a sua voz gravada"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Volume, output and voice cleanup for each program and browser tab"
+msgstr "Volume, saída e limpeza de voz para cada programa e aba do navegador"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A symptom guide and a summary without personal data to paste into an AI assistant"
+msgstr "Um guia de sintomas e um resumo sem dados pessoais para colar num assistente de IA"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Whether the sound works, with the output and the microphone in use"
+msgstr "Se o som funciona, com a saída e o microfone em uso"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Listening: the output in use, its profile and quick adjustments"
+msgstr "Ouvir: a saída em uso, o perfil dela e ajustes rápidos"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Speaking: the microphone, its noise removal and echo cancellation"
+msgstr "Falar: o microfone, a remoção de ruído e o cancelamento de eco"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Programs playing and recording, each with its volume, device and voice highlighting"
+msgstr "Programas tocando e gravando, cada um com seu volume, aparelho e destaque da voz"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A new window and a new icon, and no service of its own: WirePlumber loads the processing into each output."
+msgstr "Uma janela nova e um ícone novo, sem serviço próprio: o WirePlumber carrega o processamento em cada saída."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Pages for listening, speaking, programs and devices, with a status card that says why there is no sound and how to fix it."
+msgstr "Páginas para ouvir, falar, programas e dispositivos, com um cartão de status que diz por que não há som e como resolver."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Natural depth places the sound in front while keeping each side in its place; it is the default."
+msgstr "A profundidade Natural coloca o som à sua frente, mantendo cada lado no lugar; é o padrão."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Each microphone runs its own filters: noise reduction, a voice print that keeps only your voice, a de-esser and echo cancellation."
+msgstr "Cada microfone tem os próprios filtros: remoção de ruído, uma impressão de voz que mantém só a sua voz, um de-esser e cancelamento de eco."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Headphone correction adjusted to each ear, or imported from an Equalizer APO file."
+msgstr "Correção de fone ajustada para cada ouvido ou importada de um arquivo do Equalizer APO."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Head models loaded from SOFA files, and sound played on several outputs at once."
+msgstr "Medições da cabeça carregadas de arquivos SOFA e som tocando em várias saídas ao mesmo tempo."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A support report in plain words, with fixes and a text ready for an AI assistant."
+msgstr "Um relatório para o suporte em palavras simples, com soluções e um texto pronto para um assistente de IA."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Processing follows the system when it switches outputs, and the daemon starts at login and on demand."
+msgstr "O processamento acompanha o sistema quando ele troca de saída, e o processo em segundo plano inicia no login e quando é preciso."

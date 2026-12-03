@@ -1,0 +1,3814 @@
+# BigSound translation.
+# This file is distributed under the same license as BigSound.
+msgid ""
+msgstr ""
+"Project-Id-Version: bigsound\n"
+"Report-Msgid-Bugs-To: https://github.com/biglinux/bigsound/issues\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Also changes everything below 100 Hz"
+msgstr "Также затрагивает всё ниже 100 Hz"
+
+msgid "Also changes everything above 12 kHz"
+msgstr "Также затрагивает всё выше 12 kHz"
+
+msgid "Bass frequency"
+msgstr "Частота баса"
+
+msgid ""
+"Where the speaker stops playing bass; below it the bass is recreated from "
+"harmonics"
+msgstr ""
+"Где колонка перестаёт воспроизводить бас; ниже этой частоты бас воссоздаётся"
+" из гармоник"
+
+msgid "Clarity frequency"
+msgstr "Частота чёткости"
+
+msgid "From here up, treble harmonics add brightness"
+msgstr ""
+"Начиная с этой частоты, гармоники высоких частот добавляют звуку яркости"
+
+msgid "Stereo width"
+msgstr "Ширина стерео"
+
+msgid "Opens the sides; 1.0 leaves it as it is. Raise it with care."
+msgstr "Раздвигает стороны; 1,0 оставляет как есть. Увеличивайте осторожно."
+
+msgid "Bass center"
+msgstr "Центр баса"
+
+msgid "Below this frequency the bass stays in the center, without widening"
+msgstr "Ниже этой частоты бас остаётся в центре, без расширения"
+
+msgid "Input gain"
+msgstr "Входное усиление"
+
+msgid "Volume before the protection; careful with distortion"
+msgstr "Громкость перед защитой; осторожно с искажениями"
+
+msgid "Output ceiling"
+msgstr "Потолок на выходе"
+
+msgid "The highest level that reaches the output"
+msgstr "Самый высокий уровень, который доходит до выхода"
+
+msgid "Protection release"
+msgstr "Время восстановления"
+
+msgid "Shorter sounds denser and louder, longer sounds cleaner"
+msgstr "Короче — плотнее и громче, длиннее — чище"
+
+msgid "Flat"
+msgstr "Плоский"
+
+msgid "From the optimization"
+msgstr "По оптимизации"
+
+msgid "Custom"
+msgstr "Свой"
+
+msgid "Save as profile…"
+msgstr "Сохранить как профиль…"
+
+msgid "Bass boost"
+msgstr "Усиление баса"
+
+msgid "Filter original bass"
+msgstr "Фильтровать исходный бас"
+
+msgid "Removes the bass the speaker cannot play, after recreating it"
+msgstr ""
+"Убирает бас, который колонка не может воспроизвести, после того как "
+"воссоздаёт его"
+
+msgid "Clarity"
+msgstr "Чёткость"
+
+msgid "Stereo"
+msgstr "Стерео"
+
+msgid "Depth"
+msgstr "Глубина"
+
+msgid "Depth simulation (HRTF)"
+msgstr "Имитация глубины (HRTF)"
+
+msgid "Own file: {name}"
+msgstr "Свой файл: {name}"
+
+msgid "Load your head measurements (SOFA)…"
+msgstr "Загрузить измерения вашей головы (SOFA)…"
+
+msgid "Load your head measurements (SOFA)"
+msgstr "Загрузить измерения вашей головы (SOFA)"
+
+msgid "Head measurements (SOFA)"
+msgstr "Измерения головы (SOFA)"
+
+msgid ""
+"“{file}” is not a file on this computer. Choose a head measurements file "
+"(SOFA) saved here."
+msgstr ""
+"«{file}» — не файл на этом компьютере. Выберите сохранённый здесь файл "
+"измерений головы (SOFA)."
+
+msgid "Preparing the depth simulation from “{file}”…"
+msgstr "Подготовка имитации глубины из «{file}»…"
+
+msgid "Your head measurements “{file}” in use"
+msgstr "Используются измерения вашей головы «{file}»"
+
+msgid ""
+"Measurements used in Soft, Natural and Intense. Changing it pauses the sound"
+" for a moment."
+msgstr ""
+"Измерения для режимов «Мягкий», «Естественный» и «Интенсивный». При смене "
+"звук на мгновение прерывается."
+
+msgid "Neumann KU100 (default)"
+msgstr "Neumann KU100 (по умолчанию)"
+
+msgid "Speaker angle"
+msgstr "Угол колонок"
+
+msgid ""
+"How far to each side of the front the virtual speakers stand: wider opens "
+"the stage. Changing it pauses the sound for a moment."
+msgstr ""
+"Насколько далеко в каждую сторону от центра стоят виртуальные колонки: чем "
+"шире, тем просторнее сцена. При изменении звук на мгновение прерывается."
+
+msgid "Speaker height"
+msgstr "Высота колонок"
+
+msgid ""
+"How far above or below your ears the virtual speakers stand. Changing it "
+"pauses the sound for a moment."
+msgstr ""
+"Насколько выше или ниже ваших ушей стоят виртуальные колонки. При изменении "
+"звук на мгновение прерывается."
+
+msgid ""
+"Amount, speaker angle and height apply with Soft, Natural or Intense depth"
+msgstr ""
+"Сила эффекта, угол и высота колонок действуют в режимах глубины «Мягкий», "
+"«Естественный» или «Интенсивный»"
+
+msgid "Loading the sound at the new angle"
+msgstr "Загрузка звука под новым углом"
+
+msgid "Could not move the virtual speakers"
+msgstr "Не удалось переместить виртуальные колонки"
+
+msgid "Equalizer"
+msgstr "Эквалайзер"
+
+msgid "Raises or lowers what is already in the music, in six bands"
+msgstr "Поднимает или опускает то, что уже есть в музыке, в шести полосах"
+
+msgid "Volume and protection"
+msgstr "Громкость и защита"
+
+msgid "Clipping protection"
+msgstr "Защита от перегрузки"
+
+msgid "Holds peaks before they distort"
+msgstr "Сдерживает пики, пока они не начали искажаться"
+
+msgid ""
+"They apply to {device}. The groups follow the order the sound passes through"
+" them."
+msgstr ""
+"Применяются к {device}. Группы идут в том порядке, в котором через них "
+"проходит звук."
+
+msgid "Ceiling and release apply with the protection on"
+msgstr "Потолок и время восстановления действуют при включённой защите"
+
+msgid "Equalizer, {band}"
+msgstr "Эквалайзер, {band}"
+
+msgid "Adjust equalizer"
+msgstr "Настроить эквалайзер"
+
+msgid "Back to default"
+msgstr "Сбросить"
+
+msgid ""
+"The line shows how the sound comes out with the six bands together: as it "
+"is."
+msgstr "Линия показывает, как звучат все шесть полос вместе: без изменений."
+
+msgid ""
+"The line shows how the sound comes out with the six bands together: from "
+"{low} to {high}."
+msgstr ""
+"Линия показывает, как звучат все шесть полос вместе: от {low} до {high}."
+
+msgid "Back to the equalizer of {target}"
+msgstr "Вернуть эквалайзер оптимизации «{target}»"
+
+msgid "Bluetooth headphones"
+msgstr "Bluetooth-наушники"
+
+msgid "Bluetooth speaker"
+msgstr "Bluetooth-колонка"
+
+msgid "Bluetooth device"
+msgstr "Bluetooth-устройство"
+
+msgid "USB headset"
+msgstr "USB-гарнитура"
+
+msgid "Webcam"
+msgstr "Веб-камера"
+
+msgid "USB microphone"
+msgstr "USB-микрофон"
+
+msgid "TV or monitor"
+msgstr "Телевизор или монитор"
+
+msgid "{profile} (unavailable)"
+msgstr "{profile} (недоступно)"
+
+msgid "Mode of {card}"
+msgstr "Режим {card}"
+
+msgid "Wireless sound quality of {card}"
+msgstr "Качество беспроводного звука {card}"
+
+msgid "Sound card mode"
+msgstr "Режим звуковой карты"
+
+msgid "The mode decides which outputs and inputs the card offers"
+msgstr "Режим определяет, какие выходы и входы предлагает карта"
+
+msgid "Best sound, no microphone"
+msgstr "Лучший звук, без микрофона"
+
+msgid ""
+"This mode is not available now. Turn on the TV or the receiver and check the"
+" HDMI cable."
+msgstr ""
+"Этот режим сейчас недоступен. Включите телевизор или ресивер и проверьте "
+"кабель HDMI."
+
+msgid ""
+"This mode is not available now. Connect the headphones again, or choose "
+"another mode."
+msgstr ""
+"Этот режим сейчас недоступен. Подключите наушники заново или выберите другой"
+" режим."
+
+msgid ""
+"This mode is not available now. Check that the cable is plugged in, or "
+"choose another mode."
+msgstr ""
+"Этот режим сейчас недоступен. Проверьте, подключён ли кабель, или выберите "
+"другой режим."
+
+msgid "Wireless sound quality (codec)"
+msgstr "Качество беспроводного звука (кодек)"
+
+msgid "When a program asks for it. Music loses quality while it records"
+msgstr ""
+"Когда это запрашивает программа. Пока она записывает, качество музыки "
+"снижается"
+
+msgid ""
+"When a program asks for it, on every Bluetooth headset. Music loses quality "
+"while it records"
+msgstr ""
+"Когда это запрашивает программа, на любой Bluetooth-гарнитуре. Пока она "
+"записывает, качество музыки снижается"
+
+msgid "Connect Bluetooth headphones…"
+msgstr "Подключить Bluetooth-наушники…"
+
+msgid "Opens the system's Bluetooth"
+msgstr "Открывает системные настройки Bluetooth"
+
+msgid "Could not open the Bluetooth settings"
+msgstr "Не удалось открыть настройки Bluetooth"
+
+msgid "No sound device"
+msgstr "Нет звуковых устройств"
+
+msgid ""
+"The computer found no sound card, speaker or headphones. Connect speakers, "
+"headphones or Bluetooth headphones."
+msgstr ""
+"Компьютер не нашёл ни звуковой карты, ни колонок, ни наушников. Подключите "
+"колонки, проводные или Bluetooth-наушники."
+
+msgid "None connected"
+msgstr "Ничего не подключено"
+
+#, rust-format
+msgid "{count} connected"
+msgid_plural "{count} connected"
+msgstr[0] "Подключено: {count}"
+msgstr[1] "Подключено: {count}"
+msgstr[2] "Подключено: {count}"
+
+msgid "All outputs in mono"
+msgstr "Все выходы в моно"
+
+msgid ""
+"Both sides play the same sound; useful for whoever hears with one ear only"
+msgstr ""
+"Обе стороны воспроизводят один и тот же звук; удобно для тех, кто слышит "
+"только одним ухом"
+
+msgid "Turn on the headset's microphone by itself"
+msgstr "Включать микрофон гарнитуры автоматически"
+
+msgid "The sound service is not answering. BigSound tries again on its own."
+msgstr "Звуковая служба не отвечает. BigSound повторит попытку сам."
+
+# === State ===
+msgid "Reading BigSound's settings"
+msgstr "Чтение настроек BigSound"
+
+msgid "Could not read BigSound's settings"
+msgstr "Не удалось прочитать настройки BigSound"
+
+msgid "BigSound could not read its settings."
+msgstr "BigSound не удалось прочитать свои настройки."
+
+msgid "BigSound reads its settings and the sound service to adjust the sound."
+msgstr ""
+"BigSound считывает свои настройки и данные звуковой службы, чтобы "
+"настраивать звук."
+
+msgid "Try again"
+msgstr "Повторить"
+
+msgid "BigSound has not finished the earlier changes. Try again once it does."
+msgstr ""
+"BigSound ещё не завершил предыдущие изменения. Повторите попытку, когда он "
+"закончит."
+
+msgid ""
+"No sound card or Bluetooth device is in use: the system output is something "
+"else, so nothing changed."
+msgstr ""
+"Не используется ни звуковая карта, ни Bluetooth-устройство: системный выход "
+"— что-то другое, поэтому ничего не изменилось."
+
+msgid ""
+"The sound service is not running BigSound's configuration, so nothing "
+"changed. Restart the sound service to load it."
+msgstr ""
+"Звуковая служба не использует конфигурацию BigSound, поэтому ничего не "
+"изменилось. Перезапустите звуковую службу, чтобы загрузить её."
+
+msgid ""
+"{file} was saved by a newer BigSound, which this one does not change, so "
+"nothing changed."
+msgstr ""
+"Файл {file} сохранён более новой версией BigSound, и эта версия его не "
+"изменяет, поэтому ничего не изменилось."
+
+msgid ""
+"Another program has been changing BigSound's settings for {seconds} seconds,"
+" so nothing changed. Try again."
+msgstr ""
+"Другая программа изменяет настройки BigSound уже {seconds} с, поэтому ничего"
+" не изменилось. Повторите попытку."
+
+msgid "Could not put the output back after the hearing test"
+msgstr "Не удалось вернуть прежний выход после проверки слуха"
+
+msgid "No voice was heard while it listened"
+msgstr "За время прослушивания голос не обнаружен"
+
+msgid "playing it back ended unexpectedly"
+msgstr "воспроизведение неожиданно прервалось"
+
+msgid "The change is saved, but the microphones do not follow it yet."
+msgstr "Изменение сохранено, но микрофоны его пока не применяют."
+
+msgid "Stopped"
+msgstr "Остановлено"
+
+msgid ""
+"The sound service has not loaded BigSound's configuration, so no device is "
+"processed."
+msgstr ""
+"Звуковая служба не загрузила конфигурацию BigSound, поэтому ни одно "
+"устройство не обрабатывается."
+
+msgid "{modules} stopped working on a device: its sound plays without them."
+msgstr ""
+"{modules} перестали работать на одном из устройств: его звук воспроизводится"
+" без них."
+
+msgid ""
+"Bass stopped working on a device: its sound plays without the recreated "
+"bass."
+msgstr ""
+"Бас перестал работать на одном из устройств: его звук воспроизводится без "
+"воссозданного баса."
+
+msgid ""
+"Clarity stopped working on a device: its sound plays without the added "
+"brightness."
+msgstr ""
+"Чёткость перестала работать на одном из устройств: его звук воспроизводится "
+"без добавленной яркости."
+
+msgid ""
+"Stereo width stopped working on a device: its sound plays without widening."
+msgstr ""
+"Ширина стерео перестала работать на одном из устройств: его звук "
+"воспроизводится без расширения."
+
+msgid "Depth stopped working on a device: its sound plays without depth."
+msgstr ""
+"Глубина перестала работать на одном из устройств: его звук воспроизводится "
+"без глубины."
+
+msgid ""
+"The equalizer stopped working on a device: its sound plays without "
+"equalization."
+msgstr ""
+"Эквалайзер перестал работать на одном из устройств: его звук воспроизводится"
+" без эквализации."
+
+msgid ""
+"Clipping protection stopped working on a device: its sound plays without "
+"protection."
+msgstr ""
+"Защита от перегрузки перестала работать на одном из устройств: его звук "
+"воспроизводится без защиты."
+
+msgid ""
+"An enhancement stopped working on a device: its sound plays without it."
+msgstr ""
+"Одно из улучшений перестало работать на одном из устройств: его звук "
+"воспроизводится без этого улучшения."
+
+msgid ""
+"The noise filter stopped working on a microphone: it records without noise "
+"reduction."
+msgstr ""
+"Фильтр шума перестал работать на одном из микрофонов: он записывает без "
+"подавления шума."
+
+msgid ""
+"Only my voice stopped working on a microphone: it records other voices too."
+msgstr ""
+"Фильтр «Только мой голос» перестал работать на одном из микрофонов: он "
+"записывает и другие голоса."
+
+msgid ""
+"The microphone's clipping protection stopped working: the microphone records"
+" without protection."
+msgstr ""
+"Защита микрофона от перегрузки перестала работать: микрофон записывает без "
+"защиты."
+
+msgid "Echo removal stopped working: the microphone records with its echo."
+msgstr "Удаление эха перестало работать: микрофон записывает с эхом."
+
+msgid ""
+"Softening harsh S sounds stopped working: the microphone records without it."
+msgstr "Смягчение свистящих перестало работать: микрофон записывает без него."
+
+msgid "Noise filter"
+msgstr "Фильтр шума"
+
+msgid "Microphone's clipping protection"
+msgstr "Защита микрофона от перегрузки"
+
+msgid "Echo removal"
+msgstr "Удаление эха"
+
+msgid "One of the enhancements"
+msgstr "Одно из улучшений"
+
+msgid ""
+"{module} stopped working, so the device in use plays without BigSound's "
+"enhancements until you try again."
+msgstr ""
+"{module}: произошёл сбой, поэтому используемое устройство воспроизводит звук"
+" без улучшений BigSound, пока вы не повторите попытку."
+
+msgid ""
+"Only my voice stopped working, perhaps because this computer lacks the "
+"processing power for it, so the microphone records without its filters until"
+" you try again."
+msgstr ""
+"Фильтр «Только мой голос» перестал работать, возможно, из-за нехватки "
+"вычислительной мощности этого компьютера, поэтому микрофон записывает без "
+"своих фильтров, пока вы не повторите попытку."
+
+msgid ""
+"Echo removal stopped working, so the microphone records with its echo until "
+"you try again."
+msgstr ""
+"Удаление эха перестало работать, поэтому микрофон записывает с эхом, пока вы"
+" не повторите попытку."
+
+msgid ""
+"{module} stopped working, so the microphone records without its filters "
+"until you try again."
+msgstr ""
+"{module}: произошёл сбой, поэтому микрофон записывает без своих фильтров, "
+"пока вы не повторите попытку."
+
+msgid "hertz"
+msgstr "герцах"
+
+msgid "kilohertz"
+msgstr "килогерцах"
+
+msgid "times"
+msgstr "разах"
+
+msgid "decibels"
+msgstr "децибелах"
+
+msgid "milliseconds"
+msgstr "миллисекундах"
+
+msgid "percent"
+msgstr "процентах"
+
+msgctxt "decimal separator"
+msgid "."
+msgstr ","
+
+msgid "{title}: {value} of 100"
+msgstr "{title}: {value} из 100"
+
+msgid "Optimization value: {value}"
+msgstr "Значение оптимизации: {value}"
+
+msgid "{title}, in {unit}: {value}"
+msgstr "{title}, в {unit}: {value}"
+
+msgid "The maximum is {max}"
+msgstr "Максимум: {max}"
+
+msgid "The minimum is {min}"
+msgstr "Минимум: {min}"
+
+msgid "From {min} to {max}"
+msgstr "От {min} до {max}"
+
+msgid "Click to type"
+msgstr "Нажмите, чтобы ввести значение"
+
+msgid "Less"
+msgstr "Меньше"
+
+msgid "More"
+msgstr "Больше"
+
+msgid "Bluetooth headphone microphone"
+msgstr "Микрофон Bluetooth-наушников"
+
+msgid "BT headphones"
+msgstr "BT-наушники"
+
+msgid "BT speaker"
+msgstr "BT-колонка"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "USB headset microphone"
+msgstr "Микрофон USB-гарнитуры"
+
+msgid "USB headphones"
+msgstr "USB-наушники"
+
+msgid "Webcam microphone"
+msgstr "Микрофон веб-камеры"
+
+msgid "USB mic."
+msgstr "USB-микрофон"
+
+msgid "Headphones on the microphone"
+msgstr "Наушники, подключённые к микрофону"
+
+msgid "Microphone jack"
+msgstr "Выход на микрофоне"
+
+msgid "USB sound card"
+msgstr "Звуковая карта USB"
+
+msgid "USB"
+msgstr "USB"
+
+msgid "USB input"
+msgstr "USB-вход"
+
+msgid "TV"
+msgstr "Телевизор"
+
+msgid "Laptop speakers"
+msgstr "Динамики ноутбука"
+
+msgid "Laptop"
+msgstr "Ноутбук"
+
+msgid "Headphones"
+msgstr "Наушники"
+
+msgid "Speakers"
+msgstr "Колонки"
+
+msgid "Internal microphone"
+msgstr "Встроенный микрофон"
+
+msgid "Internal mic."
+msgstr "Встроенный микрофон"
+
+msgid "Microphone"
+msgstr "Микрофон"
+
+msgid "More settings"
+msgstr "Дополнительные настройки"
+
+msgid "Connector"
+msgstr "Разъём"
+
+msgid "Decrease the delay"
+msgstr "Уменьшить задержку"
+
+msgid "Increase the delay"
+msgstr "Увеличить задержку"
+
+msgid "Sync with the picture"
+msgstr "Синхронизация с изображением"
+
+msgid "Delays or advances the sound to match the picture"
+msgstr "Сдвигает звук назад или вперёд, чтобы он совпадал с изображением"
+
+msgid "Regular sound (PCM) always passes"
+msgstr "Обычный звук (PCM) проходит всегда"
+
+msgid "Formats the receiver decodes"
+msgstr "Форматы, которые декодирует ресивер"
+
+msgid "They pass straight to the receiver, without conversion"
+msgstr "Передаются на ресивер напрямую, без преобразования"
+
+msgid "Looks like headphones?"
+msgstr "Похоже на наушники?"
+
+msgid "Optimize for headphones"
+msgstr "Оптимизировать для наушников"
+
+msgid "{device}: optimized for headphones"
+msgstr "{device}: оптимизировано для наушников"
+
+msgid "Use {device}"
+msgstr "Использовать {device}"
+
+msgid "{connector} (nothing plugged in)"
+msgstr "{connector} (ничего не подключено)"
+
+msgid "Sync {device} with the picture, in milliseconds: {value}"
+msgstr "Синхронизация {device} с изображением, в миллисекундах: {value}"
+
+msgid "Formats {device} decodes"
+msgstr "Форматы, которые декодирует {device}"
+
+msgid "More settings of {device}"
+msgstr "Дополнительные настройки {device}"
+
+msgid "{device} was recognized as a Bluetooth speaker."
+msgstr "Устройство {device} распознано как Bluetooth-колонка."
+
+msgid "Optimize {device} for headphones"
+msgstr "Оптимизировать {device} для наушников"
+
+msgid "Dismiss: {device} is not headphones"
+msgstr "Отклонить: {device} — не наушники"
+
+msgid "Choose it as the input of a program in Programs"
+msgstr "Выберите его как вход программы на странице «Программы»"
+
+msgid "Recorded now by {programs}"
+msgstr "Сейчас записывает: {programs}"
+
+msgid "What plays on {device}"
+msgstr "Что воспроизводится на {device}"
+
+msgid "Play on"
+msgstr "Воспроизводить через"
+
+msgid "Record from"
+msgstr "Записывать с"
+
+msgid "Output in use"
+msgstr "Используемый выход"
+
+msgid ""
+"Programs play on the device in use, unless you choose another in Programs"
+msgstr ""
+"Программы воспроизводят звук на используемом устройстве, если вы не выберете"
+" другое на странице «Программы»"
+
+msgid ""
+"Programs record from the device in use, unless you choose another in "
+"Programs"
+msgstr ""
+"Программы записывают с используемого устройства, если вы не выберете другое "
+"на странице «Программы»"
+
+msgid "The sound that plays, for recording"
+msgstr "Воспроизводимый звук, для записи"
+
+msgid "To record it, choose the program's input in Programs"
+msgstr "Чтобы записать его, выберите вход программы на странице «Программы»"
+
+msgid ""
+"Programs such as OBS can record what plays on each output. Mute an output "
+"here so they record silence."
+msgstr ""
+"Программы вроде OBS могут записывать то, что воспроизводится на каждом "
+"выходе. Выключите здесь звук выхода, чтобы они записывали тишину."
+
+msgid "No sound output"
+msgstr "Нет звукового выхода"
+
+msgid "No sound input"
+msgstr "Нет звукового входа"
+
+msgid "No output"
+msgstr "Нет выхода"
+
+msgid "No input"
+msgstr "Нет входа"
+
+msgid "{device} · muted"
+msgstr "{device} · звук выключен"
+
+msgid "Programs"
+msgstr "Программы"
+
+msgid "Devices"
+msgstr "Устройства"
+
+# === Error messages ===
+msgid "Close"
+msgstr "Закрыть"
+
+msgid "Could not apply the change"
+msgstr "Не удалось применить изменение"
+
+msgid "Could not optimize for headphones"
+msgstr "Не удалось оптимизировать для наушников"
+
+msgid "{uri} is not a file on this computer."
+msgstr "{uri} — не файл на этом компьютере."
+
+msgid "Could not save the profile"
+msgstr "Не удалось сохранить профиль"
+
+msgid "Could not rename the profile"
+msgstr "Не удалось переименовать профиль"
+
+msgid "Delete “{name}”?"
+msgstr "Удалить «{name}»?"
+
+msgid "Its settings are lost."
+msgstr "Его настройки будут потеряны."
+
+msgid "Could not delete the profile"
+msgstr "Не удалось удалить профиль"
+
+msgid "Could not read “{file}”."
+msgstr "Не удалось прочитать «{file}»."
+
+msgid "The name cannot have line breaks or tabs"
+msgstr "Название не может содержать переносы строк или табуляцию"
+
+msgid "“{file}” is not a profile BigSound can use."
+msgstr "«{file}» — не профиль, который может использовать BigSound."
+
+msgid "The file is damaged or is not a BigSound profile."
+msgstr "Файл повреждён или не является профилем BigSound."
+
+msgid "The file was saved by a newer BigSound. Update BigSound to import it."
+msgstr ""
+"Файл сохранён более новой версией BigSound. Обновите BigSound, чтобы "
+"импортировать его."
+
+msgid "The file is larger than a BigSound profile can be."
+msgstr "Файл больше, чем может быть профиль BigSound."
+
+msgid "The file holds settings this BigSound cannot use."
+msgstr ""
+"Файл содержит настройки, которые эта версия BigSound не может использовать."
+
+msgid "Could not import the profile"
+msgstr "Не удалось импортировать профиль"
+
+msgid "Could not export the profile"
+msgstr "Не удалось экспортировать профиль"
+
+msgid "“{file}” is not a head measurements file (SOFA) BigSound can use."
+msgstr ""
+"«{file}» — не файл измерений головы (SOFA), который может использовать "
+"BigSound."
+
+msgid "Could not load the head measurements"
+msgstr "Не удалось загрузить измерения головы"
+
+msgid ""
+"The sound service has not loaded BigSound's configuration, so the voice "
+"cannot be highlighted."
+msgstr ""
+"Звуковая служба не загрузила конфигурацию BigSound, поэтому выделить голос "
+"невозможно."
+
+msgid ""
+"System-wide audio processing for BigCommunity. A Rust DSP chain runs inside "
+"the output device in use: bass and treble harmonics, stereo width, depth for"
+" speakers and headphones, a six-band equalizer and a peak limiter, tuned for"
+" laptop speakers, headphones, Bluetooth, TV and desktop speakers. It also "
+"cleans the voices of the programs you choose."
+msgstr ""
+"Общесистемная обработка звука для BigCommunity. Цепочка DSP на Rust работает"
+" внутри используемого устройства вывода: гармоники баса и высоких частот, "
+"ширина стерео, глубина для колонок и наушников, шестиполосный эквалайзер и "
+"пиковый лимитер, настроенные для динамиков ноутбука, наушников, Bluetooth, "
+"телевизора и настольных колонок. Также очищает голоса в выбранных вами "
+"программах."
+
+# === About dialog credit section titles ===
+msgid "Sound processing techniques (DSP)"
+msgstr "Методы обработки звука (DSP)"
+
+msgid "Built on"
+msgstr "Основано на"
+
+msgid "Translation"
+msgstr "Перевод"
+
+msgid "Main menu"
+msgstr "Главное меню"
+
+msgid "Advanced settings"
+msgstr "Расширенные настройки"
+
+msgctxt "processing"
+msgid "Off"
+msgstr "Выключено"
+
+#, rust-format
+msgid "{count} playing"
+msgid_plural "{count} playing"
+msgstr[0] "Воспроизводится: {count}"
+msgstr[1] "Воспроизводится: {count}"
+msgstr[2] "Воспроизводится: {count}"
+
+msgid "Left"
+msgstr "Левый"
+
+msgid "Right"
+msgstr "Правый"
+
+msgid "Front left"
+msgstr "Передний левый"
+
+msgid "Front right"
+msgstr "Передний правый"
+
+msgid "Center"
+msgstr "Центральный"
+
+msgid "Subwoofer"
+msgstr "Сабвуфер"
+
+msgid "Rear left"
+msgstr "Задний левый"
+
+msgid "Rear right"
+msgstr "Задний правый"
+
+msgid "Rear center"
+msgstr "Задний центральный"
+
+msgid "Side left"
+msgstr "Боковой левый"
+
+msgid "Side right"
+msgstr "Боковой правый"
+
+msgid "Mono"
+msgstr "Моно"
+
+msgid "Channel {number}"
+msgstr "Канал {number}"
+
+msgid "Click to type · {decibels}"
+msgstr "Нажмите, чтобы ввести значение · {decibels}"
+
+msgid "In use"
+msgstr "Используется"
+
+msgid "Each side"
+msgstr "Каждая сторона"
+
+msgid "Volume of each side"
+msgstr "Громкость каждой стороны"
+
+msgid "Mute"
+msgstr "Выключить звук"
+
+msgid "One volume for each channel"
+msgstr "Отдельная громкость для каждого канала"
+
+msgid "Above 100%, the sound may distort."
+msgstr "Выше 100% звук может искажаться."
+
+msgid "Mute {name}"
+msgstr "Выключить звук {name}"
+
+msgid "Volume of each side of {name}"
+msgstr "Громкость каждой стороны {name}"
+
+msgid "Channels of {name}"
+msgstr "Каналы {name}"
+
+msgid "Volume of {name}"
+msgstr "Громкость {name}"
+
+msgid "Volume"
+msgstr "Громкость"
+
+msgid "Volume, in percent"
+msgstr "Громкость, в процентах"
+
+msgid "Test"
+msgstr "Проверить"
+
+msgid "Playing…"
+msgstr "Воспроизведение…"
+
+msgid "Play a test sound on this channel only"
+msgstr "Воспроизвести тестовый звук только в этом канале"
+
+msgid "{channel}: {name}"
+msgstr "{channel}: {name}"
+
+msgid "Test {channel} on {name}"
+msgstr "Проверить {channel} на {name}"
+
+msgid "Playing on {channel}"
+msgstr "Воспроизведение: {channel}"
+
+msgid "Rename…"
+msgstr "Переименовать…"
+
+msgid "Export…"
+msgstr "Экспортировать…"
+
+msgid "Delete"
+msgstr "Удалить"
+
+msgid "Import profile…"
+msgstr "Импортировать профиль…"
+
+msgid "Export profile…"
+msgstr "Экспортировать профиль…"
+
+# === Slider subtitles ===
+# === Tooltips ===
+msgid "About BigSound"
+msgstr "О BigSound"
+
+msgid "Give the profile a name"
+msgstr "Дайте профилю название"
+
+msgid "A profile with this name already exists"
+msgstr "Профиль с таким названием уже существует"
+
+msgid "My profile {number}"
+msgstr "Мой профиль {number}"
+
+msgid "Profile name"
+msgstr "Название профиля"
+
+msgid "Cancel"
+msgstr "Отменить"
+
+msgid "Save as profile"
+msgstr "Сохранить как профиль"
+
+msgid ""
+"Keeps the optimization, the depth, the quick and advanced settings, the "
+"equalizer and the depth simulation. Volumes and devices are left out."
+msgstr ""
+"Сохраняет оптимизацию, глубину, быстрые и расширенные настройки, эквалайзер "
+"и имитацию глубины. Громкость и устройства не сохраняются."
+
+msgid "Save"
+msgstr "Сохранить"
+
+msgid "Profile “{name}” saved and in use on {device}"
+msgstr "Профиль «{name}» сохранён и используется на {device}"
+
+msgid "Rename profile"
+msgstr "Переименовать профиль"
+
+msgid "Rename"
+msgstr "Переименовать"
+
+msgid "BigSound profiles"
+msgstr "Профили BigSound"
+
+msgid "Import profile"
+msgstr "Импортировать профиль"
+
+msgid "“{name}” imported to My profiles"
+msgstr "«{name}» импортирован в «Мои профили»"
+
+msgid "Choose another"
+msgstr "Выбрать другой"
+
+msgid "Open on the Speak page"
+msgstr "Открыть на странице «Говорить»"
+
+msgid "Export profile"
+msgstr "Экспортировать профиль"
+
+msgid "What to export"
+msgstr "Что экспортировать"
+
+msgid "Current settings"
+msgstr "Текущие настройки"
+
+msgid "Export"
+msgstr "Экспортировать"
+
+msgid "“{file}” exported to {folder}"
+msgstr "«{file}» экспортирован в {folder}"
+
+msgctxt "depth"
+msgid "Off"
+msgstr "Выключено"
+
+msgid "Sound as it was recorded"
+msgstr "Звук в том виде, в каком он записан"
+
+msgid "Soft"
+msgstr "Мягкий"
+
+msgid "Natural"
+msgstr "Естественный"
+
+msgid "Like two speakers in front of you"
+msgstr "Как две колонки перед вами"
+
+msgid "Intense"
+msgstr "Интенсивный"
+
+msgid "The sound seems to come from the front, more open"
+msgstr "Звук словно идёт спереди, более открытый"
+
+msgid "Fuller sound from the front, each side in its place"
+msgstr "Более полный звук спереди, каждая сторона на своём месте"
+
+msgid "Automatic choice"
+msgstr "Автоматический выбор"
+
+msgid "Reload"
+msgstr "Загрузить заново"
+
+msgid "You changed these settings."
+msgstr "Вы изменили эти настройки."
+
+msgid ""
+"Bluetooth: the maximum volume is limited and the sound arrives a little "
+"late. To play or record live, use a cable."
+msgstr ""
+"Bluetooth: максимальная громкость ограничена, а звук приходит с небольшой "
+"задержкой. Для воспроизведения или записи в реальном времени используйте "
+"кабель."
+
+msgid "Recognized as a Bluetooth speaker"
+msgstr "Распознано как Bluetooth-колонка"
+
+msgid ""
+"Turn on Improve the sound to choose the optimization and the other settings."
+msgstr ""
+"Включите «Улучшать звук», чтобы выбрать оптимизацию и другие настройки."
+
+msgid "Automatic"
+msgstr "Автоматически"
+
+msgid "Choose"
+msgstr "Выбрать"
+
+msgid "How to choose the optimization"
+msgstr "Как выбирать оптимизацию"
+
+msgid "Remembered for each device"
+msgstr "Запоминается для каждого устройства"
+
+msgid "Optimized for"
+msgstr "Оптимизировано для"
+
+msgid "My profiles"
+msgstr "Мои профили"
+
+msgid "Enveloping sound"
+msgstr "Объёмный звук"
+
+msgid "Amount"
+msgstr "Сила"
+
+msgid ""
+"How far the sound moves out of your head: the direct sound mixed with the "
+"virtual speakers"
+msgstr ""
+"Насколько звук выходит за пределы головы: прямой звук, смешанный с "
+"виртуальными колонками"
+
+msgid "Amount of depth"
+msgstr "Сила эффекта глубины"
+
+msgid "Quick adjustments"
+msgstr "Быстрые настройки"
+
+# === Slider titles ===
+msgid "Bass"
+msgstr "Бас"
+
+msgid "Fuller bass on small speakers"
+msgstr "Более полный бас на маленьких колонках"
+
+msgid "Clearer voices and details"
+msgstr "Более чёткие голоса и детали"
+
+msgid "Even volume"
+msgstr "Ровная громкость"
+
+msgid "A compressor: keeps ads and loud scenes from shouting"
+msgstr "Компрессор: не даёт рекламе и громким сценам кричать"
+
+msgid "Options of {preset}"
+msgstr "Параметры «{preset}»"
+
+msgid "Profile saved by you"
+msgstr "Профиль, сохранённый вами"
+
+msgid ""
+"The system output is not a sound card or Bluetooth device. Choose one in the"
+" system sound menu."
+msgstr ""
+"Системный выход — не звуковая карта и не Bluetooth-устройство. Выберите одно"
+" из них в системном меню звука."
+
+msgid "Back to the default of {target}"
+msgstr "Сбросить к стандартным настройкам «{target}»"
+
+msgid "Stronger bass and steady volume for small speakers"
+msgstr "Усиленный бас и стабильная громкость для маленьких колонок"
+
+msgid "Sound in front of you, as from speakers"
+msgstr "Звук перед вами, как из колонок"
+
+msgid "More bass and treble, without distortion at full volume"
+msgstr "Больше баса и высоких частот без искажений на полной громкости"
+
+msgid "Light enhancement that leaves a soundbar or receiver alone"
+msgstr "Лёгкое улучшение, не мешающее саундбару или ресиверу"
+
+msgid "Balanced enhancement for desktop, USB and other speakers"
+msgstr "Сбалансированное улучшение для настольных, USB- и других колонок"
+
+msgid "Original sound (no enhancements)"
+msgstr "Исходный звук (без улучшений)"
+
+msgid "BigSound leaves the sound of this device alone; no delay"
+msgstr "BigSound не меняет звук этого устройства; без задержки"
+
+msgid "No enhancements; only Bluetooth's protection against distortion stays"
+msgstr "Без улучшений; остаётся только защита Bluetooth от искажений"
+
+msgid "No enhancements on this device, by your choice."
+msgstr "Без улучшений на этом устройстве, по вашему выбору."
+
+msgid "This device plays the original sound."
+msgstr "Это устройство воспроизводит исходный звук."
+
+msgid "In use · Original sound"
+msgstr "Используется · Исходный звук"
+
+msgid "Intensity"
+msgstr "Интенсивность"
+
+msgid "Always the device in use (now {device})"
+msgstr "Всегда используемое устройство (сейчас {device})"
+
+msgid "Microphones"
+msgstr "Микрофоны"
+
+msgid "What plays"
+msgstr "Что воспроизводится"
+
+msgid "Clearer voice"
+msgstr "Разборчивый голос"
+
+msgid "Quality"
+msgstr "Качество"
+
+msgid "Light"
+msgstr "Лёгкий"
+
+msgid "Uses less processing"
+msgstr "Меньше нагружает процессор"
+
+msgid "High quality"
+msgstr "Высокое качество"
+
+msgid "Cleans the voice better"
+msgstr "Лучше очищает голос"
+
+msgid "Quality of the voice highlighting of the programs"
+msgstr "Качество выделения голоса в программах"
+
+msgid "Joins both sides into one and uses half the processing"
+msgstr "Объединяет обе стороны в одну и вдвое снижает нагрузку"
+
+msgid "Join both sides in the filter"
+msgstr "Объединять обе стороны в фильтре"
+
+msgid "Intensity of the voice highlighting of the programs"
+msgstr "Интенсивность выделения голоса в программах"
+
+msgid "Settings of the voice highlighting of the programs"
+msgstr "Настройки выделения голоса в программах"
+
+msgid "Unknown program"
+msgstr "Неизвестная программа"
+
+msgid "{program} – audio {number}"
+msgstr "{program} – аудио {number}"
+
+msgid "The voice filter stopped working, so the voice cannot be highlighted."
+msgstr ""
+"Голосовой фильтр перестал работать, поэтому выделить голос невозможно."
+
+msgid "The voice filter did not start, so the voice cannot be highlighted."
+msgstr "Голосовой фильтр не запустился, поэтому выделить голос невозможно."
+
+msgid "Starting the voice filter"
+msgstr "Запуск голосового фильтра"
+
+msgid "Reduces noise and background sounds in {programs}"
+msgstr "Уменьшает шум и фоновые звуки в {programs}"
+
+msgid "Voice"
+msgstr "Голос"
+
+msgid "{media} · Paused"
+msgstr "{media} · Приостановлено"
+
+msgid "recording of {program}"
+msgstr "запись {program}"
+
+msgid "Pause {program}"
+msgstr "Приостановить {program}"
+
+msgid "Previous track in {program}"
+msgstr "Предыдущий трек в {program}"
+
+msgid "Next track in {program}"
+msgstr "Следующий трек в {program}"
+
+msgid "Cover of {media}"
+msgstr "Обложка {media}"
+
+msgid "Play {program}"
+msgstr "Воспроизвести {program}"
+
+msgid "Clearer voice in {program}"
+msgstr "Разборчивый голос в {program}"
+
+msgid "Turn on the clearer voice every time in every tab of {program}"
+msgstr "Всегда включать разборчивый голос во всех вкладках {program}"
+
+msgid "Clears the voice in every tab of {program}, now and next time"
+msgstr ""
+"Делает голос разборчивее во всех вкладках {program}, сейчас и в следующий "
+"раз"
+
+msgid "Turn on the clearer voice every time in {program}"
+msgstr "Всегда включать разборчивый голос в {program}"
+
+msgid "None"
+msgstr "Нет"
+
+msgid "Cards to check"
+msgstr "Карты для проверки"
+
+msgid "Every mode of each card, in Devices"
+msgstr "Все режимы каждой карты, на странице «Устройства»"
+
+msgid "Use {profile}"
+msgstr "Использовать {profile}"
+
+msgid "Puts {card} on {profile}. Change it back in Devices at any time."
+msgstr ""
+"Переводит {card} в режим «{profile}». Вернуть прежний можно в любой момент "
+"на странице «Устройства»."
+
+msgid ""
+"Puts {card} on {profile}, without the microphone. Change it back in Devices "
+"at any time."
+msgstr ""
+"Переводит {card} в режим «{profile}», без микрофона. Вернуть прежний можно в"
+" любой момент на странице «Устройства»."
+
+msgid "This sound output is off."
+msgstr "Этот звуковой выход выключен."
+
+msgid "It only records now, so it plays no sound."
+msgstr "Сейчас он работает только на запись, поэтому не воспроизводит звук."
+
+msgid "It only plays now, so it records no sound."
+msgstr ""
+"Сейчас он работает только на воспроизведение, поэтому не записывает звук."
+
+msgid "It is set for conversation, so the sound is simpler."
+msgstr "Он настроен для разговора, поэтому звук проще."
+
+msgid "Nothing is plugged in where it plays now."
+msgstr ""
+"В разъём, через который он сейчас воспроизводит, ничего не подключено."
+
+msgid "What is happening?…"
+msgstr "Что происходит?…"
+
+msgid "Support report…"
+msgstr "Отчёт для поддержки…"
+
+msgid "Copy"
+msgstr "Копировать"
+
+msgid "Copied"
+msgstr "Скопировано"
+
+msgid "Checking the sound installation…"
+msgstr "Проверка установленных звуковых компонентов…"
+
+msgid "All good with the sound"
+msgstr "Со звуком всё в порядке"
+
+msgid "{count} point to check"
+msgid_plural "{count} points to check"
+msgstr[0] "{count} пункт для проверки"
+msgstr[1] "{count} пункта для проверки"
+msgstr[2] "{count} пунктов для проверки"
+
+msgid "Points to check"
+msgstr "Что проверить"
+
+msgid "Check again"
+msgstr "Проверить снова"
+
+msgid ""
+"Your home folder is not set, so your own copies of the configuration were "
+"not checked."
+msgstr ""
+"Домашняя папка не задана, поэтому ваши собственные копии конфигурации не "
+"проверены."
+
+msgid "BigSound's configuration is not installed."
+msgstr "Конфигурация BigSound не установлена."
+
+msgid "BigSound's script {file} is not installed."
+msgstr "Скрипт BigSound {file} не установлен."
+
+msgid "An old copy of BigSound's script {file} hides the current one."
+msgstr "Старая копия скрипта BigSound {file} перекрывает текущий."
+
+msgid "The script that highlights the voice is not installed."
+msgstr "Скрипт выделения голоса не установлен."
+
+msgid ""
+"An old copy of the script that highlights the voice hides the current one."
+msgstr "Старая копия скрипта выделения голоса перекрывает текущий."
+
+msgid "An old copy of BigSound's configuration hides the current one."
+msgstr "Старая копия конфигурации BigSound перекрывает текущую."
+
+msgid "The sound service did not answer."
+msgstr "Звуковая служба не ответила."
+
+msgid "Part of BigSound's enhancements do not load."
+msgstr "Часть улучшений BigSound не загружается."
+
+msgid "The sound service does not find part of BigSound's enhancements."
+msgstr "Звуковая служба не находит часть улучшений BigSound."
+
+msgid "The pipewire-audio package is missing, so no device is processed."
+msgstr ""
+"Отсутствует пакет pipewire-audio, поэтому ни одно устройство не "
+"обрабатывается."
+
+msgid ""
+"One of the enhancements stopped working, and the sound plays without it."
+msgstr ""
+"Одно из улучшений перестало работать, и звук воспроизводится без него."
+
+msgid "The device in use plays without BigSound's enhancements."
+msgstr "Используемое устройство воспроизводит звук без улучшений BigSound."
+
+msgid "Some settings did not reach a sound device."
+msgstr "Некоторые настройки не дошли до звукового устройства."
+
+msgid "Whether the device in use plays through BigSound could not be checked."
+msgstr ""
+"Не удалось проверить, проходит ли звук используемого устройства через "
+"BigSound."
+
+msgid ""
+"The device in use plays the original sound, yet BigSound's enhancements "
+"still run on it."
+msgstr ""
+"Используемое устройство воспроизводит исходный звук, но улучшения BigSound "
+"на нём всё ещё работают."
+
+msgid "Whether the sound breaks up could not be measured."
+msgstr "Не удалось измерить, прерывается ли звук."
+
+msgid "The sound of a device breaks up now."
+msgstr "Звук одного из устройств сейчас прерывается."
+
+msgid "The diagnostic did not run: {cause}"
+msgstr "Диагностика не запустилась: {cause}"
+
+msgid "it ended with status {status}"
+msgstr "процесс завершился с кодом {status}"
+
+msgid "it was stopped before it finished"
+msgstr "процесс был остановлен до завершения"
+
+msgid "Format in use"
+msgstr "Используемый формат"
+
+msgid "{count} channel"
+msgid_plural "{count} channels"
+msgstr[0] "{count} канал"
+msgstr[1] "{count} канала"
+msgstr[2] "{count} каналов"
+
+msgid "Format in use on {device}: {format}"
+msgstr "Используемый формат на {device}: {format}"
+
+msgid "Listening to {microphone}"
+msgstr "Прослушивание {microphone}"
+
+msgid "Recording what plays on {device}"
+msgstr "Запись того, что воспроизводится на {device}"
+
+msgid "What plays on {device} (without BigSound's enhancements)"
+msgstr "Что воспроизводится на {device} (без улучшений BigSound)"
+
+msgid "without BigSound's enhancements"
+msgstr "без улучшений BigSound"
+
+msgid "Brings quiet speech and loud scenes to a similar volume"
+msgstr "Выравнивает тихую речь и громкие сцены по громкости"
+
+msgid "none, nothing playing"
+msgstr "нет, ничего не воспроизводится"
+
+msgid "One volume for each side"
+msgstr "Отдельная громкость для каждой стороны"
+
+msgid "Volume of each speaker"
+msgstr "Громкость каждой колонки"
+
+msgid "Each speaker"
+msgstr "Каждая колонка"
+
+msgid "Volume of each speaker of {name}"
+msgstr "Громкость каждой колонки {name}"
+
+msgid "One volume for each speaker"
+msgstr "Отдельная громкость для каждой колонки"
+
+msgid "Volume of each channel"
+msgstr "Громкость каждого канала"
+
+msgid "Each channel"
+msgstr "Каждый канал"
+
+msgid "Volume of each channel of {name}"
+msgstr "Громкость каждого канала {name}"
+
+msgid "This sound input is off."
+msgstr "Этот звуковой вход выключен."
+
+msgid "Nothing is plugged in where it records now."
+msgstr "В разъём, через который он сейчас записывает, ничего не подключено."
+
+msgid "Turn on"
+msgstr "Включить"
+
+msgid "Turn on {card}"
+msgstr "Включить {card}"
+
+msgid "Listening and speaking"
+msgstr "Прослушивание и разговор"
+
+msgid "Listening only"
+msgstr "Только прослушивание"
+
+msgctxt "card mode"
+msgid "microphone"
+msgstr "микрофон"
+
+msgctxt "card mode"
+msgid "digital input"
+msgstr "цифровой вход"
+
+msgid "{output} and {input}"
+msgstr "{output} и {input}"
+
+msgid "Sound only, no microphone"
+msgstr "Только звук, без микрофона"
+
+msgid "Headphones only, no microphone"
+msgstr "Только наушники, без микрофона"
+
+msgid "Only {input}, nothing plays"
+msgstr "Только {input}, без воспроизведения"
+
+msgctxt "bluetooth codec"
+msgid "High quality"
+msgstr "Высокое качество"
+
+msgctxt "bluetooth codec"
+msgid "Standard: works with every headphone"
+msgstr "Стандартный: работает с любыми наушниками"
+
+msgctxt "bluetooth codec"
+msgid "Good quality"
+msgstr "Хорошее качество"
+
+msgctxt "bluetooth codec"
+msgid "Good quality, uses little battery"
+msgstr "Хорошее качество, экономит заряд батареи"
+
+msgid "{channels} speakers"
+msgstr "Колонки {channels}"
+
+msgid "Off so the music plays better"
+msgstr "Выключено, чтобы музыка звучала лучше"
+
+msgid "Use this microphone"
+msgstr "Использовать этот микрофон"
+
+msgid "Microphone of {device}"
+msgstr "Микрофон {device}"
+
+msgid "Use the microphone of {device}"
+msgstr "Использовать микрофон {device}"
+
+msgid "Join both sides"
+msgstr "Объединять обе стороны"
+
+msgid "With the clearer voice, it plays on the device in use"
+msgstr "С разборчивым голосом звук воспроизводится на используемом устройстве"
+
+msgid "Do you record or stream with this device?"
+msgstr "Вы записываете или ведёте трансляции с этим устройством?"
+
+msgid "Recognized as a USB device"
+msgstr "Распознано как USB-устройство"
+
+msgid "Use the original sound"
+msgstr "Использовать исходный звук"
+
+msgid "Use the original sound on {device}"
+msgstr "Использовать исходный звук на {device}"
+
+msgid "Dismiss: {device} is not for recording or streaming"
+msgstr "Отклонить: {device} — не для записи и трансляций"
+
+msgid "{device}: plays the original sound"
+msgstr "{device}: воспроизводит исходный звук"
+
+msgid "Could not use the original sound"
+msgstr "Не удалось включить исходный звук"
+
+msgid "Unmute"
+msgstr "Включить звук"
+
+msgid "Unmute {name}"
+msgstr "Включить звук {name}"
+
+msgid "No sound device found"
+msgstr "Звуковые устройства не найдены"
+
+msgid "See the devices"
+msgstr "Показать устройства"
+
+msgid "No sound: the sound card {card} is off"
+msgstr "Нет звука: звуковая карта {card} выключена"
+
+msgid "No sound: the sound card {card} only records now"
+msgstr "Нет звука: звуковая карта {card} сейчас только записывает"
+
+msgid "No sound: nothing is plugged in where {device} plays"
+msgstr ""
+"Нет звука: в разъём, через который воспроизводит {device}, ничего не "
+"подключено"
+
+msgid "No sound: {device} is muted"
+msgstr "Нет звука: на {device} звук выключен"
+
+msgid "No sound: the volume is at 0%"
+msgstr "Нет звука: громкость на 0%"
+
+msgid "{program} is muted"
+msgstr "{program}: звук выключен"
+
+msgid "Test the sound"
+msgstr "Проверить звук"
+
+msgid "Test the sound on {device}"
+msgstr "Проверить звук на {device}"
+
+msgid "Plays a short sound, at a moderate volume"
+msgstr "Воспроизводит короткий звук на умеренной громкости"
+
+msgid "Did you hear the sound?"
+msgstr "Вы услышали звук?"
+
+msgid "Yes"
+msgstr "Да"
+
+msgid "No"
+msgstr "Нет"
+
+msgid "Yes, I heard the sound"
+msgstr "Да, звук был слышен"
+
+msgid "No, I did not hear the sound"
+msgstr "Нет, звука не было слышно"
+
+msgid "Playing a short sound on {device}"
+msgstr "Воспроизведение короткого звука на {device}"
+
+msgid ""
+"The computer is playing on {device} at {percent}%. Check that the TV, the "
+"speaker or the headphones are on and their volume is up."
+msgstr ""
+"Компьютер воспроизводит звук на {device} с громкостью {percent}%. Проверьте,"
+" что телевизор, колонка или наушники включены, а громкость на них "
+"прибавлена."
+
+msgid "Try another device"
+msgstr "Попробовать другое устройство"
+
+msgid "The test sound did not play on {device}."
+msgstr "Тестовый звук не воспроизвёлся на {device}."
+
+msgid "Peak: {level} dBFS"
+msgstr "Пик: {level} dBFS"
+
+msgid "No sound"
+msgstr "Нет звука"
+
+msgid "Good level"
+msgstr "Хороший уровень"
+
+msgid "Too loud"
+msgstr "Слишком громко"
+
+msgid "Too loud on {device}"
+msgstr "Слишком громко на {device}"
+
+msgid "The sound is distorting; turn the volume down"
+msgstr "Звук искажается; убавьте громкость"
+
+msgid "Filters of this microphone"
+msgstr "Фильтры этого микрофона"
+
+msgid "Filters of {device}"
+msgstr "Фильтры {device}"
+
+msgid "Follow the filters of every microphone again"
+msgstr "Снова использовать общие фильтры всех микрофонов"
+
+msgid "Follows the filters of every microphone"
+msgstr "Использует общие фильтры всех микрофонов"
+
+msgid "This microphone's own settings"
+msgstr "Собственные настройки этого микрофона"
+
+msgid "BigSound's filters do not reach this microphone"
+msgstr "Фильтры BigSound не доходят до этого микрофона"
+
+msgid "Could not read the settings."
+msgstr "Не удалось прочитать настройки."
+
+msgid "Reading the settings"
+msgstr "Чтение настроек"
+
+msgid "The filters run after echo cancellation"
+msgstr "Фильтры работают после удаления эха"
+
+msgid "Records without filters"
+msgstr "Записывает без фильтров"
+
+msgid "Takes the noise around your voice out"
+msgstr "Убирает шум вокруг вашего голоса"
+
+msgid "More filters"
+msgstr "Другие фильтры"
+
+msgid "Even out speech, soften harsh S sounds and equalizer"
+msgstr "Выравнивание речи, смягчение свистящих и эквалайзер"
+
+msgid "Compressor"
+msgstr "Компрессор"
+
+msgid "How much to even out (compressor)"
+msgstr "Степень выравнивания (компрессор)"
+
+msgid "Soften harsh S sounds"
+msgstr "Смягчать свистящие"
+
+msgid "De-esser"
+msgstr "Де-эссер"
+
+msgid "How much to soften (de-esser)"
+msgstr "Степень смягчения (де-эссер)"
+
+msgid "Raises or lowers each band of the voice"
+msgstr "Поднимает или опускает каждую полосу голоса"
+
+msgid "Microphones without filters of their own follow these"
+msgstr "Микрофоны без собственных фильтров используют эти"
+
+msgid "No microphone follows these filters now."
+msgstr "Сейчас ни один микрофон не использует эти фильтры."
+
+msgid "{count} microphone follows these filters now."
+msgid_plural "{count} microphones follow these filters now."
+msgstr[0] "Сейчас эти фильтры использует {count} микрофон."
+msgstr[1] "Сейчас эти фильтры используют {count} микрофона."
+msgstr[2] "Сейчас эти фильтры используют {count} микрофонов."
+
+msgid "{count} microphone has filters of its own."
+msgid_plural "{count} microphones have filters of their own."
+msgstr[0] "У {count} микрофона есть собственные фильтры."
+msgstr[1] "У {count} микрофонов есть собственные фильтры."
+msgstr[2] "У {count} микрофонов есть собственные фильтры."
+
+msgid "Voice sound"
+msgstr "Звучание голоса"
+
+msgid "Values set on the command line replace the recommended ones for DFN3."
+msgstr ""
+"Значения, заданные в командной строке, заменяют рекомендуемые для DFN3."
+
+msgid "Mutes leftover noise while you are not talking."
+msgstr "Приглушает остаточный шум, пока вы не говорите."
+
+msgid "Voice detection"
+msgstr "Обнаружение голоса"
+
+msgid ""
+"Sensitive keeps quiet voices and lets more noise through; strict mutes more "
+"noise and may cut faint words."
+msgstr ""
+"«Чувствительный» сохраняет тихие голоса и пропускает больше шума; «Строгий» "
+"приглушает больше шума и может обрезать негромкие слова."
+
+msgid "Very sensitive"
+msgstr "Очень чувствительный"
+
+msgid "Sensitive"
+msgstr "Чувствительный"
+
+msgid "Normal"
+msgstr "Обычный"
+
+msgid "Strict"
+msgstr "Строгий"
+
+msgid "Very strict"
+msgstr "Очень строгий"
+
+msgid "Podcast"
+msgstr "Подкаст"
+
+msgid "Always"
+msgstr "Всегда"
+
+msgid "Checking"
+msgstr "Проверка"
+
+msgid "People on the call do not hear their own voice back"
+msgstr "Собеседники не слышат эхо собственного голоса"
+
+msgid "Off with headphones"
+msgstr "Выключено с наушниками"
+
+msgid "Not running: no microphone in use"
+msgstr "Не запущено: нет используемого микрофона"
+
+msgid "Could not start"
+msgstr "Не удалось запустить"
+
+msgid "Not running"
+msgstr "Не запущено"
+
+msgid "Off while the microphone filters are off"
+msgstr "Выключено, пока выключены фильтры микрофонов"
+
+msgctxt "echo cancellation"
+msgid "Off"
+msgstr "Выключено"
+
+msgid "Microphone filters"
+msgstr "Фильтры микрофонов"
+
+msgid ""
+"Turns the filters of every microphone on or off, their own and echo "
+"cancellation included"
+msgstr ""
+"Включает или выключает фильтры всех микрофонов, включая их собственные и "
+"удаление эха"
+
+# === Entrada: volume for the voice ===
+msgid "Volume for your voice"
+msgstr "Громкость для вашего голоса"
+
+msgid "Adjust volume"
+msgstr "Настроить громкость"
+
+msgid "Adjust the volume of {device}"
+msgstr "Настроить громкость {device}"
+
+msgid "Unmute the microphone to adjust its volume"
+msgstr "Включите звук микрофона, чтобы настроить его громкость"
+
+msgid "Adjusted for your voice"
+msgstr "Настроено для вашего голоса"
+
+msgid "Not adjusted yet: measure once for this microphone"
+msgstr "Ещё не настроено: выполните измерение для этого микрофона один раз"
+
+msgid "Adjust the volume for your voice"
+msgstr "Настройте громкость для своего голоса"
+
+msgid ""
+"Talk normally, and keep talking until the bar fills. The program will set "
+"the volume for this microphone."
+msgstr ""
+"Говорите как обычно и продолжайте, пока полоса не заполнится. Программа "
+"настроит громкость этого микрофона."
+
+msgid ""
+"Speak at the volume and distance you normally use in calls and recordings."
+msgstr ""
+"Говорите с той громкостью и на том расстоянии, как обычно во время звонков и"
+" записей."
+
+msgid "Start"
+msgstr "Начать"
+
+msgid "Listening to your voice"
+msgstr "Прослушивание вашего голоса"
+
+msgid "Speak at the volume and distance you normally use."
+msgstr "Говорите с той громкостью и на том расстоянии, как обычно."
+
+msgid "Cancelling…"
+msgstr "Отмена…"
+
+msgid "Your microphone is adjusted"
+msgstr "Ваш микрофон настроен"
+
+msgid "The volume was set for your voice and this microphone."
+msgstr "Громкость настроена под ваш голос и этот микрофон."
+
+msgid "Ready to use"
+msgstr "Готово к использованию"
+
+msgid "You can test your voice or finish now."
+msgstr "Можно проверить голос или завершить сейчас."
+
+msgid "Done"
+msgstr "Готово"
+
+msgid "Adjust again"
+msgstr "Настроить снова"
+
+msgid "I could not adjust the microphone"
+msgstr "Не удалось настроить микрофон"
+
+msgid ""
+"Check that the right microphone is selected and try again while speaking "
+"normally."
+msgstr ""
+"Проверьте, что выбран нужный микрофон, и попробуйте снова, говоря как "
+"обычно."
+
+msgid "The microphone app stopped without saying why"
+msgstr "Программа микрофона остановилась без объяснения причин"
+
+msgid "The microphone sent no sound"
+msgstr "Микрофон не передал звук"
+
+msgid "The microphone's sound stopped for 3 seconds"
+msgstr "Звук микрофона пропал на 3 секунды"
+
+msgid "The microphone changed while it listened"
+msgstr "Микрофон сменился во время прослушивания"
+
+msgid "The microphone app could not adjust the volume"
+msgstr "Программе микрофона не удалось настроить громкость"
+
+msgid "The microphone app refused the change."
+msgstr "Программа микрофона отклонила изменение."
+
+msgid "the microphone app did not answer"
+msgstr "программа микрофона не ответила"
+
+msgid "No voice is recorded"
+msgstr "Голос не записан"
+
+msgid ""
+"{file} cannot be read, so nothing changed: fix the file or move it away."
+msgstr ""
+"Не удаётся прочитать {file}, поэтому ничего не изменилось: исправьте файл "
+"или переместите его."
+
+msgid "The microphone app printed no result"
+msgstr "Программа микрофона не выдала результат"
+
+msgid "Follow my voice"
+msgstr "Следовать за моим голосом"
+
+msgid "Minimum volume (%)"
+msgstr "Минимальная громкость (%)"
+
+msgid "Maximum volume (%)"
+msgstr "Максимальная громкость (%)"
+
+msgid "Apply volume limits"
+msgstr "Применять пределы громкости"
+
+msgid "Moves the volume with your voice, between two limits"
+msgstr "Меняет громкость вслед за вашим голосом в заданных пределах"
+
+msgid "Adjust the volume first"
+msgstr "Сначала настройте громкость"
+
+msgid "Follows your voice between {low}% and {high}%"
+msgstr "Следует за вашим голосом в пределах от {low}% до {high}%"
+
+msgid "Follows your voice between {low}% and {high}% while in use"
+msgstr ""
+"Следует за вашим голосом в пределах от {low}% до {high}% во время "
+"использования"
+
+msgid "Automatic, {low}–{high}%"
+msgstr "Автоматически, {low}–{high}%"
+
+msgid "Listen to the microphone"
+msgstr "Слушать микрофон"
+
+msgid ""
+"Plays it 2 s later through the output in use. Use headphones: on speakers "
+"the sound goes back into the microphone."
+msgstr ""
+"Воспроизводит его через 2 с на используемом выходе. Используйте наушники: из"
+" колонок звук снова попадает в микрофон."
+
+msgid "Listen to {device}"
+msgstr "Слушать {device}"
+
+msgid "Stopped: {cause}"
+msgstr "Остановлено: {cause}"
+
+msgid ""
+"Latency is an estimate of processing only; it excludes your device and "
+"applications."
+msgstr ""
+"Задержка — оценка только для обработки; она не учитывает ваше устройство и "
+"программы."
+
+msgid "Noise filter quality chosen"
+msgstr "Выбранное качество фильтра шума"
+
+msgid "Noise filter quality in use"
+msgstr "Используемое качество фильтра шума"
+
+msgid "Estimated latency"
+msgstr "Расчётная задержка"
+
+msgid "Unknown"
+msgstr "Неизвестно"
+
+msgid "{name} is taking longer than the time available"
+msgstr "{name} не укладывается в отведённое время"
+
+msgid "{name} did not finish {count} block of sound in time"
+msgid_plural "{name} did not finish {count} blocks of sound in time"
+msgstr[0] "{name}: {count} блок звука не обработан вовремя"
+msgstr[1] "{name}: {count} блока звука не обработаны вовремя"
+msgstr[2] "{name}: {count} блоков звука не обработано вовремя"
+
+msgid ""
+"Each block of sound has {period} to be ready, and at its worst this one used"
+" {share} of that. It missed {count} block during the test, and a block that "
+"arrives late arrives as a gap."
+msgid_plural ""
+"Each block of sound has {period} to be ready, and at its worst this one used"
+" {share} of that. It missed {count} blocks during the test, and a block that"
+" arrives late arrives as a gap."
+msgstr[0] ""
+"Каждому блоку звука отводится {period} на подготовку, и в худшем случае этот"
+" использовал {share} этого времени. За время теста он пропустил {count} "
+"блок, а блок, пришедший с опозданием, звучит как пропуск."
+msgstr[1] ""
+"Каждому блоку звука отводится {period} на подготовку, и в худшем случае этот"
+" использовал {share} этого времени. За время теста он пропустил {count} "
+"блока, а блок, пришедший с опозданием, звучит как пропуск."
+msgstr[2] ""
+"Каждому блоку звука отводится {period} на подготовку, и в худшем случае этот"
+" использовал {share} этого времени. За время теста он пропустил {count} "
+"блоков, а блок, пришедший с опозданием, звучит как пропуск."
+
+msgid "The connection to {name} is unsteady"
+msgstr "Соединение с {name} нестабильно"
+
+msgid ""
+"Sound arrived late {count} time during the test. Bluetooth shares its band "
+"with Wi-Fi and microwave ovens, so distance and walls change this a lot."
+msgid_plural ""
+"Sound arrived late {count} times during the test. Bluetooth shares its band "
+"with Wi-Fi and microwave ovens, so distance and walls change this a lot."
+msgstr[0] ""
+"За время теста звук {count} раз пришёл с опозданием. Bluetooth делит "
+"частотный диапазон с Wi-Fi и микроволновыми печами, поэтому расстояние и "
+"стены сильно на это влияют."
+msgstr[1] ""
+"За время теста звук {count} раза пришёл с опозданием. Bluetooth делит "
+"частотный диапазон с Wi-Fi и микроволновыми печами, поэтому расстояние и "
+"стены сильно на это влияют."
+msgstr[2] ""
+"За время теста звук {count} раз пришёл с опозданием. Bluetooth делит "
+"частотный диапазон с Wi-Fi и микроволновыми печами, поэтому расстояние и "
+"стены сильно на это влияют."
+
+msgid "{name} is delivering some blocks late"
+msgstr "{name} выдаёт некоторые блоки с опозданием"
+
+msgid ""
+"The device missed its moment {count} time during the test. Giving it a "
+"larger head start costs a little delay and usually stops the clicks."
+msgid_plural ""
+"The device missed its moment {count} times during the test. Giving it a "
+"larger head start costs a little delay and usually stops the clicks."
+msgstr[0] ""
+"За время теста устройство {count} раз не успело вовремя. Если дать ему "
+"больший запас, это добавит немного задержки и обычно устраняет щелчки."
+msgstr[1] ""
+"За время теста устройство {count} раза не успело вовремя. Если дать ему "
+"больший запас, это добавит немного задержки и обычно устраняет щелчки."
+msgstr[2] ""
+"За время теста устройство {count} раз не успело вовремя. Если дать ему "
+"больший запас, это добавит немного задержки и обычно устраняет щелчки."
+
+msgid "Nothing was interrupted while we watched"
+msgstr "Пока мы наблюдали, ничего не прерывалось"
+
+msgid ""
+"But this computer's sound chip is allowed to power down after {seconds} "
+"seconds of quiet, and waking it up costs the start of the next sound. That "
+"fits clicks you hear when something begins, and not clicks in the middle."
+msgstr ""
+"Но звуковому чипу этого компьютера разрешено отключаться после {seconds} с "
+"тишины, а его пробуждение съедает начало следующего звука. Это объясняет "
+"щелчки в момент, когда что-то начинает звучать, но не щелчки посередине."
+
+msgid "The sound was interrupted, and nothing here says by what"
+msgstr "Звук прерывался, и здесь не видно, из-за чего"
+
+msgid ""
+"{count} interruption during the test, and no single program or device was "
+"behind it. That usually means the whole computer was busy: another program "
+"holding the processor, or a disk that stopped answering."
+msgid_plural ""
+"{count} interruptions during the test, and no single program or device was "
+"behind them. That usually means the whole computer was busy: another program"
+" holding the processor, or a disk that stopped answering."
+msgstr[0] ""
+"{count} прерывание за время теста, и за ним не стоит какая-то одна программа"
+" или устройство. Обычно это значит, что был занят весь компьютер: другая "
+"программа загружала процессор или диск перестал отвечать."
+msgstr[1] ""
+"{count} прерывания за время теста, и за ними не стоит какая-то одна "
+"программа или устройство. Обычно это значит, что был занят весь компьютер: "
+"другая программа загружала процессор или диск перестал отвечать."
+msgstr[2] ""
+"{count} прерываний за время теста, и за ними не стоит какая-то одна "
+"программа или устройство. Обычно это значит, что был занят весь компьютер: "
+"другая программа загружала процессор или диск перестал отвечать."
+
+msgid "The sound played without a single interruption"
+msgstr "Звук воспроизводился без единого прерывания"
+
+msgid ""
+"Nothing was late during the test. If you hear it happen, run this again "
+"while it is happening: a few seconds of the problem is what this needs to "
+"see it."
+msgstr ""
+"За время теста ничего не опоздало. Если вы услышите сбой, запустите проверку"
+" снова, пока он происходит: ей нужно несколько секунд проблемы, чтобы её "
+"увидеть."
+
+msgid "Listening to the sound service…"
+msgstr "Прослушивание звуковой службы…"
+
+msgid "Five seconds. Play something while this runs, if you can."
+msgstr "Пять секунд. По возможности включите что-нибудь, пока идёт проверка."
+
+msgid "This computer cannot report its sound timings"
+msgstr "Этот компьютер не может сообщить тайминги звука"
+
+msgid ""
+"The sound service is not publishing them, so there is nothing to measure: "
+"{cause}."
+msgstr "Звуковая служба их не публикует, поэтому измерять нечего: {cause}."
+
+msgid "Measure again"
+msgstr "Измерить снова"
+
+msgid "Nothing played during the test"
+msgstr "Во время теста ничего не воспроизводилось"
+
+msgid ""
+"The sound service runs no cycles while nothing plays, so there was nothing "
+"to time. Play something and measure again."
+msgstr ""
+"Звуковая служба не выполняет циклы, пока ничего не воспроизводится, поэтому "
+"измерять было нечего. Включите что-нибудь и измерьте снова."
+
+msgid "Where the sound goes"
+msgstr "Куда идёт звук"
+
+msgid "What you hear"
+msgstr "Что вы слышите"
+
+msgid ""
+"Sound travels left to right. Anything between the two ends is on the way."
+msgstr ""
+"Звук идёт слева направо. Всё, что между двумя концами, находится на его "
+"пути."
+
+msgid "What is heard from you"
+msgstr "Что слышно от вас"
+
+msgid "The names the sound service uses"
+msgstr "Имена, которые использует звуковая служба"
+
+msgid "Refresh"
+msgstr "Обновить"
+
+msgid "The sound service did not answer"
+msgstr "Звуковая служба не ответила"
+
+msgid "There is nothing to draw until it does."
+msgstr "Показывать нечего, пока она не ответит."
+
+msgid "{count} thing is connected to it"
+msgid_plural "{count} things are connected to it"
+msgstr[0] "К нему подключён {count} элемент"
+msgstr[1] "К нему подключены {count} элемента"
+msgstr[2] "К нему подключено {count} элементов"
+
+msgid "Nothing is listening"
+msgstr "Никто не слушает"
+
+msgid "Nothing is playing"
+msgstr "Ничего не воспроизводится"
+
+msgid "Paths appear here while something is using the sound."
+msgstr "Пути появляются здесь, пока что-то использует звук."
+
+msgid "No output is in use"
+msgstr "Нет используемого выхода"
+
+msgid "The sound goes to {name}, which is not a sound card"
+msgstr "Звук идёт на {name}, а это не звуковая карта"
+
+msgid ""
+"Whether it plays from there is up to {name}. Where the sound goes shows the "
+"whole path."
+msgstr ""
+"Воспроизводится ли он оттуда, зависит от {name}. Полный путь показан в "
+"разделе «Куда идёт звук»."
+
+msgid "{name} is playing and turned up"
+msgstr "{name} воспроизводит звук, громкость прибавлена"
+
+msgid ""
+"The output is fine, so the silence is further in: the program's own volume, "
+"or its own choice of where to play. Programs has a row for each."
+msgstr ""
+"С выходом всё в порядке, значит, тишина возникает дальше: в собственной "
+"громкости программы или в её выборе, где воспроизводить. На странице "
+"«Программы» есть строка для каждой."
+
+msgid "Open Speak"
+msgstr "Открыть «Говорить»"
+
+msgid "Open Microphones"
+msgstr "Открыть «Микрофоны»"
+
+msgid "This computer has no microphone"
+msgstr "На этом компьютере нет микрофона"
+
+msgid ""
+"Nothing is offering to record. A headset microphone needs the headset "
+"connected and its card in a mode that records."
+msgstr ""
+"Ничто не предлагает запись. Микрофону гарнитуры нужно, чтобы гарнитура была "
+"подключена, а её карта была в режиме записи."
+
+msgid ""
+"{card} can record, and the mode it is in does not. Microphones offers the "
+"mode that does."
+msgstr ""
+"{card} умеет записывать, но текущий режим — нет. В разделе «Микрофоны» есть "
+"режим, который записывает."
+
+msgid "No microphone is in use"
+msgstr "Нет используемого микрофона"
+
+msgid "Microphones exist, but none is chosen. Choose one in Speak."
+msgstr ""
+"Микрофоны есть, но ни один не выбран. Выберите микрофон на странице "
+"«Говорить»."
+
+msgid "{name} is muted"
+msgstr "{name}: звук выключен"
+
+msgid ""
+"Programs are given this microphone and hear nothing from it. They are not "
+"told it is muted, so they show no error either."
+msgstr ""
+"Программы получают этот микрофон и ничего от него не слышат. Им не "
+"сообщается, что звук выключен, поэтому и ошибку они не показывают."
+
+msgid "The level of {name} is at 0%"
+msgstr "Уровень {name} на 0%"
+
+msgid "Not muted, but turned all the way down. Its slider is in Speak."
+msgstr ""
+"Звук не выключен, но уровень убавлен до конца. Его ползунок — на странице "
+"«Говорить»."
+
+msgid "{name} is listening"
+msgstr "{name} слушает"
+
+msgid "If you meant {card}, it is in a mode with no microphone."
+msgstr ""
+"Если вы имели в виду {card}, это устройство сейчас в режиме без микрофона."
+
+msgid ""
+"The microphone is fine here, so the problem is in the program: many ask for "
+"permission the first time, and a browser that was refused once stays "
+"refused."
+msgstr ""
+"Здесь с микрофоном всё в порядке, значит, проблема в программе: многие "
+"запрашивают разрешение при первом запуске, а браузер, которому однажды "
+"отказали, так и остаётся без доступа."
+
+msgid "There is no level to be wrong until one is chosen."
+msgstr ""
+"Пока микрофон не выбран, нет уровня, который мог бы быть неправильным."
+
+msgid "This microphone does not say what its own level should be"
+msgstr "Этот микрофон не сообщает, каким должен быть его собственный уровень"
+
+msgid ""
+"Without it there is no way to tell a quiet setting from a quiet microphone. "
+"The level is in Speak if you want to move it by hand."
+msgstr ""
+"Без этого нельзя отличить низкую настройку от тихого микрофона. Уровень "
+"находится на странице «Говорить», если хотите изменить его вручную."
+
+msgid "Set it to what the card was built for"
+msgstr "Установить уровень, на который рассчитана карта"
+
+msgid "The microphone's own level is turned well down"
+msgstr "Собственный уровень микрофона сильно убавлен"
+
+msgid ""
+"It is at {now}% where this card expects {base}%, so everything it picks up "
+"arrives faint, and the noise filter has less to work with."
+msgstr ""
+"Он на {now}%, а эта карта рассчитана на {base}%, поэтому всё, что он "
+"улавливает, приходит тихим, и у фильтра шума меньше материала для работы."
+
+msgid "The microphone is amplified past what the card does cleanly"
+msgstr "Микрофон усилен сильнее, чем карта может дать чисто"
+
+msgid ""
+"It is at {now}% where this card expects {base}%. Past that point the extra "
+"is added afterwards, and what it adds is hiss and crackle rather than voice."
+msgstr ""
+"Он на {now}%, а эта карта рассчитана на {base}%. Сверх этого усиление "
+"добавляется уже потом, и добавляет оно шипение и треск, а не голос."
+
+msgid "The microphone's level is where this card wants it"
+msgstr "Уровень микрофона там, где его ожидает эта карта"
+
+msgid ""
+"So a voice that still comes through faint is the microphone itself, how far "
+"away it is, or a filter taking volume with the noise."
+msgstr ""
+"Значит, если голос всё равно доходит тихим, причина в самом микрофоне, в "
+"расстоянии до него или в фильтре, который убирает громкость вместе с шумом."
+
+msgid "I cannot hear any sound"
+msgstr "Я не слышу никакого звука"
+
+msgid "The sound comes out of the wrong place"
+msgstr "Звук идёт не туда"
+
+msgid "What each program is playing to"
+msgstr "Куда выводит звук каждая программа"
+
+msgid "One program has no sound"
+msgstr "У одной программы нет звука"
+
+msgid "My microphone does not work"
+msgstr "Мой микрофон не работает"
+
+msgid "My microphone is too quiet, or it distorts"
+msgstr "Мой микрофон слишком тихий или искажает звук"
+
+msgid "The volume is too low even at 100%"
+msgstr "Громкость слишком низкая даже на 100%"
+
+msgid "The volume of the device in use"
+msgstr "Громкость используемого устройства"
+
+msgid "What is happening?"
+msgstr "Что происходит?"
+
+msgid "Looking at this computer…"
+msgstr "Проверка этого компьютера…"
+
+msgid "Nothing about this computer's sound can be checked until it does."
+msgstr ""
+"Ничего о звуке этого компьютера проверить нельзя, пока она не ответит."
+
+msgid ""
+"BigSound writes a rule for {device} in the sound service's settings, then "
+"restarts the sound service to use it. The sound stops for a moment: finish "
+"calls and recordings first. You can remove the rule here or from the support"
+" report."
+msgstr ""
+"BigSound записывает правило для {device} в настройки звуковой службы, а "
+"затем перезапускает звуковую службу, чтобы применить его. Звук на мгновение "
+"прервётся: сначала завершите звонки и записи. Удалить правило можно здесь "
+"или в отчёте для поддержки."
+
+msgid "Write and restart"
+msgstr "Записать и перезапустить"
+
+msgid ""
+"BigSound removes its rule for {device} from the sound service's settings, "
+"then restarts the sound service. The sound stops for a moment: finish calls "
+"and recordings first."
+msgstr ""
+"BigSound удаляет своё правило для {device} из настроек звуковой службы, а "
+"затем перезапускает звуковую службу. Звук на мгновение прервётся: сначала "
+"завершите звонки и записи."
+
+msgid "Remove and restart"
+msgstr "Удалить и перезапустить"
+
+msgid "Restart the sound service?"
+msgstr "Перезапустить звуковую службу?"
+
+msgid "Could not change the rule"
+msgstr "Не удалось изменить правило"
+
+msgid ""
+"The change is saved and takes effect when the sound service next starts: "
+"{cause}"
+msgstr ""
+"Изменение сохранено и вступит в силу при следующем запуске звуковой службы: "
+"{cause}"
+
+msgid "Rules BigSound wrote"
+msgstr "Правила, записанные BigSound"
+
+msgid ""
+"The sound service applies these to the device each names. Removing one "
+"undoes it."
+msgstr ""
+"Звуковая служба применяет каждое правило к указанному в нём устройству. "
+"Удаление правила отменяет его действие."
+
+msgid "The rules BigSound wrote could not be read"
+msgstr "Не удалось прочитать правила, записанные BigSound"
+
+msgid "Remove"
+msgstr "Удалить"
+
+msgid "Remove the rule for {device}"
+msgstr "Удалить правило для {device}"
+
+msgid "Checking…"
+msgstr "Проверка…"
+
+msgid "Undo"
+msgstr "Вернуть как было"
+
+msgid "Try it"
+msgstr "Попробовать"
+
+msgid "Could not check"
+msgstr "Не удалось проверить"
+
+msgid "The rule's file could not be read: {cause}"
+msgstr "Не удалось прочитать файл правила: {cause}"
+
+msgid "The rule is removed, and the sound service restarted."
+msgstr "Правило удалено, звуковая служба перезапущена."
+
+msgid ""
+"The rule is written, and the sound service restarted. Measure again to "
+"compare."
+msgstr ""
+"Правило записано, звуковая служба перезапущена. Измерьте снова, чтобы "
+"сравнить."
+
+msgid ""
+"Import the ParametricEQ.txt file that autoeq.app makes for your headphone "
+"model"
+msgstr ""
+"Импортируйте файл ParametricEQ.txt, который autoeq.app создаёт для вашей "
+"модели наушников"
+
+msgid "Correction for {name} kept, turned off"
+msgstr "Коррекция для {name} сохранена, но выключена"
+
+msgid "Correction for {name} applied · {count} filter"
+msgid_plural "Correction for {name} applied · {count} filters"
+msgstr[0] "Коррекция для {name} применена · {count} фильтр"
+msgstr[1] "Коррекция для {name} применена · {count} фильтра"
+msgstr[2] "Коррекция для {name} применена · {count} фильтров"
+
+msgid "Correct my headphones"
+msgstr "Коррекция моих наушников"
+
+msgid "Remove the correction"
+msgstr "Удалить коррекцию"
+
+msgid "Import…"
+msgstr "Импортировать…"
+
+msgid "Replace…"
+msgstr "Заменить…"
+
+msgid ""
+"Original sound plays no correction; choose another optimization to use one"
+msgstr ""
+"В режиме «Исходный звук» коррекция не применяется; чтобы использовать её, "
+"выберите другую оптимизацию"
+
+msgid "Import a headphone correction for {device}"
+msgstr "Импортировать коррекцию наушников для {device}"
+
+msgid "Play the headphone correction on {device}"
+msgstr "Применять коррекцию наушников на {device}"
+
+msgid "Remove the headphone correction of {device}"
+msgstr "Удалить коррекцию наушников {device}"
+
+msgid "Headphone corrections (Equalizer APO)"
+msgstr "Коррекции наушников (Equalizer APO)"
+
+msgid "Import a headphone correction"
+msgstr "Импортировать коррекцию наушников"
+
+msgid "Headphone correction applied on {device}"
+msgstr "Коррекция наушников применена на {device}"
+
+msgid "Could not import the headphone correction"
+msgstr "Не удалось импортировать коррекцию наушников"
+
+msgid "“{file}” is not an Equalizer APO correction BigSound can play."
+msgstr ""
+"«{file}» — не коррекция Equalizer APO, которую может применить BigSound."
+
+msgid "Adjust to my hearing"
+msgstr "Подстроить под мой слух"
+
+msgid "Remove the hearing adjustment"
+msgstr "Удалить подстройку под слух"
+
+msgid "Start…"
+msgstr "Начать…"
+
+msgid ""
+"The volume, the output or its socket changed, so the levels found no longer "
+"compare. Start again with them as they are."
+msgstr ""
+"Громкость, выход или его разъём изменились, поэтому найденные уровни больше "
+"нельзя сравнивать. Начните заново с текущими параметрами."
+
+msgid "The test needs an output with a left and a right channel"
+msgstr "Для теста нужен выход с левым и правым каналами"
+
+msgid ""
+"With headphones, find the quietest tone each ear hears; BigSound evens out "
+"the rest"
+msgstr ""
+"В наушниках найдите самый тихий тон, который слышит каждое ухо; BigSound "
+"выровняет остальное"
+
+msgid "Test again…"
+msgstr "Пройти тест снова…"
+
+msgid "Test my hearing with {device}"
+msgstr "Проверить мой слух на {device}"
+
+msgid "Remove the hearing adjustment of {device}"
+msgstr "Удалить подстройку под слух для {device}"
+
+msgid ""
+"Put on the headphones and pause other sound. Keep the volume, the output and"
+" its socket as they are: changing them stops the test. Each tone starts "
+"quiet; raise it until you just hear it."
+msgstr ""
+"Наденьте наушники и приостановите другие звуки. Не меняйте громкость, выход "
+"и его разъём: их изменение прерывает тест. Каждый тон начинается тихо; "
+"прибавляйте, пока он не станет едва слышен."
+
+msgid "Start the test"
+msgstr "Начать тест"
+
+msgid ""
+"This is the loudest the test plays. If you do not hear it, cancel the test."
+msgstr ""
+"Это максимальная громкость теста. Если вы её не слышите, отмените тест."
+
+msgid "Quieter"
+msgstr "Тише"
+
+msgid "Louder"
+msgstr "Громче"
+
+msgid "Play again"
+msgstr "Воспроизвести снова"
+
+msgid "I hear it"
+msgstr "Я слышу"
+
+msgid ""
+"This is not a medical exam: it evens out what each ear hears through these "
+"headphones, and does not measure your hearing."
+msgstr ""
+"Это не медицинское обследование: тест выравнивает то, что каждое ухо слышит "
+"в этих наушниках, и не измеряет ваш слух."
+
+msgid "Left ear · {frequency}"
+msgstr "Левое ухо · {frequency}"
+
+msgid "Right ear · {frequency}"
+msgstr "Правое ухо · {frequency}"
+
+msgid "Tone {number} of {count}"
+msgstr "Тон {number} из {count}"
+
+msgid "Tone level: {level}"
+msgstr "Уровень тона: {level}"
+
+msgid "Adjusted to your hearing"
+msgstr "Подстроено под ваш слух"
+
+msgid "The hearing test stopped"
+msgstr "Тест слуха остановлен"
+
+msgid ""
+"Adjusted to your hearing · up to {left} on the left, {right} on the right"
+msgstr "Подстроено под ваш слух · до {left} слева, {right} справа"
+
+msgid "Play on more than one place at once…"
+msgstr "Воспроизводить в нескольких местах одновременно…"
+
+msgid "Fix the sync"
+msgstr "Исправить синхронизацию"
+
+msgid ""
+"Positive plays the other places later; negative plays the output in use "
+"later"
+msgstr ""
+"Положительное значение задерживает другие места; отрицательное — "
+"используемый выход"
+
+msgid "Back to one place only"
+msgstr "Вернуться к одному месту"
+
+msgid ""
+"The sound may be a little out of sync between them; adjust it in Fix the "
+"sync"
+msgstr ""
+"Звук между ними может немного расходиться; настройте это в разделе "
+"«Исправить синхронизацию»"
+
+msgid "Choose 2 places or more"
+msgstr "Выберите 2 места или больше"
+
+msgid "{ms} ms"
+msgstr "{ms} ms"
+
+msgid "Low"
+msgstr "Тихо"
+
+msgid "Almost too loud"
+msgstr "Почти слишком громко"
+
+msgid "Home"
+msgstr "Главная"
+
+msgid "Sound service stopped"
+msgstr "Звуковая служба остановлена"
+
+msgid "Enhancements not loaded"
+msgstr "Улучшения не загружены"
+
+msgid "Voice enhancements stopped"
+msgstr "Улучшения голоса остановлены"
+
+msgid "Enhancements stopped"
+msgstr "Улучшения остановлены"
+
+msgid "No sound: muted"
+msgstr "Нет звука: звук выключен"
+
+msgid "All good"
+msgstr "Всё в порядке"
+
+msgid "{program} is playing, but nothing comes out"
+msgstr "{program} воспроизводит звук, но ничего не слышно"
+
+msgid "The sound service stopped"
+msgstr "Звуковая служба остановилась"
+
+msgid ""
+"Nothing carries the sound from programs to the speakers and headphones now, "
+"so nothing plays or records."
+msgstr ""
+"Сейчас ничто не передаёт звук от программ к колонкам и наушникам, поэтому "
+"ничего не воспроизводится и не записывается."
+
+msgid "Restart the sound service"
+msgstr "Перезапустить звуковую службу"
+
+msgid "Restarting the sound service…"
+msgstr "Перезапуск звуковой службы…"
+
+msgid "Could not restart the sound service"
+msgstr "Не удалось перезапустить звуковую службу"
+
+msgid "systemd did not finish within {seconds} seconds"
+msgstr "systemd не завершил работу за {seconds} с"
+
+msgid "Restart again"
+msgstr "Перезапустить снова"
+
+msgid "Sound service unstable"
+msgstr "Звуковая служба нестабильна"
+
+msgid "The sound service keeps restarting"
+msgstr "Звуковая служба постоянно перезапускается"
+
+msgid ""
+"The sound service went down {count} time in the last minute. The sound may "
+"cut out or disappear."
+msgid_plural ""
+"The sound service went down {count} times in the last minute. The sound may "
+"cut out or disappear."
+msgstr[0] ""
+"За последнюю минуту звуковая служба падала {count} раз. Звук может "
+"прерываться или пропадать."
+msgstr[1] ""
+"За последнюю минуту звуковая служба падала {count} раза. Звук может "
+"прерываться или пропадать."
+msgstr[2] ""
+"За последнюю минуту звуковая служба падала {count} раз. Звук может "
+"прерываться или пропадать."
+
+msgid "Restarting did not help"
+msgstr "Перезапуск не помог"
+
+msgid ""
+"The sound service keeps going down after restarting. Ask for help: BigSound "
+"prepares a summary without personal data."
+msgstr ""
+"Звуковая служба продолжает падать после перезапуска. Попросите помощи: "
+"BigSound подготовит сводку без личных данных."
+
+msgid "Unstable"
+msgstr "Нестабильно"
+
+msgid "{device} · unstable"
+msgstr "{device} · нестабильно"
+
+msgid "The enhancements were not loaded"
+msgstr "Улучшения не были загружены"
+
+msgid ""
+"The sound service started without BigSound's configuration. The sound plays "
+"without enhancements and voices cannot be highlighted."
+msgstr ""
+"Звуковая служба запустилась без конфигурации BigSound. Звук воспроизводится "
+"без улучшений, а выделить голоса невозможно."
+
+msgid "The sound enhancements stopped"
+msgstr "Улучшения звука остановились"
+
+msgid "The sound goes on without them"
+msgstr "Звук воспроизводится без них"
+
+msgid "The voice enhancements stopped"
+msgstr "Улучшения голоса остановились"
+
+msgid "Your microphone keeps working without them"
+msgstr "Ваш микрофон продолжает работать без них"
+
+msgid "Listen"
+msgstr "Слушать"
+
+msgid "Speak"
+msgstr "Говорить"
+
+msgid "Change where the sound plays"
+msgstr "Изменить, где воспроизводится звук"
+
+msgid "Change the microphone"
+msgstr "Сменить микрофон"
+
+msgid "Speak through"
+msgstr "Говорить через"
+
+msgid "Nothing playing"
+msgstr "Ничего не воспроизводится"
+
+msgid "Microphone not in use now"
+msgstr "Микрофон сейчас не используется"
+
+msgid "Muted"
+msgstr "Без звука"
+
+msgid "No sound service"
+msgstr "Нет звуковой службы"
+
+msgid "Sound level of {device}"
+msgstr "Уровень звука {device}"
+
+msgid "Improve the sound"
+msgstr "Улучшать звук"
+
+msgid "Automatic: tuned for laptop speakers"
+msgstr "Автоматически: настроено для динамиков ноутбука"
+
+msgid "Automatic: tuned for headphones"
+msgstr "Автоматически: настроено для наушников"
+
+msgid "Automatic: tuned for a Bluetooth speaker"
+msgstr "Автоматически: настроено для Bluetooth-колонки"
+
+msgid "Automatic: tuned for a TV or monitor"
+msgstr "Автоматически: настроено для телевизора или монитора"
+
+msgid "Automatic: tuned for speakers"
+msgstr "Автоматически: настроено для колонок"
+
+msgid "Automatic: original sound"
+msgstr "Автоматически: исходный звук"
+
+msgid "Remove background noise"
+msgstr "Убирать фоновый шум"
+
+msgid "Removes fan, keyboard and other noises."
+msgstr "Убирает шум вентилятора, клавиатуры и другие шумы."
+
+msgid "Hear my voice"
+msgstr "Прослушать мой голос"
+
+msgid "Stop listening"
+msgstr "Остановить прослушивание"
+
+msgid "Something wrong with the sound?"
+msgstr "Что-то не так со звуком?"
+
+msgid "Say what happens and see what to do"
+msgstr "Опишите, что происходит, и узнайте, что делать"
+
+msgid "The sound arrives a little late, and the maximum volume is limited"
+msgstr ""
+"Звук приходит с небольшой задержкой, а максимальная громкость ограничена"
+
+msgid "The sound may be a little out of sync between them."
+msgstr "Звук между ними может немного расходиться."
+
+msgid "Play on {count}"
+msgid_plural "Play on {count}"
+msgstr[0] "Воспроизводить в {count} месте"
+msgstr[1] "Воспроизводить в {count} местах"
+msgstr[2] "Воспроизводить в {count} местах"
+
+msgid "Playing on:"
+msgstr "Воспроизводится через:"
+
+msgid "Details"
+msgstr "Подробности"
+
+msgid "Show the analyzer's details: dB, ruler and frequencies"
+msgstr "Показать подробности анализатора: dB, шкалу и частоты"
+
+msgid "Hide the analyzer's details"
+msgstr "Скрыть подробности анализатора"
+
+msgid "Too loud: it may distort."
+msgstr "Слишком громко: возможны искажения."
+
+msgid "Turn it down here and up on the receiver or the speaker."
+msgstr "Убавьте громкость здесь и прибавьте на ресивере или колонке."
+
+msgid "{list} and {last}"
+msgstr "{list} и {last}"
+
+msgid "Where the sound plays"
+msgstr "Где воспроизводится звук"
+
+msgid "Playing on {count} place"
+msgid_plural "Playing on {count} places"
+msgstr[0] "Воспроизведение в {count} месте"
+msgstr[1] "Воспроизведение в {count} местах"
+msgstr[2] "Воспроизведение в {count} местах"
+
+msgid "{places}, at the same time"
+msgstr "{places}, одновременно"
+
+msgid "Now / Peak"
+msgstr "Сейчас / Пик"
+
+msgid "Now {now} dB, peak {peak} dB"
+msgstr "Сейчас {now} dB, пик {peak} dB"
+
+msgid "Show the volume"
+msgstr "Показать громкость"
+
+msgid "Check the sound card"
+msgstr "Проверить звуковую карту"
+
+msgid "Receiver formats and speaker test, in Sound outputs"
+msgstr "Форматы ресивера и проверка колонок — в разделе «Звуковые выходы»"
+
+msgid "Type of sound"
+msgstr "Тип звука"
+
+msgid "Adjust to my taste"
+msgstr "Настроить на свой вкус"
+
+msgid "Sound outputs"
+msgstr "Звуковые выходы"
+
+msgid "{count} place"
+msgid_plural "{count} places"
+msgstr[0] "{count} место"
+msgstr[1] "{count} места"
+msgstr[2] "{count} мест"
+
+msgid "More bass, clear voices and steady volume"
+msgstr "Больше баса, чёткие голоса и стабильная громкость"
+
+msgid "Bass, clarity, equalizer, profiles and more options"
+msgstr "Бас, чёткость, эквалайзер, профили и другие параметры"
+
+msgid "Six points, from 100 Hz to 12 kHz"
+msgstr "Шесть точек, от 100 Hz до 12 kHz"
+
+msgid "Bass boost, clarity, stereo, depth and protection"
+msgstr "Усиление баса, чёткость, стерео, глубина и защита"
+
+msgid ""
+"Each side's volume, connector, sync with the picture, formats, and the "
+"corrections of headphones and hearing"
+msgstr ""
+"Громкость каждой стороны, разъём, синхронизация с изображением, форматы, а "
+"также коррекция наушников и слуха"
+
+msgid "More options"
+msgstr "Другие параметры"
+
+msgid "Echo removal could not start."
+msgstr "Не удалось запустить удаление эха."
+
+msgid "Stopped working: use Try again above"
+msgstr "Перестало работать: нажмите «Повторить» выше"
+
+msgid "Choose the type: speakers, headphones, TV…"
+msgstr "Выбрать тип: колонки, наушники, телевизор…"
+
+msgid ""
+"Devices exist, but none is chosen, so a program asking for the speakers is "
+"given nothing. Choose one in Listen."
+msgstr ""
+"Устройства есть, но ни одно не выбрано, поэтому программа, запрашивающая "
+"колонки, ничего не получает. Выберите устройство на странице «Слушать»."
+
+msgid "Choose an output"
+msgstr "Выбрать выход"
+
+msgid ""
+"A program remembers where it was last playing, even after that device is "
+"gone. Listen sets the usual device; Programs sets the exception."
+msgstr ""
+"Программа запоминает, где воспроизводила звук в последний раз, даже после "
+"отключения того устройства. На странице «Слушать» задаётся обычное "
+"устройство, на странице «Программы» — исключения."
+
+msgid ""
+"Some recordings are simply quiet, and some devices are. The volume in Listen"
+" goes past 100% for those, at the cost of distortion at the top."
+msgstr ""
+"Некоторые записи просто тихие, как и некоторые устройства. Для таких случаев"
+" громкость на странице «Слушать» поднимается выше 100%, ценой искажений на "
+"пиках."
+
+msgid "Analyzer of the sound that plays"
+msgstr "Анализатор воспроизводимого звука"
+
+# === Falar ===
+msgid "You speak through this microphone"
+msgstr "Вы говорите через этот микрофон"
+
+msgid "You speak through this microphone · {model}"
+msgstr "Вы говорите через этот микрофон · {model}"
+
+msgid "Adjust each microphone…"
+msgstr "Настроить каждый микрофон…"
+
+msgid "Microphone in use"
+msgstr "Используемый микрофон"
+
+msgid "Analyzer of the microphone's sound"
+msgstr "Анализатор звука микрофона"
+
+msgid "Adjust volume for my voice"
+msgstr "Настроить громкость под мой голос"
+
+msgid "Voice cleaning"
+msgstr "Очистка голоса"
+
+msgid "Noise filter quality"
+msgstr "Качество фильтра шума"
+
+msgid "Noise filter intensity"
+msgstr "Интенсивность фильтра шума"
+
+msgid "Which to choose?"
+msgstr "Что выбрать?"
+
+msgid "fast, removes common noise."
+msgstr "быстрый, убирает обычный шум."
+
+msgid "removes more, uses more of the computer."
+msgstr "убирает больше, сильнее нагружает компьютер."
+
+msgid "Technical details"
+msgstr "Технические подробности"
+
+msgid "Remove echo"
+msgstr "Удалять эхо"
+
+msgid "Only for {device}, which has filters of its own"
+msgstr "Только для {device}: у этого устройства собственные фильтры"
+
+msgid ""
+"When to remove the echo, silence when I'm not speaking, even out loud and "
+"quiet speech, and each microphone"
+msgstr ""
+"Когда удалять эхо, приглушение, пока я не говорю, выравнивание громкой и "
+"тихой речи и настройки каждого микрофона"
+
+msgid "Your voice as it is"
+msgstr "Ваш голос как есть"
+
+msgid "More body and brightness, as on the radio"
+msgstr "Больше плотности и яркости, как на радио"
+
+msgid "Adjusted by you in the bands below"
+msgstr "Настроено вами в полосах ниже"
+
+msgid "Even out loud and quiet speech"
+msgstr "Выравнивать громкую и тихую речь"
+
+msgid "Silence when I'm not speaking"
+msgstr "Приглушать, пока я не говорю"
+
+msgid "When to remove the echo"
+msgstr "Когда удалять эхо"
+
+msgid ""
+"Automatic removes it when the microphone can hear the speakers, not with "
+"headphones"
+msgstr ""
+"«Автоматически» удаляет эхо, когда микрофон может слышать колонки, но не при"
+" наушниках"
+
+msgid "Every microphone"
+msgstr "Все микрофоны"
+
+msgid ""
+"Each microphone's volume, connector, volume for your voice and own filters, "
+"and the sound that plays, for recording"
+msgstr ""
+"Громкость, разъём, громкость для вашего голоса и собственные фильтры каждого"
+" микрофона, а также воспроизводимый звук для записи"
+
+msgid "Playing"
+msgstr "Воспроизведение"
+
+msgid "Recording"
+msgstr "Запись"
+
+msgid "Silent"
+msgstr "Тишина"
+
+msgid "Computer alerts"
+msgstr "Системные звуки"
+
+msgid "Alerts and notifications"
+msgstr "Оповещения и уведомления"
+
+msgid "Open: {name}"
+msgstr "Открыть: {name}"
+
+msgid "Collapse: {name}"
+msgstr "Свернуть: {name}"
+
+msgid "Playing on: {device}"
+msgstr "Воспроизводится через: {device}"
+
+msgid "Change where {program} plays"
+msgstr "Изменить, где воспроизводится {program}"
+
+msgid "Removes noise and background music · Voice filter"
+msgstr "Убирает шум и фоновую музыку · Голосовой фильтр"
+
+msgid "Turn on every time in this program"
+msgstr "Всегда включать в этой программе"
+
+msgid "Clears the voice every time it plays"
+msgstr "Делает голос разборчивее при каждом воспроизведении"
+
+msgid "Record from: {device}"
+msgstr "Записывать с: {device}"
+
+msgid "Volume of this recording · How much {program} hears of what plays"
+msgstr ""
+"Громкость этой записи · Насколько {program} слышит воспроизводимый звук"
+
+msgid "Volume of this recording · How much {program} hears of you"
+msgstr "Громкость этой записи · Насколько {program} слышит вас"
+
+msgid ""
+"Programs show here when they play or record sound, each with its volume and "
+"where it plays."
+msgstr ""
+"Программы появляются здесь, когда воспроизводят или записывают звук; для "
+"каждой видны громкость и место воспроизведения."
+
+#, rust-format
+msgid "{count} recording"
+msgid_plural "{count} recording"
+msgstr[0] "Записывает: {count}"
+msgstr[1] "Записывают: {count}"
+msgstr[2] "Записывают: {count}"
+
+msgid "Only my voice"
+msgstr "Только мой голос"
+
+msgid "experimental"
+msgstr "экспериментально"
+
+msgid "Keeps only your voice: other voices near you and the TV are removed."
+msgstr ""
+"Оставляет только ваш голос: другие голоса рядом с вами и звук телевизора "
+"удаляются."
+
+msgid "Record again"
+msgstr "Записать снова"
+
+msgid "Record your voice again"
+msgstr "Записать ваш голос снова"
+
+msgid "Delete my voice"
+msgstr "Удалить мой голос"
+
+msgid "Delete the recording of your voice"
+msgstr "Удалить запись вашего голоса"
+
+msgid "The check stopped unexpectedly"
+msgstr "Проверка неожиданно остановилась"
+
+msgid "Could not check this computer: {cause}"
+msgstr "Не удалось проверить этот компьютер: {cause}"
+
+msgid "Not installed"
+msgstr "Не установлено"
+
+msgid "Could not measure this computer: {error}"
+msgstr "Не удалось измерить производительность этого компьютера: {error}"
+
+msgid "This computer cannot use this without delaying the sound"
+msgstr "Этот компьютер не может использовать эту функцию без задержки звука"
+
+msgid "Only my voice: {reason}."
+msgstr "«Только мой голос»: {reason}."
+
+msgid "Could not use Only my voice"
+msgstr "Не удалось включить «Только мой голос»"
+
+msgid "Record your voice"
+msgstr "Записать ваш голос"
+
+msgid ""
+"BigSound learns your voice to remove the others. Read aloud, alone, for "
+"about 8 seconds."
+msgstr ""
+"BigSound запоминает ваш голос, чтобы убирать остальные. Прочитайте текст "
+"вслух, когда рядом никого нет, около 8 секунд."
+
+msgid ""
+"“Today is a beautiful day. I will read this text calmly, in my usual voice, "
+"so the computer learns how I speak.”"
+msgstr ""
+"«Сегодня прекрасный день. Я спокойно прочитаю этот текст своим обычным "
+"голосом, чтобы компьютер узнал, как я говорю»."
+
+msgid "Waiting for your voice"
+msgstr "Ожидание вашего голоса"
+
+msgid "Level of your voice"
+msgstr "Уровень вашего голоса"
+
+msgid "Recorded voice"
+msgstr "Записанный голос"
+
+msgid "Getting the microphone ready…"
+msgstr "Подготовка микрофона…"
+
+msgid "Your voice was recorded"
+msgstr "Ваш голос записан"
+
+msgid ""
+"From now on, only your voice gets through. The recording stays on this "
+"computer only."
+msgstr ""
+"Теперь проходит только ваш голос. Запись хранится только на этом компьютере."
+
+msgid "Use"
+msgstr "Использовать"
+
+msgid "Use Only my voice"
+msgstr "Использовать «Только мой голос»"
+
+msgid "Your voice was not recorded"
+msgstr "Ваш голос не записан"
+
+msgid "Speak a little louder"
+msgstr "Говорите немного громче"
+
+msgid "Listening to your voice…"
+msgstr "Прослушивание вашего голоса…"
+
+msgid ""
+"BigSound heard too little of your voice. Read the text aloud, close to the "
+"microphone, and try again."
+msgstr ""
+"BigSound услышал слишком мало вашего голоса. Прочитайте текст вслух рядом с "
+"микрофоном и попробуйте снова."
+
+msgid "Something went wrong while recording your voice."
+msgstr "При записи вашего голоса что-то пошло не так."
+
+msgid "Delete your voice?"
+msgstr "Удалить ваш голос?"
+
+msgid "Only my voice turns off. To use it again, record your voice once more."
+msgstr ""
+"Фильтр «Только мой голос» выключится. Чтобы снова его использовать, запишите"
+" голос ещё раз."
+
+msgid "The deletion stopped unexpectedly"
+msgstr "Удаление неожиданно остановилось"
+
+msgid "Could not delete your voice"
+msgstr "Не удалось удалить ваш голос"
+
+msgctxt "voice print"
+msgid "Delete"
+msgstr "Удалить"
+
+msgid "Other voices get through: no voice is recorded for Only my voice."
+msgstr "Другие голоса проходят: для «Только мой голос» не записан голос."
+
+msgid ""
+"Other voices get through: Only my voice is not installed (the voxlock-native"
+" package)."
+msgstr ""
+"Другие голоса проходят: «Только мой голос» не установлен (пакет voxlock-"
+"native)."
+
+msgid "Other voices get through: {reason}"
+msgstr "Другие голоса проходят: {reason}"
+
+msgctxt "thousands separator"
+msgid ","
+msgstr " "
+
+msgid "[IP removed]"
+msgstr "[IP удалён]"
+
+msgid "[MAC removed]"
+msgstr "[MAC удалён]"
+
+msgid "[computer]"
+msgstr "[компьютер]"
+
+msgid "[user]"
+msgstr "[пользователь]"
+
+msgid "[serial number removed]"
+msgstr "[серийный номер удалён]"
+
+msgid "Devices: the sound service did not answer"
+msgstr "Устройства: звуковая служба не ответила"
+
+msgid "none"
+msgstr "нет"
+
+msgid "Default output: {device}"
+msgstr "Выход по умолчанию: {device}"
+
+msgid "Default input: {device}"
+msgstr "Вход по умолчанию: {device}"
+
+msgid "{card}, mode \"{mode}\""
+msgstr "{card}, режим «{mode}»"
+
+msgid "Rate {rate} Hz, quantum {quantum}"
+msgstr "Частота {rate} Hz, квант {quantum}"
+
+msgid "unknown"
+msgstr "неизвестно"
+
+msgid "System"
+msgstr "Система"
+
+msgid "{system}, kernel {kernel}"
+msgstr "{system}, ядро {kernel}"
+
+msgid "Points with a problem: none"
+msgstr "Проблемные пункты: нет"
+
+msgid "Points with a problem"
+msgstr "Проблемные пункты"
+
+msgid "Units"
+msgstr "Юниты"
+
+msgid "Units: systemd did not say"
+msgstr "Юниты: systemd не сообщил"
+
+msgid "Units: could not be read ({cause})"
+msgstr "Юниты: не удалось прочитать ({cause})"
+
+msgid "BigSound plugin faults: none"
+msgstr "Сбои плагинов BigSound: нет"
+
+msgid "BigSound plugin faults"
+msgstr "Сбои плагинов BigSound"
+
+msgid "This session's journal: no warning or error"
+msgstr "Журнал этого сеанса: нет предупреждений и ошибок"
+
+msgid "This session's journal: could not be read ({cause})"
+msgstr "Журнал этого сеанса: не удалось прочитать ({cause})"
+
+msgid ""
+"Analyze this and suggest solutions step by step. I am not technical: say "
+"what to click or type at each step."
+msgstr ""
+"Проанализируй это и предложи решения шаг за шагом. Я не разбираюсь в "
+"технике: говори, что нажать или ввести на каждом шаге."
+
+msgid "What I notice: {symptom}."
+msgstr "Что я замечаю: {symptom}."
+
+msgid "Preparing the text…"
+msgstr "Подготовка текста…"
+
+msgid "Text for the AI assistant"
+msgstr "Текст для ИИ-помощника"
+
+msgid ""
+"Paste this text into an AI site to get suggestions. Check it first: this is "
+"exactly what will be copied."
+msgstr ""
+"Вставьте этот текст на сайт с ИИ, чтобы получить советы. Сначала проверьте "
+"его: будет скопировано именно это."
+
+msgid ""
+"Removed: IP and MAC addresses, the computer's and the user's name, the home "
+"folder (it became ~), serial numbers."
+msgstr ""
+"Удалено: IP- и MAC-адреса, имя компьютера и пользователя, домашняя папка "
+"(заменена на ~), серийные номера."
+
+msgid "it did not answer in time"
+msgstr "ответ не получен вовремя"
+
+msgid "The text could not be prepared."
+msgstr "Не удалось подготовить текст."
+
+msgid "Copy for an AI assistant"
+msgstr "Копировать для ИИ-помощника"
+
+msgid "This session's journal, warnings and errors (last {count} line)"
+msgid_plural ""
+"This session's journal, warnings and errors (last {count} lines)"
+msgstr[0] ""
+"Журнал этого сеанса, предупреждения и ошибки (последняя {count} строка)"
+msgstr[1] ""
+"Журнал этого сеанса, предупреждения и ошибки (последние {count} строки)"
+msgstr[2] ""
+"Журнал этого сеанса, предупреждения и ошибки (последние {count} строк)"
+
+msgid "{count} character · fits in a conversation"
+msgid_plural "{count} characters · fits in a conversation"
+msgstr[0] "{count} символ · умещается в чат"
+msgstr[1] "{count} символа · умещается в чат"
+msgstr[2] "{count} символов · умещается в чат"
+
+msgid "The sound stutters or takes a moment to start"
+msgstr "Звук прерывается или запускается с задержкой"
+
+msgid "I hear from one side only"
+msgstr "Слышно только с одной стороны"
+
+msgid "The Bluetooth headphones sound bad"
+msgstr "Bluetooth-наушники плохо звучат"
+
+msgid "The TV or the monitor (HDMI) does not appear"
+msgstr "Телевизор или монитор (HDMI) не отображается"
+
+msgid "The sound stopped after suspending the computer"
+msgstr "Звук пропал после спящего режима"
+
+msgid "See where the sound plays and the volume"
+msgstr "Показать, где воспроизводится звук, и громкость"
+
+msgid "Opens Listen: the place, the volume and the mute"
+msgstr "Открывает «Слушать»: место, громкость и выключение звука"
+
+msgid "See the microphone in Speak"
+msgstr "Показать микрофон на странице «Говорить»"
+
+msgid "Which microphone is in use, the volume and the mute"
+msgstr "Какой микрофон используется, громкость и выключение звука"
+
+msgid "Play the same sound on both sides"
+msgstr "Воспроизводить одинаковый звук с обеих сторон"
+
+msgid "Opens Devices at that setting"
+msgstr "Открывает «Устройства» на этой настройке"
+
+msgid "See the program in Programs"
+msgstr "Показать программу на странице «Программы»"
+
+msgid "Opens its row, with the volume and where it plays"
+msgstr "Открывает её строку с громкостью и местом воспроизведения"
+
+msgid "See the headphones' mode in Devices"
+msgstr "Показать режим наушников на странице «Устройства»"
+
+msgid "Listening only has the best sound"
+msgstr "У режима «Только прослушивание» лучший звук"
+
+msgid "See the card's mode in Devices"
+msgstr "Показать режим карты на странице «Устройства»"
+
+msgid "The TV needs a mode with HDMI"
+msgstr "Телевизору нужен режим с HDMI"
+
+msgid "Restart"
+msgstr "Перезапустить"
+
+msgid "Restarted"
+msgstr "Перезапущено"
+
+msgid "The sound service restarted"
+msgstr "Звуковая служба перезапущена"
+
+msgid "Programs stop playing for a moment"
+msgstr "Программы на мгновение перестанут воспроизводить звук"
+
+msgid "Use headphones"
+msgstr "Используйте наушники"
+
+msgid "Adjust"
+msgstr "Настроить"
+
+msgid "BigSound listens to you and sets the microphone's volume"
+msgstr "BigSound слушает вас и настраивает громкость микрофона"
+
+msgid "Plays a short sound on {device}"
+msgstr "Воспроизводит короткий звук на {device}"
+
+msgid "None of this solved it?"
+msgstr "Ничего из этого не помогло?"
+
+msgid "Ask an AI for help"
+msgstr "Попросить помощи у ИИ"
+
+msgid "BigSound saw WirePlumber go down {count} time in the last minute."
+msgid_plural ""
+"BigSound saw WirePlumber go down {count} times in the last minute."
+msgstr[0] ""
+"За последнюю минуту BigSound зафиксировал {count} падение WirePlumber."
+msgstr[1] ""
+"За последнюю минуту BigSound зафиксировал {count} падения WirePlumber."
+msgstr[2] ""
+"За последнюю минуту BigSound зафиксировал {count} падений WirePlumber."
+
+msgid ""
+"Pick what you notice. What BigSound detects by itself already shows on Home."
+msgstr ""
+"Выберите, что вы замечаете. То, что BigSound обнаруживает сам, уже показано "
+"на странице «Главная»."
+
+msgid "Leave what usually fails playing. BigSound measures for 5 seconds."
+msgstr ""
+"Включите то, что обычно воспроизводится со сбоями. BigSound будет измерять 5"
+" секунд."
+
+msgid "Measure 5 seconds"
+msgstr "Измерить 5 секунд"
+
+msgid "Make the sound steadier (with a little delay)"
+msgstr "Сделать звук стабильнее (с небольшой задержкой)"
+
+msgid "More buffer"
+msgstr "Больший буфер"
+
+msgid "Do not let the speaker switch itself off"
+msgstr "Не давать колонке отключаться самостоятельно"
+
+msgid "Keeps {device} on between one sound and the next"
+msgstr "Не даёт {device} отключаться между звуками"
+
+msgid "Support report"
+msgstr "Отчёт для поддержки"
+
+msgid "Copy the report"
+msgstr "Копировать отчёт"
+
+msgid ""
+"Copy it and send it to whoever is helping you. Addresses, names and serial "
+"numbers leave before it is copied."
+msgstr ""
+"Скопируйте его и отправьте тому, кто вам помогает. Адреса, имена и серийные "
+"номера удаляются перед копированием."
+
+msgid "Each path, from the program to the speaker or the headphones"
+msgstr "Каждый путь, от программы до колонки или наушников"
+
+msgid "None now"
+msgstr "Сейчас нет"
+
+msgid "Versions, modules and original messages"
+msgstr "Версии, модули и исходные сообщения"
+
+msgid "No one to help right now?"
+msgstr "Некому помочь прямо сейчас?"
+
+msgid "Ask an AI for help, with a summary without personal data"
+msgstr "Попросить помощи у ИИ, со сводкой без личных данных"
+
+msgid "Text of the support report"
+msgstr "Текст отчёта для поддержки"
+
+msgid "this session could not be read"
+msgstr "не удалось прочитать этот сеанс"
+
+msgid "{count} rule"
+msgid_plural "{count} rules"
+msgstr[0] "{count} правило"
+msgstr[1] "{count} правила"
+msgstr[2] "{count} правил"
+
+msgid "Remove noise, Light"
+msgstr "Удаление шума, «Лёгкий»"
+
+msgid "Remove noise, High quality"
+msgstr "Удаление шума, «Высокое качество»"
+
+msgid "localai-org; GTCRN architecture by Xiaobin Rong and colleagues"
+msgstr "localai-org; архитектура GTCRN — Xiaobin Rong и коллеги"
+
+msgid "Only my voice, when its optional package is installed"
+msgstr "«Только мой голос», если установлен его дополнительный пакет"
+
+msgid "Engines that run the models"
+msgstr "Движки, запускающие модели"
+
+msgid "Psychoacoustic bass synthesis (BigBass)"
+msgstr "Психоакустический синтез баса (BigBass)"
+
+msgid "Exciter topology (BigClarity)"
+msgstr "Топология эксайтера (BigClarity)"
+
+msgid "Stereo crossfeed (BigCross)"
+msgstr "Стерео-кроссфид (BigCross)"
+
+msgid "RBJ biquad cookbook (all filters)"
+msgstr "Справочник RBJ по биквадратным фильтрам (все фильтры)"
+
+msgid ""
+"The voice cleaning uses models created and published by the projects in the "
+"credits. Thank you to those who made them."
+msgstr ""
+"Очистка голоса использует модели, созданные и опубликованные проектами из "
+"списка благодарностей. Спасибо их авторам."
+
+msgid "Voice filters"
+msgstr "Голосовые фильтры"
+
+msgid "Head measurements"
+msgstr "Измерения головы"
+
+msgid "Sound server"
+msgstr "Звуковой сервер"
+
+msgid "Transforms"
+msgstr "Преобразования"
+
+msgctxt "card mode"
+msgid "Off"
+msgstr "Выключено"
+
+msgctxt "card mode"
+msgid "Headphones"
+msgstr "Наушники"
+
+msgctxt "card mode"
+msgid "Sound"
+msgstr "Звук"
+
+msgctxt "card mode"
+msgid "Stereo"
+msgstr "Стерео"
+
+msgid "Stereo, output {number}"
+msgstr "Стерео, выход {number}"
+
+msgid "{channels} surround"
+msgstr "Объёмный звук {channels}"
+
+msgid "{channels} surround, output {number}"
+msgstr "Объёмный звук {channels}, выход {number}"
+
+msgid "{channels} surround for a receiver"
+msgstr "Объёмный звук {channels} для ресивера"
+
+msgid "{channels} surround for a receiver, other format"
+msgstr "Объёмный звук {channels} для ресивера, другой формат"
+
+msgid "{channels} surround for a receiver, other format, output {number}"
+msgstr "Объёмный звук {channels} для ресивера, другой формат, выход {number}"
+
+msgid "Digital stereo output"
+msgstr "Цифровой стереовыход"
+
+msgid "Separate channels (advanced)"
+msgstr "Раздельные каналы (для опытных)"
+
+msgid "For calls; the sound loses quality"
+msgstr "Для звонков; звук теряет качество"
+
+msgid "This mode has no microphone: your voice does not reach calls."
+msgstr "В этом режиме нет микрофона: ваш голос не попадает в звонки."
+
+msgctxt "bluetooth codec"
+msgid "Best quality near the headphones; uses more battery"
+msgstr "Лучшее качество вблизи наушников; больше расходует заряд"
+
+msgctxt "bluetooth codec"
+msgid "Little delay, for games and videos"
+msgstr "Малая задержка, для игр и видео"
+
+msgctxt "bluetooth codec"
+msgid "Little delay, plain sound"
+msgstr "Малая задержка, простой звук"
+
+msgctxt "bluetooth codec"
+msgid "Better than the standard one; some headphones fail"
+msgstr "Лучше стандартного; с некоторыми наушниками не работает"
+
+msgctxt "bluetooth codec"
+msgid "Voice in calls, good"
+msgstr "Голос в звонках, хороший"
+
+msgctxt "bluetooth codec"
+msgid "Voice in calls, better"
+msgstr "Голос в звонках, лучше"
+
+msgctxt "bluetooth codec"
+msgid "Voice in calls, basic"
+msgstr "Голос в звонках, базовый"
+
+msgid "Keep talking"
+msgstr "Продолжайте говорить"
+
+msgid ""
+"The bar fills while you talk. Only your voice counts: the noise filter and "
+"the voice detector are on while the volume is set."
+msgstr ""
+"Полоса заполняется, пока вы говорите. Учитывается только ваш голос: фильтр "
+"шума и детектор голоса включены, пока настраивается громкость."
+
+msgid "Voice heard"
+msgstr "Голос услышан"
+
+msgid "Setting the volume…"
+msgstr "Настройка громкости…"
+
+msgctxt "volume"
+msgid "Muted"
+msgstr "Без звука"
+
+msgid "Volume of {name}, in percent"
+msgstr "Громкость {name}, в процентах"
+
+msgid "Fix the sync, in milliseconds"
+msgstr "Исправить синхронизацию, в миллисекундах"
+
+msgid "degrees"
+msgstr "градусах"
+
+msgid "What Light and High quality are"
+msgstr "Что такое «Лёгкий» и «Высокое качество»"
+
+msgid ""
+"Light uses DeepFilterNet3 (about 40 ms of delay). High quality uses "
+"DPDFNet-2 at 48 kHz (about 60 ms; some 5 times the processing)."
+msgstr ""
+"«Лёгкий» использует DeepFilterNet3 (задержка около 40 ms). «Высокое "
+"качество» использует DPDFNet-2 на 48 kHz (около 60 ms; примерно в 5 раз "
+"больше вычислений)."
+
+msgid "{program} is running"
+msgstr "Запущена программа {program}"
+
+msgid ""
+"{program} also changes the sound of the system, so its effects add up with "
+"BigSound's and BigSound may not sound as you set it. Turn {program} off "
+"while you use BigSound, or remove it from the system."
+msgstr ""
+"{program} тоже изменяет системный звук, поэтому его эффекты складываются с "
+"эффектами BigSound, и BigSound может звучать не так, как вы его настроили. "
+"Выключайте {program}, пока используете BigSound, или удалите его из системы."
+
+msgid ""
+"{program} also changes the sound of the system, so its effects add up with "
+"BigSound's and BigSound may not sound as you set it. Turn {program} off "
+"while you use BigSound."
+msgstr ""
+"{program} тоже изменяет системный звук, поэтому его эффекты складываются с "
+"эффектами BigSound, и BigSound может звучать не так, как вы его настроили. "
+"Выключайте {program}, пока используете BigSound."
+
+msgid "Don't warn again"
+msgstr "Больше не предупреждать"
+
+msgid "Remove {program}"
+msgstr "Удалить {program}"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Enhance the sound of your speakers and headphones"
+msgstr "Улучшение звука ваших колонок и наушников"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "BigSound improves the sound of the speakers or headphones chosen in the system sound menu and cleans the microphone: richer bass on small speakers, clearer treble, a wider or more natural stereo image, steadier playback, and a voice without background noise or echo before any program records it. Each kind of output device gets a profile tuned for it when you switch to it."
+msgstr "BigSound улучшает звук колонок или наушников, выбранных в системном меню звука, и очищает микрофон: более насыщенный бас на маленьких колонках, более чёткие высокие частоты, более широкая или естественная стереокартина, стабильное воспроизведение и голос без фонового шума и эха ещё до того, как его запишет какая-либо программа. Каждый тип устройства вывода получает настроенный для него профиль, когда вы на него переключаетесь."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Features:"
+msgstr "Возможности:"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A home page that says whether the sound works and offers the fix when it does not"
+msgstr "Главная страница, которая сообщает, работает ли звук, и предлагает решение, если нет"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Psychoacoustic bass, a treble exciter, stereo widening, headphone crossfeed and HRTF spatialization"
+msgstr "Психоакустический бас, эксайтер высоких частот, расширение стерео, кроссфид для наушников и пространственный звук HRTF"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A six-band equalizer, headphone correction and a compressor with a true-peak limiter"
+msgstr "Шестиполосный эквалайзер, коррекция наушников и компрессор с лимитером истинных пиков"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "An automatic profile for laptop speakers, headphones, Bluetooth, TV and desktop speakers, or one you choose per device, and presets of your own"
+msgstr "Автоматический профиль для динамиков ноутбука, наушников, Bluetooth, телевизора и настольных колонок или выбранный вами для каждого устройства, а также собственные профили"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Microphone noise removal and echo cancellation, and an optional filter that lets through only your recorded voice"
+msgstr "Удаление шума и эха для микрофона, а также дополнительный фильтр, который пропускает только ваш записанный голос"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Volume, output and voice cleanup for each program and browser tab"
+msgstr "Громкость, выход и очистка голоса для каждой программы и вкладки браузера"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A symptom guide and a summary without personal data to paste into an AI assistant"
+msgstr "Руководство по симптомам и сводка без личных данных, которую можно вставить в ИИ-помощника"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Whether the sound works, with the output and the microphone in use"
+msgstr "Работает ли звук, с используемыми выходом и микрофоном"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Listening: the output in use, its profile and quick adjustments"
+msgstr "Прослушивание: используемый выход, его профиль и быстрые настройки"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Speaking: the microphone, its noise removal and echo cancellation"
+msgstr "Речь: микрофон с удалением шума и эха"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Programs playing and recording, each with its volume, device and voice highlighting"
+msgstr "Программы, которые воспроизводят и записывают звук, каждая со своей громкостью, устройством и выделением голоса"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A new window and a new icon, and no service of its own: WirePlumber loads the processing into each output."
+msgstr "Новое окно и новый значок, без собственной службы: WirePlumber загружает обработку в каждый выход."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Pages for listening, speaking, programs and devices, with a status card that says why there is no sound and how to fix it."
+msgstr "Страницы «Слушать», «Говорить», «Программы» и «Устройства» с карточкой состояния, которая объясняет, почему нет звука и как это исправить."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Natural depth places the sound in front while keeping each side in its place; it is the default."
+msgstr "Режим глубины «Естественный» размещает звук перед вами, сохраняя каждую сторону на своём месте; он используется по умолчанию."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Each microphone runs its own filters: noise reduction, a voice print that keeps only your voice, a de-esser and echo cancellation."
+msgstr "У каждого микрофона свои фильтры: удаление шума, голосовой отпечаток, который оставляет только ваш голос, де-эссер и удаление эха."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Headphone correction adjusted to each ear, or imported from an Equalizer APO file."
+msgstr "Коррекция наушников, настроенная под каждое ухо или импортированная из файла Equalizer APO."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Head models loaded from SOFA files, and sound played on several outputs at once."
+msgstr "Измерения головы из файлов SOFA и воспроизведение звука на нескольких выходах одновременно."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A support report in plain words, with fixes and a text ready for an AI assistant."
+msgstr "Отчёт для поддержки простыми словами, с решениями и текстом, готовым для ИИ-помощника."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Processing follows the system when it switches outputs, and the daemon starts at login and on demand."
+msgstr "Обработка следует за системой, когда та переключает выход, а фоновый процесс запускается при входе в систему и по требованию."
