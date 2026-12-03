@@ -212,8 +212,8 @@ fn try_again(identity: Identity, conn: &zbus::Connection, shown: &AtomicU32) -> 
 
 /// Whether a `CloseNotification` that failed with `e` leaves no notification
 /// behind: the server's own error for an id it does not hold, or the bus's
-/// for a server gone, or gone before it replied. A call the bus refused or
-/// timed out may leave it on screen.
+/// for a server gone. A call the bus refused or left unanswered may leave it
+/// on screen; a server that leaves its name ends it in `follow_notification`.
 fn gone(e: &zbus::Error) -> bool {
     match e {
         zbus::Error::MethodError(..) => true,
@@ -222,7 +222,6 @@ fn gone(e: &zbus::Error) -> bool {
             zbus::fdo::Error::Failed(_)
                 | zbus::fdo::Error::ServiceUnknown(_)
                 | zbus::fdo::Error::NameHasNoOwner(_)
-                | zbus::fdo::Error::NoReply(_)
         ),
         _ => false,
     }
@@ -557,8 +556,8 @@ mod tests {
     }
 
     /// A close the server answered with an error, or the bus for a server
-    /// gone, leaves nothing to wait for; one the bus refused or timed out
-    /// may.
+    /// gone, leaves nothing to wait for; one the bus refused or left
+    /// unanswered may.
     #[test]
     fn failed_close_forgets_only_answered() {
         let call = zbus::Message::method_call(SERVER_PATH, "CloseNotification")
@@ -576,7 +575,7 @@ mod tests {
             ("org.freedesktop.DBus.Error.Failed", true),
             ("org.freedesktop.DBus.Error.ServiceUnknown", true),
             ("org.freedesktop.DBus.Error.NameHasNoOwner", true),
-            ("org.freedesktop.DBus.Error.NoReply", true),
+            ("org.freedesktop.DBus.Error.NoReply", false),
             ("org.freedesktop.DBus.Error.AccessDenied", false),
             ("org.freedesktop.DBus.Error.Timeout", false),
             ("org.freedesktop.DBus.Error.TimedOut", false),
