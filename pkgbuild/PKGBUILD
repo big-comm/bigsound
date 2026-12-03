@@ -42,9 +42,10 @@ optdepends=(
 )
 # The microphone filter shipped on its own until it came into BigSound.
 provides=('biglinux-noise-reduction-pipewire' 'biglinux-microphone')
-# pacman does not enforce an optional dependency's version, and an older
-# VoxLock has no `voxlock_native_raw_deferred` for the graphs to load.
-conflicts=('biglinux-noise-reduction-pipewire' 'biglinux-microphone' 'voxlock-native<26.12.02-1654')
+# No conflict with an older VoxLock: package managers resolve one by
+# removing the optional plugin. `bigsound doctor` names an installed VoxLock
+# that lacks `voxlock_native_raw_deferred`.
+conflicts=('biglinux-noise-reduction-pipewire' 'biglinux-microphone')
 replaces=('biglinux-noise-reduction-pipewire' 'biglinux-microphone')
 makedepends=(
     'rust'
