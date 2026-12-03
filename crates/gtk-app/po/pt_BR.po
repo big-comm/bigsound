@@ -3123,3 +3123,18 @@ msgstr "O que é Leve e Alta qualidade"
 msgid "Light uses DeepFilterNet3 (about 40 ms of delay). High quality uses DPDFNet-2 at 48 kHz (about 60 ms; some 5 times the processing)."
 msgstr "Leve usa o DeepFilterNet3 (cerca de 40 ms de atraso). Alta qualidade usa o DPDFNet-2 de 48 kHz (cerca de 60 ms; uns 5 vezes mais processador)."
 
+
+msgid "{program} is running"
+msgstr "{program} está em execução"
+
+msgid "{program} also changes the sound of the system, so its effects add up with BigSound's and BigSound may not sound as you set it. Turn {program} off while you use BigSound, or remove it from the system."
+msgstr "O {program} também altera o som do sistema, então os efeitos dele se somam aos do BigSound e o BigSound pode não soar como você ajustou. Desative o {program} enquanto usa o BigSound, ou remova-o do sistema."
+
+msgid "{program} also changes the sound of the system, so its effects add up with BigSound's and BigSound may not sound as you set it. Turn {program} off while you use BigSound."
+msgstr "O {program} também altera o som do sistema, então os efeitos dele se somam aos do BigSound e o BigSound pode não soar como você ajustou. Desative o {program} enquanto usa o BigSound."
+
+msgid "Don't warn again"
+msgstr "Não avisar mais"
+
+msgid "Remove {program}"
+msgstr "Remover {program}"

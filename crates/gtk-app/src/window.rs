@@ -1099,6 +1099,7 @@ pub fn build_window(app: &adw::Application, on_input: bool) {
     let sidebar = adw::Sidebar::new();
     let (navigations, items, content_page) =
         follow_pages(&window, &sidebar, &pages, (&dispatch, &shown));
+    crate::other_effects::warn(&window, &pages.audio);
     // The window owns the PipeWire connection, BigSound's state and Voice.
     let owned = (pages.audio.clone(), client.clone(), voice);
     window.connect_destroy(move |_| {

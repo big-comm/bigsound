@@ -96,6 +96,7 @@ mod meter;
 mod mixer;
 mod mpris;
 mod naming;
+mod other_effects;
 mod presets;
 mod processing;
 mod programs;
