@@ -484,10 +484,7 @@ pub struct Client {
     faults: OnceCell<gio::FileMonitor>,
     /// The key of the output the hearing test plays through its neutral
     /// chain, as `listening` names it.
-    hearing_tested: RefCell<Option<String>>,
-    /// Counts the hearing tests started, so a test's late write ends no
-    /// later test's marker.
-    hearing_runs: Cell<u64>,
+    hearing: RefCell<HearingMark>,
     /// "Restart the sound service" under way: the tasks waiting for its end.
     restarting: RefCell<Option<Vec<Waker>>>,
     /// How the last restart ended: the cause of its failure, in words.
@@ -521,8 +518,7 @@ impl Client {
             settle: big_gtk_kit::timer::OnceTimer::new(),
             settling: RefCell::default(),
             faults: OnceCell::new(),
-            hearing_tested: RefCell::default(),
-            hearing_runs: Cell::new(0),
+            hearing: RefCell::default(),
             restarting: RefCell::default(),
             restarted: RefCell::new(Ok(())),
             ui: OnceCell::new(),
@@ -896,22 +892,20 @@ impl Client {
 
     /// The key of the output the hearing test made neutral, while it is.
     pub fn hearing_tested(&self) -> Option<String> {
-        self.hearing_tested.borrow().clone()
+        self.hearing.borrow().output.clone()
     }
 
     /// The hearing test started last, as [`Client::hearing_test_corrected`]
     /// takes it.
     pub fn hearing_run(&self) -> u64 {
-        self.hearing_runs.get()
+        self.hearing.borrow().runs
     }
 
     /// Hearing test `run`'s correction is written: its write published the
     /// tested output's entry from the files, so nothing is left to put back,
     /// unless a later test runs now.
     pub fn hearing_test_corrected(&self, run: u64) {
-        if self.hearing_runs.get() == run {
-            self.hearing_tested.take();
-        }
+        self.hearing.borrow_mut().settled(run);
     }
 
     /// Play the device in use through the hearing test's neutral chain
@@ -924,7 +918,8 @@ impl Client {
     /// [`Error::NotLoaded`] before the first reading; those of
     /// [`Reading::hearing_test_entry`]; [`Error::Failed`] when the output
     /// tested, no longer in use, cannot be put back for a full queue, and
-    /// when a test starts on another output before it was.
+    /// when a test starts before the writes queued, or on another output
+    /// before the last one tested was put back.
     pub fn hearing_test_chain(self: &Rc<Self>, testing: bool) -> Result<(), Error> {
         let (key, entry, output) = {
             let reading = self.reading.borrow();
@@ -945,15 +940,10 @@ impl Client {
                 "BigSound has not finished the earlier changes. Try again once it does.",
             ))
         };
-        // A test on another output waits for the last one's to be put back:
-        // starting would forget which it was.
-        if testing
-            && self
-                .hearing_tested
-                .borrow()
-                .as_ref()
-                .is_some_and(|tested| Some(tested) != output.as_ref())
-        {
+        // A test waits for the writes before it, as one still queued would
+        // replace its neutral chain, and on another output for the last
+        // test's to be put back: starting would forget which it was.
+        if testing && (!self.settled_now() || self.hearing.borrow().refuses(output.as_deref())) {
             return Err(busy());
         }
         // The output in use first, so a refused restore below leaves no more
@@ -966,11 +956,10 @@ impl Client {
             });
         }
         if testing {
-            self.hearing_tested.replace(output);
-            self.hearing_runs.set(self.hearing_runs.get() + 1);
+            self.hearing.borrow_mut().start(output);
             return Ok(());
         }
-        let tested = self.hearing_tested.borrow().clone();
+        let tested = self.hearing.borrow().output.clone();
         // The output tested is no longer the one in use: every entry goes back
         // to what the files hold, the tested one's included. A full queue
         // refuses that, which the caller says.
@@ -981,7 +970,7 @@ impl Client {
                 return Err(busy());
             }
         }
-        self.hearing_tested.take();
+        self.hearing.borrow_mut().output = None;
         Ok(())
     }
 
@@ -1363,9 +1352,60 @@ pub fn restart_wireplumber(widget: &impl IsA<gtk::Widget>) {
     });
 }
 
+/// The output the hearing test made neutral, and which test did.
+#[derive(Default)]
+struct HearingMark {
+    /// The tested output's key, while its neutral chain may play.
+    output: Option<String>,
+    /// Tests started, so a test's late write ends no later test's mark.
+    runs: u64,
+}
+
+impl HearingMark {
+    /// Whether a test on `output` must wait for another output's chain to
+    /// be put back.
+    fn refuses(&self, output: Option<&str>) -> bool {
+        self.output
+            .as_deref()
+            .is_some_and(|tested| Some(tested) != output)
+    }
+
+    /// A test starts on `output`.
+    fn start(&mut self, output: Option<String>) {
+        self.output = output;
+        self.runs += 1;
+    }
+
+    /// The outputs play as their files hold them again after test `run`;
+    /// a later test keeps its mark.
+    fn settled(&mut self, run: u64) {
+        if self.runs == run {
+            self.output = None;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A written correction frees other outputs; an older test's late write
+    /// keeps a newer test's mark; a mark stays until its outputs settle.
+    #[test]
+    fn hearing_mark_follows_its_test() {
+        let mut mark = HearingMark::default();
+        mark.start(Some("a".into()));
+        assert!(mark.refuses(Some("b")) && !mark.refuses(Some("a")));
+        mark.settled(1);
+        assert!(!mark.refuses(Some("b")));
+
+        mark.start(Some("a".into()));
+        mark.start(Some("a".into()));
+        mark.settled(2);
+        assert_eq!(mark.output.as_deref(), Some("a"));
+        mark.settled(3);
+        assert_eq!(mark.output, None);
+    }
 
     #[test]
     fn slider_burst_coalesces_to_latest_values() {
