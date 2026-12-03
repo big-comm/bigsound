@@ -56,8 +56,9 @@ python compare_systems.py --limit 200 --dataset voicebank_demand_reverb \
 # memory / disk footprint, and steady-state CPU
 python bench_resources.py --json reports/resources.json
 python bench_cpu.py                       # writes reports/cpu.json
-# assemble the tables (numbers come only from here)
-python gen_report.py reports/full824.json reports/reverb200.json reports/dns150.json \
+# assemble the tables (numbers come only from here); add the DNS set's
+# report, reports/dns150.json, once it is fetched and compared as above
+python gen_report.py reports/full824.json reports/reverb200.json \
     --cpu reports/cpu.json --resources reports/resources.json --out COMPARISON.md
 ```
 

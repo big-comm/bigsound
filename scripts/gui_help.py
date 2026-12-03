@@ -260,14 +260,16 @@ def measurement(gui, app):
 
 def watch_stops_on_close(gui, app):
     """Closing the dialog while it measures ends the watch at once."""
-    # The watch runs five seconds from the press: it has to end well before,
-    # however long its connection took to show.
-    started = time.monotonic()
+    # The watch runs five seconds from the press, which this times once the
+    # button takes it: a watch that ends before then was ended by the close.
+    wait_for(lambda: any(node.get_action_iface() and node.get_action_iface().get_n_actions()
+                         for node in accessibles('Medir de novo', 'button')), 'Measure again ready')
+    pressed = time.monotonic()
     press('Medir de novo', 'button')
     wait_for(lambda: app_connections(gui, app) == 2, 'the watch connecting again')
     close_dialog(TROUBLE_TITLE, TROUBLE_INTRO)
     wait_for(lambda: app_connections(gui, app) == 1, 'the watch stopping with the dialog')
-    assert time.monotonic() - started < 4, 'the watch outlived its dialog'
+    assert time.monotonic() - pressed < 4.5, 'the watch outlived its dialog'
 
 
 def trouble_leads_out(gui):

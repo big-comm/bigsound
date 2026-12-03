@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,7 +24,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from lib import cache_root, denoisers, metrics, signals  # noqa: E402
+from lib import cache_root, denoisers, gtcrn_models, metrics, signals  # noqa: E402
 
 
 @dataclass
@@ -43,12 +42,7 @@ def _discover_models(cache: Path) -> list[ModelEntry]:
     may override the list through `--model name=path` flags."""
     out: list[ModelEntry] = []
 
-    # Sibling gtcrn-ladspa checkout. Override with $GTCRN_LADSPA_ROOT;
-    # defaults to a checkout adjacent to this repo.
-    gtcrn_root = (
-        Path(os.environ.get("GTCRN_LADSPA_ROOT", "../gtcrn-ladspa"))
-        / "stream/onnx_models"
-    )
+    gtcrn_root = gtcrn_models()
     for variant in ("gtcrn_simple.onnx", "gtcrn.onnx", "gtcrn_vctk.onnx"):
         p = gtcrn_root / variant
         if p.exists():
@@ -80,6 +74,11 @@ def _bench_one(
     backend: str,
 ) -> dict:
     """Run one model across all samples and aggregate the three axes."""
+    # DNSMOS builds its session once and keeps it: built here, it is no part
+    # of this model's growth, the first model's included. Without its model
+    # (setup.sh --skip-models) the scores are skipped, as score_pair does.
+    if dnsmos_path.exists():
+        metrics.dnsmos_scores(np.zeros(16000, dtype=np.float32), 16000, dnsmos_path)
     rss_before = _measure_memory_mb()
     runner = denoisers.load(entry.name, entry.onnx_path, backend=backend)
     runner.session()  # force load

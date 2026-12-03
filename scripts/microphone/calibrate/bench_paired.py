@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,7 +28,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from bench_models import _default_cache  # noqa: E402
-from lib import denoisers, metrics, signals  # noqa: E402
+from lib import denoisers, gtcrn_models, metrics, signals  # noqa: E402
 
 
 @dataclass
@@ -40,12 +39,7 @@ class ModelEntry:
 
 def _discover(cache: Path) -> list[ModelEntry]:
     out: list[ModelEntry] = []
-    # Sibling gtcrn-ladspa checkout. Override with $GTCRN_LADSPA_ROOT;
-    # defaults to a checkout adjacent to this repo.
-    gtcrn_root = (
-        Path(os.environ.get("GTCRN_LADSPA_ROOT", "../gtcrn-ladspa"))
-        / "stream/onnx_models"
-    )
+    gtcrn_root = gtcrn_models()
     for variant in ("gtcrn_simple.onnx", "gtcrn_vctk.onnx"):
         p = gtcrn_root / variant
         if p.exists():

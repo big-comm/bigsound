@@ -7,7 +7,9 @@ or `python -m unittest lib.test_metrics`.
 
 from __future__ import annotations
 
+import importlib.util
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -46,6 +48,14 @@ class GainSensitiveMetrics(unittest.TestCase):
         # A full-scale sine of amplitude 1e-3 has RMS 1e-3/√2 → −63 dBFS.
         self.assertAlmostEqual(pause, -63.0, delta=1.0)
 
+    def test_silent_reference_is_all_pause(self) -> None:
+        sr = 48000
+        ref = np.zeros(sr, dtype=np.float32)
+        proc = np.full(sr, 1e-3, dtype=np.float32)
+        gain, pause = metrics.speech_pause_levels(ref, proc, sr)
+        self.assertTrue(np.isnan(gain))
+        self.assertAlmostEqual(pause, -60.0, delta=0.1)
+
     def test_score_pair_exposes_the_new_keys(self) -> None:
         try:
             import pyloudnorm  # noqa: F401
@@ -54,7 +64,13 @@ class GainSensitiveMetrics(unittest.TestCase):
         sr = 48000
         ref = np.concatenate([_sine(sr), np.zeros(sr, dtype=np.float32)])
         proc = (0.5 * ref).astype(np.float32)
-        out = metrics.score_pair(ref, proc, sr)
+        # PESQ comes from requirements-extra.txt and says nothing of these
+        # keys: without it, a stand-in scores.
+        if importlib.util.find_spec("pesq") is not None:
+            out = metrics.score_pair(ref, proc, sr)
+        else:
+            with mock.patch.object(metrics, "pesq_wb", lambda *_: float("nan")):
+                out = metrics.score_pair(ref, proc, sr)
         for key in ("clip_pct", "sdr_db", "level_delta_db", "active_speech_gain_db", "pause_residual_db"):
             self.assertIn(key, out)
         self.assertAlmostEqual(out["level_delta_db"], -6.02, delta=0.2)

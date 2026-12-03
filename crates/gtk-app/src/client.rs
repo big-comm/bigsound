@@ -879,10 +879,8 @@ impl Client {
                 self.send(&window, Command::Chain(owner, sets));
             }
         }
-        if self.settled_now() && self.ui().closing.get() {
-            window.set_cursor_from_name(None);
-            window.close();
-        }
+        // A preview that ends with nothing left to write runs no `finish`.
+        self.when_settled();
     }
 
     /// The key of the output in use at the last reading, as `listening`
@@ -895,6 +893,12 @@ impl Client {
     /// The key of the output the hearing test made neutral, while it is.
     pub fn hearing_tested(&self) -> Option<String> {
         self.hearing_tested.borrow().clone()
+    }
+
+    /// The hearing test's correction is written: its write published the
+    /// tested output's entry from the files, so nothing is left to put back.
+    pub fn hearing_test_corrected(&self) {
+        self.hearing_tested.take();
     }
 
     /// Play the device in use through the hearing test's neutral chain
@@ -1033,15 +1037,24 @@ impl Client {
                 self.publish_entry();
             }
         }
-        if self.settled_now() {
-            self.unwritten.borrow_mut().clear();
-            for waker in self.settling.take() {
-                waker.wake();
-            }
-            if ui.closing.get() {
-                ui.window.set_cursor_from_name(None);
-                ui.window.close();
-            }
+        self.when_settled();
+    }
+
+    /// Once no write is waiting, running or being dragged: nothing is left
+    /// unwritten, the callers of [`Client::settled`] go on, and a window
+    /// closing closes.
+    fn when_settled(&self) {
+        if !self.settled_now() {
+            return;
+        }
+        self.unwritten.borrow_mut().clear();
+        for waker in self.settling.take() {
+            waker.wake();
+        }
+        let ui = self.ui();
+        if ui.closing.get() {
+            ui.window.set_cursor_from_name(None);
+            ui.window.close();
         }
     }
 

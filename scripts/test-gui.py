@@ -2786,10 +2786,21 @@ def set_text(name, text):
 
 
 def drag_bass(gui, work):
-    """Drag the bass slider, in Adjust to my taste, to 37: the mirror and
-    the speakers' Props follow at once, the files once it rests, with one
-    revision for the whole drag. Prints how long the last step took."""
+    """Drag the bass slider, in Adjust to my taste, to 37, while the
+    speakers play: the mirror and the speakers' Props follow at once, the
+    files once it rests, with one revision for the whole drag. Prints how
+    long the last step took."""
     wait_for(lambda: sensitive('Grave', 'slider'), 'the bass slider')
+    # A suspended output runs no graph, so it has no controls to follow.
+    tone = work / 'bass-tone.wav'
+    write_tone(tone)
+    player = gui.session.start(['pw-cat', '--playback', '-P', '{ application.name = "Grave" }', str(tone)],
+                               'bass-tone')
+
+    def speakers_bass():
+        speakers = next(o for o in gui.session.node_objects() if o['info']['props'].get('node.name') == SINK)
+        return routing.controls_of(speakers).get('bigbass:mix')
+    wait_for(lambda: speakers_bass() is not None, 'the speakers playing through their graph')
     start_revision = int(mirror(gui)[0].get('revision', 0))
     bass = accessible('Grave', 'slider').get_value_iface()
     for value in range(20, 37):
@@ -2799,12 +2810,10 @@ def drag_bass(gui, work):
     bass.set_current_value(37)
     wait_for(lambda: mirror(gui)[1]['params']['bigbass:mix'] == .37, 'the drag in the mirror', seconds=5)
     in_mirror = time.monotonic() - started
-    def live_bass():
-        speakers = next(o for o in gui.session.node_objects() if o['info']['props'].get('node.name') == SINK)
-        control = routing.controls_of(speakers).get('bigbass:mix')
-        return control is not None and abs(control - .37) < 1e-6
-    wait_for(live_bass, 'the drag in the speakers\' Props', seconds=5)
+    wait_for(lambda: abs((speakers_bass() or 0) - .37) < 1e-6, 'the drag in the speakers\' Props', seconds=5)
     in_props = time.monotonic() - started
+    player.terminate()
+    player.wait(timeout=5)
     wait_for(lambda: files(work)['speakers'].get('changes', {}).get('bigbass:mix') == .37, 'the drag in the files')
     assert int(mirror(gui)[0]['revision']) == start_revision + 1, ('one write for the drag', mirror(gui)[0])
     assert float(gui.cli('get', 'bigbass:mix')) == .37

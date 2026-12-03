@@ -41,6 +41,7 @@ Requires pipewire, pipewire-pulse, wireplumber, pactl, pw-cli/pw-link/
 pw-dump/pw-cat and dbus-run-session. No physical device is touched.
 """
 import array
+import itertools
 import json
 import math
 import os
@@ -155,10 +156,14 @@ def voice_signal(seconds):
 
 
 def floor_and_voice(samples):
-    """The floor (lower quartile) and the voice (90th percentile) of the 100 ms
-    levels of `samples`, in dBFS."""
-    frames = [samples[i:i + 4800] for i in range(0, len(samples) - 4800, 4800)]
-    levels = sorted(10 * math.log10(max(sum(x * x for x in frame) / len(frame), 1e-20)) for frame in frames)
+    """The floor (lower quartile) and the voice (90th percentile) of the levels
+    of `samples` over 100 ms windows every 10 ms, in dBFS. A window every 10 ms
+    reads the voice's 250 ms envelope at any phase, so the voice level does not
+    depend on where the recording started."""
+    window, hop = RATE // 10, RATE // 100
+    energy = array.array('d', itertools.accumulate((x * x for x in samples), initial=0.0))
+    levels = sorted(10 * math.log10(max((energy[i + window] - energy[i]) / window, 1e-20))
+                    for i in range(0, len(samples) - window + 1, hop))
     return levels[len(levels) // 4], levels[len(levels) * 9 // 10]
 
 
@@ -1309,6 +1314,17 @@ def multi_scenario(m):
     print(f'ok - both outputs receive the stream (interface monitor {level:.1f} dBFS, tone at {TONE_DB} dBFS)')
     assert m.targets('routed-app') == {LAPTOP}, m.targets('routed-app')
     print('ok - a program sent to the laptop on purpose stays on the laptop alone')
+    # WirePlumber's own precedence: target.node in the metadata sends a stream
+    # too, and -1 there clears the target the stream was sent to. A program of
+    # its own: WirePlumber restores the target it remembers for pw-cat's streams.
+    m.start(['pw-cat', '--playback', '--properties', '{ node.name = node-app application.name = node-test }',
+             str(m.tone)], 'node-app')
+    wait_for(lambda: m.targets('node-app') == {LAPTOP, INTERFACE}, 'a program with no target plays on both')
+    m.run('pw-metadata', str(m.nodes()['node-app']), 'target.node', str(m.nodes()[LAPTOP]))
+    wait_for(lambda: m.targets('node-app') == {LAPTOP}, 'a program sent by target.node stays on the laptop')
+    m.run('pw-metadata', '--', str(m.nodes()['routed-app']), 'target.object', '-1', 'Spa:Id')
+    wait_for(lambda: m.targets('routed-app') == {LAPTOP, INTERFACE}, 'a cleared target plays on both')
+    print('ok - target.node sends a program on purpose, and -1 clears a target')
 
     loads = converter_graph_loads(m)
     m.cli('outputs', 'sync', '20')

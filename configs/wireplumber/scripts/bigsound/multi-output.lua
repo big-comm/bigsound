@@ -28,6 +28,7 @@
 -- loses a delay left from before.
 
 log = Log.open_topic ("s-bigsound-multi")
+cutils = require ("common-utils")
 
 local ENTRY = "multi-output"
 -- The order above processing.lua's GRAPH_KEY (see there).
@@ -103,16 +104,24 @@ local function default_sink_name (source)
   return type (parsed) == "table" and type (parsed.name) == "string" and parsed.name or nil
 end
 
--- Whether stream `node` was sent somewhere on purpose.
+-- Whether stream `node` was sent somewhere on purpose, with the one target
+-- WirePlumber's find-defined-target picks: the default metadata's
+-- `target.object`, else its `target.node`, over the stream's own
+-- `target.object`, else `node.target`, unless streams may not be moved or
+-- this one may not; "-1" in the metadata clears a target the stream names.
 local function targeted (source, node)
+  local props = node.properties
+  local target = props ["target.object"] or props ["node.target"]
   local default = metadata (source, "default")
-  local told = default and default:find (node ["bound-id"], "target.object")
-  for _, target in ipairs { told, node.properties ["target.object"], node.properties ["node.target"] } do
-    if target ~= nil and target ~= "" and target ~= "-1" then
-      return true
+  if default and Settings.get_boolean ("linking.allow-moving-streams")
+      and not cutils.parseBool (props ["node.dont-move"]) then
+    local id = node ["bound-id"]
+    local chosen = default:find (id, "target.object") or default:find (id, "target.node")
+    if chosen ~= nil then
+      target = chosen
     end
   end
-  return false
+  return target ~= nil and target ~= "" and target ~= "-1"
 end
 
 local function linked (source, from, into)
@@ -356,9 +365,17 @@ changed ("default", {
   EventInterest {
     Constraint { "event.type", "=", "metadata-changed" },
     Constraint { "metadata.name", "=", "default" },
-    Constraint { "event.subject.key", "c", "default.audio.sink", "target.object" },
+    Constraint { "event.subject.key", "c", "default.audio.sink", "target.object", "target.node" },
   },
 })
+
+-- Whether streams may move decides which targets count.
+Settings.subscribe ("linking.allow-moving-streams", function ()
+  local source = Plugin.find ("standard-event-source")
+  if source ~= nil then
+    resync (source)
+  end
+end)
 
 -- A stream linked, moved or gone; a sink or its ports coming or going.
 changed ("graph", {
