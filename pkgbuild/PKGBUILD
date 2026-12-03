@@ -58,6 +58,9 @@ makedepends=(
 pkgver=$(date +%y.%m.%d)
 pkgrel=$(date +%H%M)
 arch=('x86_64')
+# libspa-sys compiles C wrappers with the makepkg CFLAGS; with LTO they hold
+# only GCC bytecode, which the lld that links Rust cannot read.
+options=('!lto')
 license=('GPL-3.0-or-later' 'Apache-2.0' 'MIT')
 url="https://github.com/big-comm/${pkgname}"
 source=("git+${url}.git")
