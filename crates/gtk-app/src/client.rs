@@ -895,6 +895,12 @@ impl Client {
         self.hearing_tested.borrow().clone()
     }
 
+    /// The hearing test's correction is written: its write published the
+    /// tested output's entry from the files, so nothing is left to put back.
+    pub fn hearing_test_corrected(&self) {
+        self.hearing_tested.take();
+    }
+
     /// Play the device in use through the hearing test's neutral chain
     /// (see [`Reading::hearing_test_entry`]), or with `false` as its files
     /// hold it again: its entry, written into the mirror. Any change of the

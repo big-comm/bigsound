@@ -479,7 +479,10 @@ impl HearingTest {
                 return;
             };
             match done {
-                Ok(()) => crate::announce(&test.start, &tr("Adjusted to your hearing")),
+                Ok(()) => {
+                    client.hearing_test_corrected();
+                    crate::announce(&test.start, &tr("Adjusted to your hearing"));
+                }
                 Err(error) => {
                     test.restore();
                     crate::show_error(
