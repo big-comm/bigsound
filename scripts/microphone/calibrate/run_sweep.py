@@ -209,6 +209,7 @@ def _write_markdown(rows: list[dict], dest: Path) -> None:
             vals = [e.get(k, float("nan")) for e in entries]
             vals = [v for v in vals if not np.isnan(v)]
             agg[k] = float(np.mean(vals)) if vals else float("nan")
+        agg["samples"] = len(entries)
         summary.append((configuration_label, agg))
     summary.sort(key=lambda kv: -kv[1].get("dnsmos_ovrl", float("nan")))
 
@@ -216,16 +217,19 @@ def _write_markdown(rows: list[dict], dest: Path) -> None:
         "# Calibration report",
         "",
         f"Configurations evaluated: {len(by_cfg)}",
-        f"Samples per config: {len(next(iter(by_cfg.values())))}",
         "",
-        "Ranked by DNSMOS OVRL (mean across samples). Higher = better.",
+        "Ranked by DNSMOS OVRL (mean across samples). Higher = better. A configuration",
+        "that failed on a sample is averaged over the samples it finished.",
         "",
-        "| config | OVRL | SIG | BAK | LUFS | crest dB | sub-80 dB | 2-4 kHz dB |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|",
+        "| config | samples | OVRL | SIG | BAK | LUFS | crest dB | sub-80 dB | 2-4 kHz dB |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for configuration_label, agg in summary:
+        # A `|` in the label would end the cell, code span or not.
+        shown = configuration_label.replace("|", "\\|")
         lines.append(
-            f"| `{configuration_label}` "
+            f"| `{shown}` "
+            f"| {agg['samples']} "
             f"| {agg['dnsmos_ovrl']:.2f} "
             f"| {agg['dnsmos_sig']:.2f} "
             f"| {agg['dnsmos_bak']:.2f} "

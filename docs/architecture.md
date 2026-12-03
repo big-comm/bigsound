@@ -432,17 +432,25 @@ The noise filter runs inside the converter of each microphone, like the
 chain on the outputs. `processing.lua` acts while the `microphone` key of
 `bigsound-devices` is `1`. Each ALSA microphone receives the `voice` graph
 of the `bigsound.capture-graphs` section for the chosen noise model, with
-VoxLock after it for Only my voice (on a
-mono microphone; on a stereo one, both channels are summed, filtered once
-and copied back). It carries the whole chain of the microphone app: noise
-model, Only my voice, equalizer, BigDeEsser (which compresses only the 5 to 9 kHz band of
-the S hiss), and BigLoud as compressor and limiter. The two high-pass
-filters and PipeWire's own `noisegate`, which the graph shares with the
-Clearer voice filter, stay open on the microphone. Then come the controls
-of the microphone's `capture.<key>` entry, with the key built like that of
-the outputs, or of the `capture` entry, which applies to every microphone
-without an entry of its own. Each setting of the app reaches the graph as a
-control, without reloading it.
+VoxLock after it for Only my voice (on a mono microphone; on a stereo one,
+both channels are summed, filtered once and copied back). It carries the
+whole chain of the microphone app: noise model, Only my voice, equalizer,
+BigDeEsser (which compresses only the 5 to 9 kHz band of the S hiss), and
+BigLoud as compressor and limiter. The two high-pass filters and PipeWire's
+own `noisegate`, which the graph shares with the Clearer voice filter, stay
+open on the microphone. Then come the controls of the microphone's
+`capture.<key>` entry, with the key built like that of the outputs, or of
+the `capture` entry, which applies to every microphone without an entry of
+its own. Each setting of the app reaches the graph as a control, without
+reloading it. The noise models and VoxLock load as `<label>_deferred` of
+their packages: each runs on a worker thread of its own, so a model late
+under load delays the voice instead of cutting the audio: the worker plays
+silence only while its delay grows, keeps that delay while the load returns,
+and gives it back in quiet stretches once it has kept up for 5 s. Under a
+load that leaves too little CPU for long, short gaps remain, and VoxLock
+rests its separator, letting other voices through, until its worker catches
+up. Fault marks and the canary name them by the plain label, which their
+fault files hold.
 
 The microphone app writes these keys. `pipeline::capture` of
 `biglinux-microphone` builds them from `settings.json`, and
@@ -526,20 +534,27 @@ the `bigsound` metadata, what each microphone has.
 
 **Only my voice** (`only-my-voice`, `noise_reduction.only_my_voice`) is a
 switch of a microphone's chain, apart from the noise filter: the
-`voxlock_native_raw` plugin of the optional `voxlock-native` package, which
-keeps one person's voice and removes the other voices. It does not remove
-the noise. With the noise filter on, it runs after it: the
-`dfn3-voxlock` and `dpdfnet-voxlock` graphs of `bigsound.capture-graphs`
-put VoxLock between the denoiser and the gate. With the filter off, the
+`voxlock_native_raw_deferred` plugin of the optional `voxlock-native`
+package, which keeps one person's voice and removes the other voices. It
+does not remove the noise. With the noise filter on, it runs after it: the
+`dfn3-voxlock` and `dpdfnet-voxlock` graphs of `bigsound.capture-graphs` put
+VoxLock between the denoiser and the gate. With the filter off, the
 `voxlock` graph puts it in the denoiser's place. Its `Raw` input takes the
-microphone as it arrives, the mixdown of a stereo one; the plugin's voice
-gate listens there, lowers the pauses and lets the network rest. After a
-denoiser, `Raw lead` is the denoiser's delay without its gate (DFN3 1919
-samples, DPDFNet 2880) and VoxLock runs the gate the person chose for the
-model in the denoiser's place, whose own gate stays off: its look-ahead
-would add to the delay, where VoxLock's 36 ms already cover it. The plugin
-has no attenuation limit, so the intensity (`mic-intensity`) reaches the
-denoiser alone. The programs' **Clearer voice** filter has no such switch.
+microphone, the mixdown of a stereo one: as it arrives when VoxLock runs
+alone, and after a denoiser the denoiser's `(delayed)` copy of its input,
+delayed by the worker's queue as the denoiser's output is, so it leads that
+output by the model's delay. Right after the worker's delay changes (the
+worker fell behind, or caught up in a pause) the gate looks one lead across
+the change, which its 320 ms hold bridges in the middle of speech. The
+plugin's voice gate listens there, lowers the pauses and lets the network
+rest. After a denoiser, `Raw lead` is the denoiser's delay without its gate
+(DFN3 1919 samples, DPDFNet 2880) and VoxLock runs the gate the person chose
+for the model in the denoiser's place, whose own gate stays off: its
+look-ahead would add to the delay, where `Raw lead` and VoxLock's own 36 ms
+already give the 66 ms (3168 samples) the voice gate waits to decide. The
+plugin has no attenuation limit, so the intensity (`mic-intensity`) reaches
+the denoiser alone. The programs' **Clearer voice** filter has no such
+switch.
 
 The voice lives in `~/.local/share/voxlock-native/voice.f32` (raw f32,
 16 kHz, mono, 3 to 30 s), which the plugin reads when an instance starts.

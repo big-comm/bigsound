@@ -60,7 +60,7 @@ python scripts/microphone/calibrate/run_sweep.py \
     --gtcrn-model path/to/gtcrn-ladspa/ladspa/models/gtcrn_dns3_simple.onnx
 ```
 
-Output: `<cache>/calibration/reports/report.{csv,md}`. Report ranks
+Output: `${XDG_CACHE_HOME:-~/.cache}/biglinux-microphone/calibration/reports/report.{csv,md}`. Report ranks
 configurations by DNSMOS OVRL across every sample found.
 
 ## What it covers / what it doesn't

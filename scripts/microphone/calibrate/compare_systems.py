@@ -33,7 +33,7 @@ import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from lib import cache_root, denoisers, metrics, shipped
+from lib import cache_root, denoisers, metrics, onnx_path, shipped
 
 CACHE = cache_root()
 DATASET = CACHE / "datasets/voicebank_demand"
@@ -75,13 +75,7 @@ def enhance(system: dict, noisy: np.ndarray, sr: int) -> tuple[np.ndarray, float
         # creation and its warm-up dwarf a single clip's inference.
         runner = system.get("_runner")
         if runner is None:
-            # onnx paths are machine-agnostic: relative ones resolve under the
-            # calibrate cache models dir (same convention as DATASET/DNSMOS_MODEL),
-            # so systems.toml carries no developer-specific absolute paths.
-            onnx = Path(system["onnx"]).expanduser()
-            if not onnx.is_absolute():
-                onnx = CACHE / onnx
-            runner = system["_runner"] = denoisers.load(system["onnx_name"], onnx)
+            runner = system["_runner"] = denoisers.load(system["onnx_name"], onnx_path(system))
         return runner.run(noisy, sr)
     raise SystemExit(f"{system['id']}: unknown kind {system['kind']!r}")
 
@@ -137,10 +131,11 @@ def main() -> int:
             m["rtf"] = dt / audio_dur if audio_dur > 0 else float("nan")
             row = {"system": name, "file": noisy_path.name, "dataset": args.dataset, **m}
             per_file.append(row)
-            rows.append(row)
 
+        # A system skipped part way leaves no partial rows to average.
         if not per_file:
             continue
+        rows.extend(per_file)
         agg = {
             k: float(np.nanmean([r[k] for r in per_file]))
             for k in ("pesq_wb", "estoi", "si_sdri_db", "dnsmos_ovrl", "delay_ms", "rtf")

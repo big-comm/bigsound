@@ -7,6 +7,9 @@ depends=(
     'pipewire>=1:1.6.10'
     'wireplumber>=0.5.18'
     'pipewire-pulse'
+    # Real-time priority for PipeWire's audio threads and the denoisers'
+    # workers where the account has no realtime limits.
+    'rtkit'
     'gtk4>=1:4.24'
     'libadwaita>=1:1.10'
     'glibc'
@@ -21,13 +24,14 @@ depends=(
     'systemd'
     'libpipewire'
     # speech-enhancement-native ships the microphone filter's denoisers and
-    # the echo canceler. The voice gate needs the plugins with port 19.
-    'deepfilternet3-native>=26.10.06'
-    'dpdfnet-native'
-    'gtcrn-aec-native'
+    # the echo canceler. The graphs load their `<label>_deferred` plugins and
+    # take VoxLock's Raw from the denoisers' `Input (delayed)` port.
+    'deepfilternet3-native>=26.12.02-1654'
+    'dpdfnet-native>=26.12.02-1654'
+    'gtcrn-aec-native>=26.12.02-1654'
 )
 optdepends=(
-    'voxlock-native: Only my voice, which keeps the recorded voice of its owner and removes other voices from the microphone'
+    'voxlock-native>=26.12.02-1654: Only my voice, which keeps the recorded voice of its owner and removes other voices from the microphone'
     'pipewire-jack: replace JACK with PipeWire-JACK for compatibility'
     'inotify-tools: the Plasma applet follows at once a change made in BigSound or on the command line'
     'plasma-workspace: Plasma 6 system tray applet'
@@ -38,7 +42,9 @@ optdepends=(
 )
 # The microphone filter shipped on its own until it came into BigSound.
 provides=('biglinux-noise-reduction-pipewire' 'biglinux-microphone')
-conflicts=('biglinux-noise-reduction-pipewire' 'biglinux-microphone')
+# pacman does not enforce an optional dependency's version, and an older
+# VoxLock has no `voxlock_native_raw_deferred` for the graphs to load.
+conflicts=('biglinux-noise-reduction-pipewire' 'biglinux-microphone' 'voxlock-native<26.12.02-1654')
 replaces=('biglinux-noise-reduction-pipewire' 'biglinux-microphone')
 makedepends=(
     'rust'
