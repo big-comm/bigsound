@@ -190,7 +190,7 @@ fn runs_jamesdsp(pid: u32) -> bool {
 /// Remove the `jamesdsp` package through pamac's review; once it is gone,
 /// stop JamesDSP and its start at login.
 fn remove_jamesdsp(window: &adw::ApplicationWindow) {
-    let running: Vec<_> = packaged_jamesdsp().collect();
+    let mut running: Vec<_> = packaged_jamesdsp().collect();
     let argv = [PAMAC_INSTALLER, "--remove", "jamesdsp"].map(std::ffi::OsStr::new);
     let pamac = match gio::Subprocess::newv(&argv, gio::SubprocessFlags::NONE) {
         Ok(pamac) => pamac,
@@ -204,10 +204,13 @@ fn remove_jamesdsp(window: &adw::ApplicationWindow) {
     let window = window.downgrade();
     glib::spawn_future_local(async move {
         let _held = held;
-        // pamac says itself why a removal failed or was cancelled.
-        if pamac.wait_future().await.is_err() || !pamac.is_successful() {
+        // pamac says itself why a removal failed or was cancelled, and its exit
+        // status does not tell a cancelled review from an applied one.
+        if pamac.wait_future().await.is_err() || installed("jamesdsp").await {
             return;
         }
+        // A JamesDSP started again during the review runs the deleted executable.
+        running.extend(packaged_jamesdsp());
         let mut failures = Vec::new();
         for process in &running {
             match big_os_kit::pidfd::send_signal(process.as_fd(), libc::SIGTERM) {
@@ -233,6 +236,17 @@ fn remove_jamesdsp(window: &adw::ApplicationWindow) {
             None => eprintln!("bigsound-app: after removing JamesDSP: {detail}"),
         }
     });
+}
+
+/// Whether pacman lists `package` as installed; also when pacman cannot
+/// answer, so nothing is stopped on a guess.
+async fn installed(package: &str) -> bool {
+    let argv = ["pacman", "-Q", package].map(std::ffi::OsStr::new);
+    let flags = gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE;
+    let Ok(pacman) = gio::Subprocess::newv(&argv, flags) else {
+        return true;
+    };
+    pacman.wait_future().await.is_err() || pacman.is_successful()
 }
 
 #[cfg(test)]

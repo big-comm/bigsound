@@ -3115,16 +3115,19 @@ def other_effects(gui, work, launch):
 
 
 def remove_jamesdsp(gui, work, launch):
-    """The packaged JamesDSP running: Remove JamesDSP asks pamac, a stand-in
-    that agrees, then stops JamesDSP and its start at login. Returns the
-    captures; the window it opened is closed."""
+    """The packaged JamesDSP running: Remove JamesDSP asks pamac, through a
+    stand-in. While pacman, also a stand-in, still lists the package (a
+    cancelled review), JamesDSP and its start at login stay; once it lists
+    it no more, both go. Returns the captures; the window it opened is
+    closed."""
     session = gui.session
     tools = work / 'pamac-stand-in'
     tools.mkdir()
-    asked = work / 'pamac-asked'
-    stand_in = tools / 'pamac-installer'
-    stand_in.write_text(f'#!/bin/sh\necho "$@" > {asked}\n')
-    stand_in.chmod(0o755)
+    asked, removed = work / 'pamac-asked', work / 'jamesdsp-removed'
+    (tools / 'pamac-installer').write_text(f'#!/bin/sh\necho "$@" > {asked}.new && mv {asked}.new {asked}\n')
+    (tools / 'pacman').write_text(f'#!/bin/sh\ntest "$*" = "-Q jamesdsp" && test ! -e {removed}\n')
+    for stand_in in tools.iterdir():
+        stand_in.chmod(0o755)
     path = session.env['PATH']
     session.env['PATH'] = str(tools) + os.pathsep + path
     autostart = work / 'config/autostart/jdsp-gui.desktop'
@@ -3135,21 +3138,32 @@ def remove_jamesdsp(gui, work, launch):
     home.mkdir()
     jamesdsp = session.start([JAMESDSP, '--tray'], 'jamesdsp', env=dict(session.env, HOME=str(home)))
     wait_for(lambda: 'jamesdsp_sink' in gui.run(['pactl', 'list', 'short', 'sinks']), 'JamesDSP\'s output', seconds=30)
-    app = launch()
     heading = 'JamesDSP está em execução'
-    wait_for(lambda: accessible(heading, 'label'), heading)
-    captures = [gui.shot('other-effects-removable')]
-    # The window stops every JamesDSP of this user: only the test's may run.
-    running = subprocess.run(['pgrep', '-x', 'jamesdsp'], capture_output=True, text=True, check=False).stdout
-    assert running.split() == [str(jamesdsp.pid)], f'another JamesDSP runs: {running}'
-    answer_alert(heading, 'Remover JamesDSP')
-    wait_for(lambda: asked.is_file() and asked.read_text().split() == ['--remove', 'jamesdsp'], 'pamac asked to remove it')
-    jamesdsp.wait(timeout=10)
-    wait_for(lambda: not autostart.exists(), 'JamesDSP\'s start at login removed')
+    captures = []
+    for cancelled in (True, False):
+        if not cancelled:
+            removed.touch()
+        app = launch()
+        wait_for(lambda: accessible(heading, 'label'), heading)
+        if cancelled:
+            captures.append(gui.shot('other-effects-removable'))
+        # The window stops every JamesDSP of this user: only the test's may run.
+        running = subprocess.run(['pgrep', '-x', 'jamesdsp'], capture_output=True, text=True, check=False).stdout
+        assert running.split() == [str(jamesdsp.pid)], f'another JamesDSP runs: {running}'
+        asked.unlink(missing_ok=True)
+        answer_alert(heading, 'Remover JamesDSP')
+        wait_for(lambda: asked.is_file() and asked.read_text().split() == ['--remove', 'jamesdsp'], 'pamac asked to remove it')
+        if cancelled:
+            time.sleep(2)
+            assert jamesdsp.poll() is None and autostart.exists(), 'JamesDSP stopped though pacman still lists it'
+        else:
+            jamesdsp.wait(timeout=10)
+            wait_for(lambda: not autostart.exists(), 'JamesDSP\'s start at login removed')
+        app.terminate()
+        app.wait(timeout=10)
     session.env['PATH'] = path
-    app.terminate()
-    app.wait(timeout=10)
-    print('ok - Remove JamesDSP asks pamac, then stops JamesDSP and its start at login', flush=True)
+    print('ok - Remove JamesDSP asks pamac, and stops JamesDSP and its start at login only once pacman '
+          'no longer lists it', flush=True)
     return captures
 
 
