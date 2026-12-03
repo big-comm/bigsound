@@ -204,14 +204,18 @@ def speech_pause_levels(
         return float("nan"), float("nan")
     r = r[: n * frame]
     p = p[: n * frame]
-    frame_rms = np.sqrt(np.mean(r.reshape(n, frame).astype(np.float64) ** 2, axis=1) + 1e-20)
-    speech_frames = frame_rms >= frame_rms.max() * 10.0 ** (-gate_db / 20.0)
-    speech = np.repeat(speech_frames, frame)
-
     def rms_db_sel(x: np.ndarray, mask: np.ndarray) -> float:
         if not mask.any():
             return float("nan")
         return 20.0 * float(np.log10(np.sqrt(np.mean(x[mask].astype(np.float64) ** 2)) + 1e-12))
+
+    frame_rms = np.sqrt(np.mean(r.reshape(n, frame).astype(np.float64) ** 2, axis=1))
+    # A silent reference has no speech for the relative gate to find: it is
+    # all pause.
+    if frame_rms.max() <= 1e-10:
+        return float("nan"), rms_db_sel(p, np.ones(p.size, dtype=bool))
+    speech_frames = frame_rms >= frame_rms.max() * 10.0 ** (-gate_db / 20.0)
+    speech = np.repeat(speech_frames, frame)
 
     speech_gain = rms_db_sel(p, speech) - rms_db_sel(r, speech)
     pause_residual = rms_db_sel(p, ~speech)
@@ -230,11 +234,18 @@ def dnsmos_scores(processed: np.ndarray, sr: int, model_path: Path) -> dict[str,
     here, and a whole comparison run came back with NaN in the column
     that was supposed to answer the question.
     """
+    missing = {"dnsmos_sig": float("nan"), "dnsmos_bak": float("nan"), "dnsmos_ovrl": float("nan")}
     try:
         from . import dnsmos as dm
     except ImportError:
-        return {"dnsmos_sig": float("nan"), "dnsmos_bak": float("nan"), "dnsmos_ovrl": float("nan")}
-    return dm.score_batch(processed, sr, model_path).as_dict()
+        return missing
+    try:
+        return dm.score_batch(processed, sr, model_path).as_dict()
+    except ModuleNotFoundError as error:
+        # The runtime is imported only when the first session is built.
+        if error.name != "onnxruntime":
+            raise
+        return missing
 
 
 # ── Aggregator ──────────────────────────────────────────────────────

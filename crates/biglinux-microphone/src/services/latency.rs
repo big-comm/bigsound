@@ -16,6 +16,7 @@ use serde::Serialize;
 use big_os_kit::subprocess::{BigSubprocessOutputMode, BigSubprocessSpec};
 
 use crate::config::{AppSettings, NoiseModel};
+use crate::pipeline::capture::Missing;
 use crate::services::pipewire::graph_snapshot;
 
 /// One accountable contribution to the delay.
@@ -175,9 +176,7 @@ fn quantum(graph: &[serde_json::Value], microphone: &str) -> (u32, bool) {
 /// the echo canceler's while BigSound's script tells it is loaded.
 #[must_use]
 pub fn report(settings: &AppSettings, model: Option<NoiseModel>) -> Report {
-    // Only my voice plays while VoxLock lacks nothing.
-    let mut settings = settings.clone();
-    settings.noise_reduction.only_my_voice &= crate::services::voice_print::missing().is_none();
+    let missing = crate::services::voice_print::missing();
     let graph = graph_snapshot().unwrap_or_default();
     let microphone = crate::services::microphone::selected_source_name(&graph).unwrap_or_default();
     let canceler_loaded = bigsound_core::sound::read_runtime(crate::services::mirror::IDENTITY)
@@ -188,7 +187,8 @@ pub fn report(settings: &AppSettings, model: Option<NoiseModel>) -> Report {
         })
         .is_some_and(|told| told.loaded);
     build_report(
-        &settings,
+        settings,
+        missing,
         model,
         quantum(&graph, &microphone),
         realized_quantum(&microphone),
@@ -246,15 +246,37 @@ fn push_model_stages(stages: &mut Vec<Stage>, model: NoiseModel, voice_gate: boo
     }
 }
 
+/// The starting delay of a plugin that runs its model on a worker thread
+/// (`<label>_deferred`): one host block of `quantum_frames`, the least the
+/// plugin runs on and 10 ms for its computing, `own_ms` together.
+fn worker_stage(quantum_frames: u32, own_ms: f64) -> Stage {
+    Stage {
+        stage: "worker-thread",
+        ms: frames_to_ms(quantum_frames) + own_ms,
+        measured: false,
+        source: "the plugin's worker thread at its start: one assumed period, the least it runs on and 10 ms; it grows while the worker is behind",
+        frames: None,
+    }
+}
+
+/// What a denoiser's worker adds to a period: speech-enhancement-native's
+/// `Pacing::PER_BLOCK` least run of one `WORK_BLOCK`, 10 ms, and one more.
+const DENOISER_WORKER_MS: f64 = 20.0;
+/// What VoxLock's worker adds to a period: its `LEAST_BLOCKS`, 40 ms, and one
+/// more `WORK_BLOCK`.
+const VOXLOCK_WORKER_MS: f64 = 50.0;
+
 fn build_report(
     settings: &AppSettings,
+    missing: Option<Missing>,
     requested_model: Option<NoiseModel>,
     observation: (u32, bool),
     realized: Option<u32>,
     canceler_loaded: bool,
 ) -> Report {
     let effective = settings.runtime_settings();
-    let include_ai = requested_model.is_some() || crate::pipeline::ai_node_in_mic_chain(&effective);
+    let include_ai = requested_model.is_some()
+        || crate::pipeline::capture::denoiser_in_graph(&effective, missing);
     let model = requested_model.unwrap_or(effective.noise_reduction.model);
     let (requested_frames, running) = observation;
     let quantum_frames = realized.unwrap_or(requested_frames);
@@ -271,13 +293,16 @@ fn build_report(
     }
 
     // VoxLock after the denoiser runs the denoiser's voice gate in its place.
-    let only_my_voice = !effective.mic_bypass && effective.noise_reduction.only_my_voice;
+    // Only my voice plays while VoxLock lacks nothing.
+    let only_my_voice =
+        !effective.mic_bypass && effective.noise_reduction.only_my_voice && missing.is_none();
     if include_ai {
         push_model_stages(
             &mut stages,
             model,
             !only_my_voice && effective.noise_reduction.voice_gate_for(model),
         );
+        stages.push(worker_stage(quantum_frames, DENOISER_WORKER_MS));
     }
     if only_my_voice {
         stages.push(Stage {
@@ -287,6 +312,7 @@ fn build_report(
             source: "native VoxLock plugin, 1725 samples declared on its latency port at 48 kHz; live build not verified",
             frames: None,
         });
+        stages.push(worker_stage(quantum_frames, VOXLOCK_WORKER_MS));
     }
     Report {
         total_ms: (stages.iter().map(|stage| stage.ms).sum::<f64>() * 10.0).round() / 10.0,
@@ -312,6 +338,7 @@ mod tests {
     fn report(settings: &AppSettings, model: Option<NoiseModel>) -> Report {
         build_report(
             settings,
+            None,
             model,
             (
                 frames_of(crate::pipeline::AEC_NODE_LATENCY).unwrap_or(DEFAULT_QUANTUM),
@@ -460,7 +487,7 @@ mod provenance_tests {
             mic_bypass: true,
             ..Default::default()
         };
-        let report = build_report(&settings, None, (960, true), Some(512), true);
+        let report = build_report(&settings, None, None, (960, true), Some(512), true);
         assert!(
             report
                 .stages
@@ -472,7 +499,14 @@ mod provenance_tests {
     fn filtered_path_buffers_capture_period() {
         // The filter runs inside the microphone's converter, in the cycle
         // that captures: no node of its own holds another period.
-        let report = build_report(&AppSettings::default(), None, (960, true), Some(512), true);
+        let report = build_report(
+            &AppSettings::default(),
+            None,
+            None,
+            (960, true),
+            Some(512),
+            true,
+        );
         let buffers: Vec<_> = report
             .stages
             .iter()
@@ -486,36 +520,92 @@ mod provenance_tests {
     #[test]
     fn echo_stage_follows_the_canceler_told() {
         for loaded in [true, false] {
-            let report = build_report(&AppSettings::default(), None, (960, true), None, loaded);
+            let report = build_report(
+                &AppSettings::default(),
+                None,
+                None,
+                (960, true),
+                None,
+                loaded,
+            );
             let charged = report.stages.iter().any(|s| s.stage == "echo-cancel");
             assert_eq!(charged, loaded);
         }
     }
     /// Only my voice adds VoxLock's delay after the denoiser's, whose voice
-    /// gate it runs without a hold of its own, and alone only its own.
+    /// gate it runs without a hold of its own, and alone only its own; each
+    /// adds its worker thread's.
     #[test]
     fn only_my_voice_adds_voxlock() {
         let mut settings = AppSettings::default();
         settings.noise_reduction.only_my_voice = true;
         let stages = |settings: &AppSettings| -> Vec<(&str, f64)> {
-            build_report(settings, None, (960, true), None, false)
+            build_report(settings, None, None, (960, true), None, false)
                 .stages
                 .iter()
                 .map(|stage| (stage.stage, stage.ms))
                 .collect()
         };
+        // A worker thread starts a period of 960 frames and 20 ms late, VoxLock's 50.
         assert_eq!(
             stages(&settings),
             [
                 ("capture-buffer", 20.0),
                 ("denoiser", 1919.0 / 48.0),
-                ("only-my-voice", 1725.0 / 48.0)
+                ("worker-thread", 40.0),
+                ("only-my-voice", 1725.0 / 48.0),
+                ("worker-thread", 70.0)
             ]
         );
         settings.noise_reduction.enabled = false;
         assert_eq!(
             stages(&settings),
-            [("capture-buffer", 20.0), ("only-my-voice", 1725.0 / 48.0)]
+            [
+                ("capture-buffer", 20.0),
+                ("only-my-voice", 1725.0 / 48.0),
+                ("worker-thread", 70.0)
+            ]
+        );
+    }
+    /// With noise reduction off, the equalizer alone still loads the graph,
+    /// whose denoiser passes the input through as late, on its worker.
+    #[test]
+    fn idle_denoiser_still_delays() {
+        let mut settings = AppSettings::default();
+        settings.noise_reduction.enabled = false;
+        settings.compressor.enabled = true;
+        let report = build_report(&settings, None, None, (960, true), None, false);
+        let stages: Vec<_> = report.stages.iter().map(|s| s.stage).collect();
+        assert!(
+            stages.contains(&"denoiser") && stages.contains(&"worker-thread"),
+            "{stages:?}"
+        );
+        settings.compressor.enabled = false;
+        let report = build_report(&settings, None, None, (960, true), None, false);
+        assert!(report.stages.iter().all(|s| s.stage == "capture-buffer"));
+    }
+    /// Only my voice alone while VoxLock is missing plays the denoiser's
+    /// graph instead, at 0 dB with noise reduction off and its voice gate
+    /// built at a depth nobody hears.
+    #[test]
+    fn missing_voxlock_estimates_denoiser() {
+        let mut settings = AppSettings::default();
+        settings.noise_reduction.enabled = false;
+        settings.noise_reduction.only_my_voice = true;
+        let stages = |missing| -> Vec<&str> {
+            build_report(&settings, missing, None, (960, true), None, false)
+                .stages
+                .iter()
+                .map(|s| s.stage)
+                .collect()
+        };
+        assert_eq!(
+            stages(Some(Missing::Plugin)),
+            ["capture-buffer", "denoiser", "voice-gate", "worker-thread"]
+        );
+        assert_eq!(
+            stages(None),
+            ["capture-buffer", "only-my-voice", "worker-thread"]
         );
     }
     #[test]
@@ -524,7 +614,14 @@ mod provenance_tests {
             mic_bypass: true,
             ..Default::default()
         };
-        let report = build_report(&settings, Some(NoiseModel::Dfn3), (960, false), None, true);
+        let report = build_report(
+            &settings,
+            None,
+            Some(NoiseModel::Dfn3),
+            (960, false),
+            None,
+            true,
+        );
         assert!(report.stages.iter().any(|s| s.stage == "denoiser"));
         assert!(report.stages.iter().all(|s| !s.measured));
     }

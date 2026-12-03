@@ -74,7 +74,9 @@ fetch() {
         return 0
     fi
     printf '  fetch: %s\n' "$url"
-    curl -fL --retry 3 --retry-delay 2 -o "$dest.partial" "$url"
+    # `fetch … || …` turns errexit off in here: a failed download returns
+    # before its partial file can be taken for the real one.
+    curl -fL --retry 3 --retry-delay 2 -o "$dest.partial" "$url" || return
     mv "$dest.partial" "$dest"
 }
 

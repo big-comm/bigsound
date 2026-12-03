@@ -44,13 +44,13 @@ jobs:
       - name: Install BigLinux's noise filters
         # The microphone graphs load the denoisers and the echo canceler of
         # speech-enhancement-native, which BigLinux ships and Arch does not;
-        # its packages are signed by this key.
+        # its packages are signed by keys that biglinux-keyring trusts.
         run: |
-          key=0AA022108998AA79A5C4997C45EC44879815E2A6
+          keys=(0AA022108998AA79A5C4997C45EC44879815E2A6 F7EB9C2849EFFEFF05789738047C6A782618D2CA)
           # The image carries no local key to sign another with.
           pacman-key --init
-          pacman-key --keyserver hkps://keyserver.ubuntu.com --recv-keys "$key"
-          pacman-key --lsign-key "$key"
+          pacman-key --keyserver hkps://keyserver.ubuntu.com --recv-keys "${keys[@]}"
+          for key in "${keys[@]}"; do pacman-key --lsign-key "$key"; done
           cat >> /etc/pacman.conf <<'EOF'
 
           [biglinux-stable]

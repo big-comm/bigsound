@@ -25,7 +25,7 @@ import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from lib import cache_root, denoisers
+from lib import cache_root, denoisers, onnx_path
 
 HERE = Path(__file__).resolve().parent
 CACHE = cache_root()
@@ -46,13 +46,14 @@ def ladspa_cpu(s: dict) -> dict:
 
 
 def onnx_cpu(s: dict) -> dict:
-    runner = denoisers.load(s["onnx_name"], Path(s["onnx"]))
-    warm, sr = sf.read(CLIPS[0], dtype="float32")
-    runner.run(warm, sr)  # warm the session out of the measurement
+    runner = denoisers.load(s["onnx_name"], onnx_path(s))
+    # Decoded before the measurement, which is the inference alone, as the
+    # LADSPA bench's.
+    clips = [sf.read(clip, dtype="float32") for clip in CLIPS]
+    runner.run(*clips[0])  # warm the session out of the measurement
     before = resource.getrusage(resource.RUSAGE_SELF)
     audio = 0.0
-    for clip in CLIPS:
-        x, sr = sf.read(clip, dtype="float32")
+    for x, sr in clips:
         runner.run(x, sr)
         audio += x.size / sr
     after = resource.getrusage(resource.RUSAGE_SELF)

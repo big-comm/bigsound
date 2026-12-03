@@ -188,7 +188,7 @@ fn bigsound_package_replaces_the_microphone_packages() {
     assert!(pkgbuild.contains("pkgname=bigsound"));
     for declaration in [
         "provides=('biglinux-noise-reduction-pipewire' 'biglinux-microphone')",
-        "conflicts=('biglinux-noise-reduction-pipewire' 'biglinux-microphone')",
+        "conflicts=('biglinux-noise-reduction-pipewire' 'biglinux-microphone'",
         "replaces=('biglinux-noise-reduction-pipewire' 'biglinux-microphone')",
     ] {
         assert!(pkgbuild.contains(declaration), "missing {declaration}");

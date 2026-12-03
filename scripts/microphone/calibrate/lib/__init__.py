@@ -22,7 +22,24 @@ def cache_root() -> Path:
     unconditionally, so with `XDG_CACHE_HOME` set it reported the dataset
     missing right after `setup.sh` had downloaded it.
     """
+    # An empty XDG_CACHE_HOME counts as unset, as the specification and
+    # `setup.sh` read it.
     return (
-        Path(os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache")))
+        Path(os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache"))
         / "biglinux-microphone/calibration"
     )
+
+
+def onnx_path(system: dict) -> Path:
+    """The ONNX model of `system`: `systems.toml` holds paths relative to the
+    cache, so it carries no developer's absolute paths; an absolute one is
+    kept."""
+    onnx = Path(system["onnx"]).expanduser()
+    return onnx if onnx.is_absolute() else cache_root() / onnx
+
+
+def gtcrn_models() -> Path:
+    """The ONNX models of a gtcrn-ladspa checkout: `$GTCRN_LADSPA_ROOT`, else
+    the checkout beside this repository, wherever the script runs from."""
+    root = os.environ.get("GTCRN_LADSPA_ROOT") or Path(__file__).resolve().parents[5] / "gtcrn-ladspa"
+    return Path(root) / "stream/onnx_models"

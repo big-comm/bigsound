@@ -68,7 +68,7 @@ again, and the sound pauses for a moment, as when you change the head
 model. `depth 1` (Soft) sets the natural voicing at 30°, `depth 2`
 (Natural) the separated voicing at 47° and `depth 3` (Intense) the intense
 voicing at 47°. Each keeps the height and, if the amount was at 0, sets it
-to 1.
+to 0.5 (50 %).
 
 ```sh
 bigsound set bighrtf:amount 0.5

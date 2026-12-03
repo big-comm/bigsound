@@ -191,18 +191,40 @@ fn try_again(identity: Identity, conn: &zbus::Connection, shown: &AtomicU32) -> 
         redact::warn(&format!("removing the fault marks: {e}"));
         return false;
     }
-    // Forgotten only once it is withdrawn: one still on screen keeps its id,
-    // so its signals are still heard and the process waits for it.
+    // Forgotten only once the server holds it no more: one still on screen
+    // keeps its id, so its signals are still heard and the process waits for
+    // it.
     let id = shown.load(Ordering::Acquire);
     if id != 0 {
-        match zbus::block_on(close(conn, id)) {
-            Ok(()) => {
-                let _ = shown.compare_exchange(id, 0, Ordering::AcqRel, Ordering::Acquire);
+        let forget = match zbus::block_on(close(conn, id)) {
+            Ok(()) => true,
+            Err(e) => {
+                redact::warn(&format!("withdrawing the failure notification: {e}"));
+                gone(&e)
             }
-            Err(e) => redact::warn(&format!("withdrawing the failure notification: {e}")),
+        };
+        if forget {
+            let _ = shown.compare_exchange(id, 0, Ordering::AcqRel, Ordering::Acquire);
         }
     }
     true
+}
+
+/// Whether a `CloseNotification` that failed with `e` leaves no notification
+/// behind: the server's own error for an id it does not hold, or the bus's
+/// for a server gone. A call the bus refused or left unanswered may leave it
+/// on screen; a server that leaves its name ends it in `follow_notification`.
+fn gone(e: &zbus::Error) -> bool {
+    match e {
+        zbus::Error::MethodError(..) => true,
+        zbus::Error::FDO(e) => matches!(
+            **e,
+            zbus::fdo::Error::Failed(_)
+                | zbus::fdo::Error::ServiceUnknown(_)
+                | zbus::fdo::Error::NameHasNoOwner(_)
+        ),
+        _ => false,
+    }
 }
 
 /// Mark each of `labels` the mirror does not mark: a reset made from the
@@ -403,13 +425,40 @@ async fn follow_notification(
     events: &mpsc::Sender<Event>,
 ) -> zbus::Result<()> {
     use futures_core::Stream;
+    use std::pin::Pin;
+    use std::task::Poll;
     let bus = zbus::fdo::DBusProxy::new(conn).await?;
     let mut signals = server_signals(conn).await?;
+    let mut owners = bus
+        .receive_name_owner_changed_with_args(&[(0, SERVER)])
+        .await?;
+    enum Next {
+        Owner,
+        Signal(zbus::Result<zbus::Message>),
+    }
     let mut token: Option<String> = None;
-    while let Some(signal) =
-        std::future::poll_fn(|cx| std::pin::Pin::new(&mut signals).poll_next(cx)).await
-    {
-        let signal = signal?;
+    loop {
+        let next = std::future::poll_fn(|cx| {
+            if let Poll::Ready(change) = Pin::new(&mut owners).poll_next(cx) {
+                return Poll::Ready(change.map(|_| Next::Owner));
+            }
+            Pin::new(&mut signals)
+                .poll_next(cx)
+                .map(|signal| signal.map(Next::Signal))
+        })
+        .await;
+        let signal = match next {
+            None => break,
+            Some(Next::Signal(signal)) => signal?,
+            // A server that leaves the name takes its notifications with
+            // it, and sends no signal for them.
+            Some(Next::Owner) => {
+                if shown.swap(0, Ordering::AcqRel) != 0 {
+                    let _ = events.send(Event::Closed);
+                }
+                continue;
+            }
+        };
         // A signal sent to this process alone passes the bus's match on
         // the sender: only the server that owns the name now counts.
         let server = bus.get_name_owner(SERVER.try_into()?).await.ok();
@@ -504,6 +553,38 @@ mod tests {
         for (failed, newly) in steps {
             assert_eq!(told.newly(&modules(failed)), modules(newly), "{failed:?}");
         }
+    }
+
+    /// A close the server answered with an error, or the bus for a server
+    /// gone, leaves nothing to wait for; one the bus refused or left
+    /// unanswered may.
+    #[test]
+    fn failed_close_forgets_only_answered() {
+        let call = zbus::Message::method_call(SERVER_PATH, "CloseNotification")
+            .destination(SERVER)
+            .build(&1_u32)
+            .unwrap();
+        let reply = |name: &str| -> zbus::Error {
+            zbus::Message::error(&call.header(), name)
+                .build(&())
+                .unwrap()
+                .into()
+        };
+        let cases = [
+            ("org.freedesktop.Notifications.Error.Unknown", true),
+            ("org.freedesktop.DBus.Error.Failed", true),
+            ("org.freedesktop.DBus.Error.ServiceUnknown", true),
+            ("org.freedesktop.DBus.Error.NameHasNoOwner", true),
+            ("org.freedesktop.DBus.Error.NoReply", false),
+            ("org.freedesktop.DBus.Error.AccessDenied", false),
+            ("org.freedesktop.DBus.Error.Timeout", false),
+            ("org.freedesktop.DBus.Error.TimedOut", false),
+        ];
+        for (name, forgotten) in cases {
+            assert_eq!(gone(&reply(name)), forgotten, "{name}");
+        }
+        let io = zbus::Error::InputOutput(std::sync::Arc::new(std::io::Error::other("reset")));
+        assert!(!gone(&io));
     }
 
     /// The server's signal `member` from `sender` about notification `id`:

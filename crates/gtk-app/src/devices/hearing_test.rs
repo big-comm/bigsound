@@ -468,22 +468,38 @@ impl HearingTest {
             return;
         };
         let test = Rc::downgrade(self);
+        let tested = client.hearing_run();
         glib::spawn_future_local(async move {
             // The write publishes the output's entry from the files, the new
             // correction in it, which ends the neutral chain; a refused one
-            // leaves it, so the files' entry plays again.
+            // leaves it, so the files' entry plays again. The client's state
+            // follows even when the output's row went meanwhile.
             let command =
                 Command::Correct(client.hearing_tested(), Correction::Hearing(Some(hearing)));
             let done = client.call(vec![command]).await;
-            let Some(test) = test.upgrade() else {
-                return;
+            let restored = match &done {
+                Ok(()) => {
+                    client.hearing_test_corrected(tested);
+                    Ok(())
+                }
+                Err(_) if client.hearing_run() == tested => client.hearing_test_chain(false),
+                Err(_) => Ok(()),
+            };
+            // Said over Start, or over the window once the output's row is
+            // gone.
+            let test = test.upgrade();
+            let place: gtk::Widget = match &test {
+                Some(test) => test.start.clone().upcast(),
+                None => client.ui().window.clone().upcast(),
             };
             match done {
-                Ok(()) => crate::announce(&test.start, &tr("Adjusted to your hearing")),
+                Ok(()) => crate::announce(&place, &tr("Adjusted to your hearing")),
                 Err(error) => {
-                    test.restore();
+                    if let Err(refused) = restored {
+                        put_back_refused(&place, refused);
+                    }
                     crate::show_error(
-                        &test.start,
+                        &place,
                         &tr("Could not apply the change"),
                         &crate::cause(&error),
                     );
@@ -520,11 +536,17 @@ impl HearingTest {
         if let Some(client) = self.client.upgrade()
             && let Err(error) = client.hearing_test_chain(false)
         {
-            crate::show_error(
-                &self.start,
-                &tr("Could not put the output back after the hearing test"),
-                &crate::cause(&error.into()),
-            );
+            put_back_refused(&self.start, error);
         }
     }
+}
+
+/// Say over `widget` that the output tested could not be put back, for
+/// `error`: it may keep the test's neutral chain.
+fn put_back_refused(widget: &impl IsA<gtk::Widget>, error: bigsound_core::Error) {
+    crate::show_error(
+        widget,
+        &tr("Could not put the output back after the hearing test"),
+        &crate::cause(&error.into()),
+    );
 }
