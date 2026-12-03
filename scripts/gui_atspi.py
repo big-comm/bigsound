@@ -63,13 +63,17 @@ def accessible(name, role, showing=True):
     return next(accessibles(name, role, showing), None)
 
 
+def actionable(name, role, showing=True):
+    """The element named `name` that takes an action, or None. An
+    AdwSwitchRow and its switch share a name; the switch is the one with
+    the action."""
+    return next((node for node in accessibles(name, role, showing)
+                 if node.get_action_iface() and node.get_action_iface().get_n_actions()), None)
+
+
 def press(name, role, showing=True):
-    """Act on the element as a screen reader does. An AdwSwitchRow and its
-    switch share a name; the switch is the one with the action."""
-    def actionable():
-        return next((node for node in accessibles(name, role, showing)
-                     if node.get_action_iface() and node.get_action_iface().get_n_actions()), None)
-    node = wait_for(actionable, name)
+    """Act on the element as a screen reader does."""
+    node = wait_for(lambda: actionable(name, role, showing), name)
     assert node.get_action_iface().do_action(0), name
 
 
