@@ -13,6 +13,7 @@ msgstr ""
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:53
 msgid "The change is saved, but the microphones do not follow it yet."
 msgstr ""
+"Die Änderung ist gespeichert, aber die Mikrofone übernehmen sie noch nicht."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:54
 msgid ""
@@ -24,11 +25,10 @@ msgstr ""
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:72
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:89
-#, fuzzy
 msgid "Could not read the microphone status. Open settings for details."
 msgstr ""
-"Der Audiostatus konnte nicht gelesen werden. Öffnen Sie die Einstellungen, "
-"um die Verbindung zu prüfen."
+"Der Mikrofonstatus konnte nicht gelesen werden. Öffnen Sie die "
+"Einstellungen, um Details zu sehen."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:123
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:146
@@ -59,7 +59,7 @@ msgstr "Ausschalten pausiert die Effekte, ohne Ihre Einstellungen zu löschen."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:155
 msgid "Cleans your voice for calls and recordings"
-msgstr "Säubert Ihre Stimme für Anrufe und Aufnahmen"
+msgstr "Bereinigt Ihre Stimme für Anrufe und Aufnahmen"
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:160
 msgid "Sound you hear"
@@ -68,14 +68,14 @@ msgstr "Ton, den Sie hören"
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:166
 msgid "Choose the programs and browser tabs to clean in BigSound."
 msgstr ""
-"Wählen Sie in BigSound die Programme und Browser-Tabs, die gesäubert werden "
+"Wählen Sie in BigSound die Programme und Browser-Tabs, die bereinigt werden "
 "sollen."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:167
 msgid "Install BigSound to choose the programs and browser tabs to clean."
 msgstr ""
 "Installieren Sie BigSound, um die Programme und Browser-Tabs zu wählen, die "
-"gesäubert werden sollen."
+"bereinigt werden sollen."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:174
 msgid "Open settings…"
@@ -83,4 +83,4 @@ msgstr "Einstellungen öffnen…"
 
 #: ../crates/biglinux-microphone/src/pipeline/voice_filter.rs:44
 msgid "Voice cleanup (BigLinux)"
-msgstr "Stimmreinigung (BigLinux)"
+msgstr "Stimmbereinigung (BigLinux)"

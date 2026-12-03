@@ -8,12 +8,11 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=3; plural=n==1 ? 0 : (n==0 || (n%100 > 0 && n%100 < "
-"20)) ? 1 : 2;\n"
+"Plural-Forms: nplurals=3; plural=n==1 ? 0 : (n==0 || (n%100 > 0 && n%100 < 20)) ? 1 : 2;\n"
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:53
 msgid "The change is saved, but the microphones do not follow it yet."
-msgstr ""
+msgstr "Modificarea este salvată, dar microfoanele nu o urmează încă."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:54
 msgid ""
@@ -25,11 +24,10 @@ msgstr ""
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:72
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:89
-#, fuzzy
 msgid "Could not read the microphone status. Open settings for details."
 msgstr ""
-"Starea sunetului nu a putut fi citită. Deschideți setările pentru a verifica "
-"conexiunea."
+"Starea microfonului nu a putut fi citită. Deschideți setările pentru "
+"detalii."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:123
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:146

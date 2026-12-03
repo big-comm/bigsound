@@ -12,7 +12,7 @@ msgstr ""
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:53
 msgid "The change is saved, but the microphones do not follow it yet."
-msgstr ""
+msgstr "Промяната е запазена, но микрофоните още не я следват."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:54
 msgid ""
@@ -24,11 +24,10 @@ msgstr ""
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:72
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:89
-#, fuzzy
 msgid "Could not read the microphone status. Open settings for details."
 msgstr ""
-"Не може да се прочете състоянието на звука. Отворете настройките, за да "
-"проверите връзката."
+"Състоянието на микрофона не може да бъде прочетено. Отворете настройките за "
+"подробности."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:123
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:146
@@ -45,7 +44,7 @@ msgstr "Отваряне на контролите на звуковите фи�
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:133
 msgid "Filter noise"
-msgstr "Филтър на шума"
+msgstr "Филтриране на шума"
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:140
 msgid "Some audio filters are not ready. Open settings to check them."

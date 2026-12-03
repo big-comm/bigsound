@@ -12,21 +12,21 @@ msgstr ""
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:53
 msgid "The change is saved, but the microphones do not follow it yet."
-msgstr ""
+msgstr "Muutos on tallennettu, mutta mikrofonit eivät vielä noudata sitä."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:54
 msgid ""
 "The change could not be applied. Your previous choices have been kept where "
 "possible. Open settings for details."
 msgstr ""
-"Muutosta ei voitu ottaa käyttöön. Aiemmat valintasi säilytettiin, kun se oli "
-"mahdollista. Avaa asetukset nähdäksesi tiedot."
+"Muutosta ei voitu ottaa käyttöön. Aiemmat valintasi säilytettiin, kun se oli"
+" mahdollista. Avaa asetukset nähdäksesi tiedot."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:72
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:89
-#, fuzzy
 msgid "Could not read the microphone status. Open settings for details."
-msgstr "Äänen tilaa ei voitu lukea. Tarkista yhteys avaamalla asetukset."
+msgstr ""
+"Mikrofonin tilaa ei voitu lukea. Avaa asetukset, niin näet lisätietoja."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:123
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:146
@@ -77,4 +77,4 @@ msgstr "Avaa asetukset…"
 
 #: ../crates/biglinux-microphone/src/pipeline/voice_filter.rs:44
 msgid "Voice cleanup (BigLinux)"
-msgstr "Äänen puhdistus (BigLinux)"
+msgstr "Puheen puhdistus (BigLinux)"
