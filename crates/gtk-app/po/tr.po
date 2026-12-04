@@ -1216,7 +1216,7 @@ msgid "What plays"
 msgstr "Çalınan ses"
 
 msgid "Clearer voice"
-msgstr "Daha net konuşma"
+msgstr "Konuşma netliği"
 
 msgid "Quality"
 msgstr "Kalite"
@@ -1293,10 +1293,10 @@ msgid "Play {program}"
 msgstr "Oynat: {program}"
 
 msgid "Clearer voice in {program}"
-msgstr "{program} içinde daha net konuşma"
+msgstr "{program} içinde konuşma netliği"
 
 msgid "Turn on the clearer voice every time in every tab of {program}"
-msgstr "{program} programının her sekmesinde daha net konuşmayı her zaman aç"
+msgstr "{program} programının her sekmesinde konuşma netliğini her zaman aç"
 
 msgid "Clears the voice in every tab of {program}, now and next time"
 msgstr ""
@@ -1304,7 +1304,7 @@ msgstr ""
 "netleştirir"
 
 msgid "Turn on the clearer voice every time in {program}"
-msgstr "{program} içinde daha net konuşmayı her zaman aç"
+msgstr "{program} içinde konuşma netliğini her zaman aç"
 
 msgid "None"
 msgstr "Hiçbiri"
@@ -1572,7 +1572,7 @@ msgid "Join both sides"
 msgstr "İki tarafı birleştir"
 
 msgid "With the clearer voice, it plays on the device in use"
-msgstr "Daha net konuşmayla, kullanımdaki aygıtta çalar"
+msgstr "Konuşma netliği açıkken kullanımdaki aygıtta çalar"
 
 msgid "Do you record or stream with this device?"
 msgstr "Bu aygıtla kayıt ya da canlı yayın yapıyor musunuz?"
@@ -2422,7 +2422,7 @@ msgid_plural "Correction for {name} applied · {count} filters"
 msgstr[0] "{name} için düzeltme uygulandı · {count} filtre"
 
 msgid "Correct my headphones"
-msgstr "Kulaklığımı düzelt"
+msgstr "Kulaklığıma göre ayarla"
 
 msgid "Remove the correction"
 msgstr "Düzeltmeyi kaldır"
@@ -2436,8 +2436,7 @@ msgstr "Değiştir…"
 msgid ""
 "Original sound plays no correction; choose another optimization to use one"
 msgstr ""
-"“Özgün ses” düzeltme çalmaz; düzeltme kullanmak için başka bir optimizasyon "
-"seçin"
+"“Özgün ses” düzeltme uygulamaz; kullanmak için başka bir optimizasyon seçin"
 
 msgid "Import a headphone correction for {device}"
 msgstr "{device} için bir kulaklık düzeltmesi içe aktar"
@@ -2849,8 +2848,8 @@ msgid ""
 "Each side's volume, connector, sync with the picture, formats, and the "
 "corrections of headphones and hearing"
 msgstr ""
-"Her tarafın ses düzeyi, bağlantı noktası, görüntüyle eşitleme, biçimler ve "
-"kulaklık ile işitme düzeltmeleri"
+"Her tarafın ses düzeyi, bağlantı noktası, görüntüyle eşitleme, biçimler, "
+"kulaklık düzeltmesi ve işitme ayarı"
 
 msgid "More options"
 msgstr "Diğer seçenekler"
@@ -3639,40 +3638,78 @@ msgid "Enhance the sound of your speakers and headphones"
 msgstr "Hoparlörlerinizin ve kulaklıklarınızın sesini iyileştirin"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "BigSound improves the sound of the speakers or headphones chosen in the system sound menu and cleans the microphone: richer bass on small speakers, clearer treble, a wider or more natural stereo image, steadier playback, and a voice without background noise or echo before any program records it. Each kind of output device gets a profile tuned for it when you switch to it."
-msgstr "BigSound, sistem ses menüsünde seçilen hoparlörlerin ya da kulaklıkların sesini iyileştirir ve mikrofonu temizler: küçük hoparlörlerde daha zengin bas, daha net tizler, daha geniş ya da daha doğal bir stereo görüntü, daha dengeli bir çalma ve herhangi bir program kaydetmeden önce arka plan gürültüsünden ve yankıdan arındırılmış bir ses. Her çıkış aygıtı türü, ona geçtiğinizde kendisi için ayarlanmış bir profil alır."
+msgid ""
+"BigSound improves the sound of the speakers or headphones chosen in the "
+"system sound menu and cleans the microphone: richer bass on small speakers, "
+"clearer treble, a wider or more natural stereo image, steadier playback, and"
+" a voice without background noise or echo before any program records it. "
+"Each kind of output device gets a profile tuned for it when you switch to "
+"it."
+msgstr ""
+"BigSound, sistem ses menüsünde seçilen hoparlörlerin ya da kulaklıkların "
+"sesini iyileştirir ve mikrofonu temizler: küçük hoparlörlerde daha zengin "
+"bas, daha net tizler, daha geniş ya da daha doğal bir stereo görüntü, daha "
+"dengeli bir çalma ve herhangi bir program kaydetmeden önce arka plan "
+"gürültüsünden ve yankıdan arındırılmış bir ses. Her çıkış aygıtı türü, ona "
+"geçtiğinizde kendisi için ayarlanmış bir profil alır."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
 msgid "Features:"
 msgstr "Özellikler:"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "A home page that says whether the sound works and offers the fix when it does not"
-msgstr "Sesin çalışıp çalışmadığını söyleyen ve çalışmadığında çözümü sunan bir ana sayfa"
+msgid ""
+"A home page that says whether the sound works and offers the fix when it "
+"does not"
+msgstr ""
+"Sesin çalışıp çalışmadığını söyleyen ve çalışmadığında çözümü sunan bir ana "
+"sayfa"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Psychoacoustic bass, a treble exciter, stereo widening, headphone crossfeed and HRTF spatialization"
-msgstr "Psikoakustik bas, tiz uyarıcı (exciter), stereo genişletme, kulaklık çapraz beslemesi ve HRTF uzamsallaştırma"
+msgid ""
+"Psychoacoustic bass, a treble exciter, stereo widening, headphone crossfeed "
+"and HRTF spatialization"
+msgstr ""
+"Psikoakustik bas, tiz uyarıcı (exciter), stereo genişletme, kulaklık çapraz "
+"beslemesi ve HRTF uzamsallaştırma"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "A six-band equalizer, headphone correction and a compressor with a true-peak limiter"
-msgstr "Altı bantlı ekolayzır, kulaklık düzeltmesi ve gerçek tepe sınırlayıcılı bir kompresör"
+msgid ""
+"A six-band equalizer, headphone correction and a compressor with a true-peak"
+" limiter"
+msgstr ""
+"Altı bantlı ekolayzır, kulaklık düzeltmesi ve gerçek tepe sınırlayıcılı bir "
+"kompresör"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "An automatic profile for laptop speakers, headphones, Bluetooth, TV and desktop speakers, or one you choose per device, and presets of your own"
-msgstr "Dizüstü hoparlörleri, kulaklıklar, Bluetooth, TV ve masaüstü hoparlörleri için otomatik profil ya da her aygıt için sizin seçtiğiniz bir profil ve kendi profilleriniz"
+msgid ""
+"An automatic profile for laptop speakers, headphones, Bluetooth, TV and "
+"desktop speakers, or one you choose per device, and presets of your own"
+msgstr ""
+"Dizüstü hoparlörleri, kulaklıklar, Bluetooth, TV ve masaüstü hoparlörleri "
+"için otomatik profil ya da her aygıt için sizin seçtiğiniz bir profil ve "
+"kendi profilleriniz"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Microphone noise removal and echo cancellation, and an optional filter that lets through only your recorded voice"
-msgstr "Mikrofon gürültü giderme ve yankı giderme, ayrıca yalnızca kaydedilmiş sesinizin geçmesine izin veren isteğe bağlı bir filtre"
+msgid ""
+"Microphone noise removal and echo cancellation, and an optional filter that "
+"lets through only your recorded voice"
+msgstr ""
+"Mikrofon gürültü giderme ve yankı giderme, ayrıca yalnızca kaydedilmiş "
+"sesinizin geçmesine izin veren isteğe bağlı bir filtre"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
 msgid "Volume, output and voice cleanup for each program and browser tab"
-msgstr "Her program ve tarayıcı sekmesi için ses düzeyi, çıkış ve konuşma temizleme"
+msgstr ""
+"Her program ve tarayıcı sekmesi için ses düzeyi, çıkış ve konuşma temizleme"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "A symptom guide and a summary without personal data to paste into an AI assistant"
-msgstr "Belirti rehberi ve bir yapay zekâ asistanına yapıştırmak için kişisel veri içermeyen bir özet"
+msgid ""
+"A symptom guide and a summary without personal data to paste into an AI "
+"assistant"
+msgstr ""
+"Belirti rehberi ve bir yapay zekâ asistanına yapıştırmak için kişisel veri "
+"içermeyen bir özet"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
 msgid "Whether the sound works, with the output and the microphone in use"
@@ -3687,37 +3724,108 @@ msgid "Speaking: the microphone, its noise removal and echo cancellation"
 msgstr "Konuşma: mikrofon, gürültü giderme ve yankı giderme"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Programs playing and recording, each with its volume, device and voice highlighting"
-msgstr "Ses çalan ve kaydeden programlar, her biri ses düzeyi, aygıtı ve konuşmayı öne çıkarma ile"
+msgid ""
+"Programs playing and recording, each with its volume, device and voice "
+"highlighting"
+msgstr ""
+"Ses çalan ve kaydeden programlar, her biri ses düzeyi, aygıtı ve konuşmayı "
+"öne çıkarma ile"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "A new window and a new icon, and no service of its own: WirePlumber loads the processing into each output."
-msgstr "Yeni bir pencere ve yeni bir simge; ayrı bir hizmet yok: WirePlumber işlemeyi her çıkışa yükler."
+msgid ""
+"A new window and a new icon, and no service of its own: WirePlumber loads "
+"the processing into each output."
+msgstr ""
+"Yeni bir pencere ve yeni bir simge; ayrı bir hizmet yok: WirePlumber "
+"işlemeyi her çıkışa yükler."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Pages for listening, speaking, programs and devices, with a status card that says why there is no sound and how to fix it."
-msgstr "Dinleme, konuşma, programlar ve aygıtlar için sayfalar ve sesin neden gelmediğini ve nasıl düzeltileceğini söyleyen bir durum kartı."
+msgid ""
+"Pages for listening, speaking, programs and devices, with a status card that"
+" says why there is no sound and how to fix it."
+msgstr ""
+"Dinleme, konuşma, programlar ve aygıtlar için sayfalar ve sesin neden "
+"gelmediğini ve nasıl düzeltileceğini söyleyen bir durum kartı."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Natural depth places the sound in front while keeping each side in its place; it is the default."
-msgstr "“Doğal” derinlik, her tarafı kendi yerinde tutarak sesi önünüze yerleştirir; varsayılan budur."
+msgid ""
+"Natural depth places the sound in front while keeping each side in its "
+"place; it is the default."
+msgstr ""
+"“Doğal” derinlik, her tarafı kendi yerinde tutarak sesi önünüze yerleştirir;"
+" varsayılan budur."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Each microphone runs its own filters: noise reduction, a voice print that keeps only your voice, a de-esser and echo cancellation."
-msgstr "Her mikrofon kendi filtrelerini çalıştırır: gürültü giderme, yalnızca sizin sesinizi tutan bir ses izi, bir de-esser ve yankı giderme."
+msgid ""
+"Each microphone runs its own filters: noise reduction, a voice print that "
+"keeps only your voice, a de-esser and echo cancellation."
+msgstr ""
+"Her mikrofon kendi filtrelerini çalıştırır: gürültü giderme, yalnızca sizin "
+"sesinizi tutan bir ses izi, bir de-esser ve yankı giderme."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Headphone correction adjusted to each ear, or imported from an Equalizer APO file."
-msgstr "Her kulağa göre ayarlanmış ya da bir Equalizer APO dosyasından içe aktarılmış kulaklık düzeltmesi."
+msgid ""
+"Headphone correction adjusted to each ear, or imported from an Equalizer APO"
+" file."
+msgstr ""
+"Her kulağa göre ayarlanmış ya da bir Equalizer APO dosyasından içe "
+"aktarılmış kulaklık düzeltmesi."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Head models loaded from SOFA files, and sound played on several outputs at once."
-msgstr "SOFA dosyalarından yüklenen kafa ölçümleri ve aynı anda birden çok çıkışta çalınan ses."
+msgid ""
+"Head models loaded from SOFA files, and sound played on several outputs at "
+"once."
+msgstr ""
+"SOFA dosyalarından yüklenen kafa ölçümleri ve aynı anda birden çok çıkışta "
+"çalınan ses."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "A support report in plain words, with fixes and a text ready for an AI assistant."
-msgstr "Sade bir dille yazılmış, çözümler ve bir yapay zekâ asistanı için hazır bir metin içeren destek raporu."
+msgid ""
+"A support report in plain words, with fixes and a text ready for an AI "
+"assistant."
+msgstr ""
+"Sade bir dille yazılmış, çözümler ve bir yapay zekâ asistanı için hazır bir "
+"metin içeren destek raporu."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Processing follows the system when it switches outputs, and the daemon starts at login and on demand."
-msgstr "Sistem çıkış değiştirdiğinde işleme de onu izler; arka plan süreci oturum açılışında ve gerektiğinde başlar."
+msgid ""
+"Processing follows the system when it switches outputs, and the daemon "
+"starts at login and on demand."
+msgstr ""
+"Sistem çıkış değiştirdiğinde işleme de onu izler; arka plan süreci oturum "
+"açılışında ve gerektiğinde başlar."
+
+#. Times: a number followed by the multiplication sign, as in 1.5×
+#, rust-format
+msgid "{value}×"
+msgstr "{value}×"
+
+#. Decibels after a number
+#, rust-format
+msgid "{value} dB"
+msgstr "{value} dB"
+
+#. Hertz after a number
+#, rust-format
+msgid "{value} Hz"
+msgstr "{value} Hz"
+
+#. Kilohertz after a number
+#, rust-format
+msgid "{value} kHz"
+msgstr "{value} kHz"
+
+#. Milliseconds after a number
+#, rust-format
+msgid "{value} ms"
+msgstr "{value} ms"
+
+#. Percent after a number
+#, rust-format
+msgid "{value}%"
+msgstr "%{value}"
+
+#. Toggle button that plays the microphone back into the headphones
+msgctxt "hear yourself"
+msgid "Listen"
+msgstr "Dinle"

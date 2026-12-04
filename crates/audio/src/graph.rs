@@ -1108,15 +1108,15 @@ impl Graph {
         }
     }
 
-    /// The labels along `path` joined by arrows, unlabeled nodes left out.
+    /// The labels along `path` joined by `arrow`, unlabeled nodes left out.
     #[must_use]
-    pub fn path_in_words(&self, path: &[GlobalId]) -> String {
+    pub fn path_in_words(&self, path: &[GlobalId], arrow: &str) -> String {
         path.iter()
             .filter_map(|id| self.node(*id))
             .map(|node| node.label.as_str())
             .filter(|label| !label.is_empty())
             .collect::<Vec<_>>()
-            .join(" → ")
+            .join(arrow)
     }
 }
 

@@ -3226,3 +3226,38 @@ msgstr "Um relatório para o suporte em palavras simples, com soluções e um te
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
 msgid "Processing follows the system when it switches outputs, and the daemon starts at login and on demand."
 msgstr "O processamento acompanha o sistema quando ele troca de saída, e o processo em segundo plano inicia no login e quando é preciso."
+
+#. Times: a number followed by the multiplication sign, as in 1.5×
+#, rust-format
+msgid "{value}×"
+msgstr "{value}×"
+
+#. Decibels after a number
+#, rust-format
+msgid "{value} dB"
+msgstr "{value} dB"
+
+#. Hertz after a number
+#, rust-format
+msgid "{value} Hz"
+msgstr "{value} Hz"
+
+#. Kilohertz after a number
+#, rust-format
+msgid "{value} kHz"
+msgstr "{value} kHz"
+
+#. Milliseconds after a number
+#, rust-format
+msgid "{value} ms"
+msgstr "{value} ms"
+
+#. Percent after a number
+#, rust-format
+msgid "{value}%"
+msgstr "{value}%"
+
+#. Toggle button that plays the microphone back into the headphones
+msgctxt "hear yourself"
+msgid "Listen"
+msgstr "Ouvir"

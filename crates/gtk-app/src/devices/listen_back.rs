@@ -63,7 +63,7 @@ impl ListenBack {
 
     /// The same button as "Listen", for a row that says the rest.
     pub(crate) fn short_button() -> Rc<Self> {
-        Self::button_saying(tr("Listen"))
+        Self::button_saying(gettextrs::pgettext("hear yourself", "Listen"))
     }
 
     fn button_saying(off: String) -> Rc<Self> {

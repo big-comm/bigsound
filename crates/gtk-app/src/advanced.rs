@@ -16,20 +16,17 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
-/// The six bands: parameter, frequency, and what an edge band also changes.
-const BANDS: [(&str, &str, &str); 6] = [
-    (
-        "bigeq:low",
-        "100 Hz",
-        n("Also changes everything below 100 Hz"),
-    ),
-    ("bigeq:300", "300 Hz", ""),
-    ("bigeq:1k", "1 kHz", ""),
-    ("bigeq:3k", "3 kHz", ""),
-    ("bigeq:6k", "6 kHz", ""),
+/// The six bands: parameter, frequency in Hz, and what an edge band also
+/// changes.
+const BANDS: [(&str, u32, &str); 6] = [
+    ("bigeq:low", 100, n("Also changes everything below 100 Hz")),
+    ("bigeq:300", 300, ""),
+    ("bigeq:1k", 1000, ""),
+    ("bigeq:3k", 3000, ""),
+    ("bigeq:6k", 6000, ""),
     (
         "bigeq:high",
-        "12 kHz",
+        12000,
         n("Also changes everything above 12 kHz"),
     ),
 ];
@@ -562,11 +559,12 @@ fn band_grid(controls: &Controls) -> (gtk::Grid, Vec<Rc<Slider>>) {
         .css_classes(["eq-bands"])
         .build();
     let mut sliders = Vec::new();
-    for (column, (param, name, edge)) in BANDS.iter().enumerate() {
+    for (column, (param, hz, edge)) in BANDS.iter().enumerate() {
         let column = column as i32;
         let gain = big_eq::GAIN_DB;
         let mut spec = Spec::new(param, "", edge, gain.min, gain.max, 0.5, 1.0, Unit::Db);
-        spec.title = tr("Equalizer, {band}").replace("{band}", name);
+        let name = crate::devices::chain::band_name(*hz);
+        spec.title = tr("Equalizer, {band}").replace("{band}", &name);
         let slider = controls.slider(spec, gtk::Orientation::Vertical, false);
         slider.scale.set_inverted(true);
         slider.scale.set_has_origin(false);
@@ -580,7 +578,7 @@ fn band_grid(controls: &Controls) -> (gtk::Grid, Vec<Rc<Slider>>) {
         slider.value.set_width_chars(5);
         slider.value.set_max_width_chars(5);
         let label = gtk::Label::builder()
-            .label(*name)
+            .label(&name)
             .css_classes(["heading"])
             .build();
         if !edge.is_empty() {

@@ -11,10 +11,10 @@ msgstr ""
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
 msgid "Also changes everything below 100 Hz"
-msgstr "Также затрагивает всё ниже 100 Hz"
+msgstr "Также затрагивает всё ниже 100 Гц"
 
 msgid "Also changes everything above 12 kHz"
-msgstr "Также затрагивает всё выше 12 kHz"
+msgstr "Также затрагивает всё выше 12 кГц"
 
 msgid "Bass frequency"
 msgstr "Частота баса"
@@ -127,8 +127,8 @@ msgid ""
 "Measurements used in Soft, Natural and Intense. Changing it pauses the sound"
 " for a moment."
 msgstr ""
-"Измерения для режимов «Мягкий», «Естественный» и «Интенсивный». При смене "
-"звук на мгновение прерывается."
+"Измерения для режимов «Мягкий», «Живой» и «Сильный». При смене звук на "
+"мгновение прерывается."
 
 msgid "Neumann KU100 (default)"
 msgstr "Neumann KU100 (по умолчанию)"
@@ -157,7 +157,7 @@ msgid ""
 "Amount, speaker angle and height apply with Soft, Natural or Intense depth"
 msgstr ""
 "Сила эффекта, угол и высота колонок действуют в режимах глубины «Мягкий», "
-"«Естественный» или «Интенсивный»"
+"«Живой» или «Сильный»"
 
 msgid "Loading the sound at the new angle"
 msgstr "Загрузка звука под новым углом"
@@ -1060,7 +1060,7 @@ msgstr "«{file}» экспортирован в {folder}"
 
 msgctxt "depth"
 msgid "Off"
-msgstr "Выключено"
+msgstr "Выкл."
 
 msgid "Sound as it was recorded"
 msgstr "Звук в том виде, в каком он записан"
@@ -1069,13 +1069,13 @@ msgid "Soft"
 msgstr "Мягкий"
 
 msgid "Natural"
-msgstr "Естественный"
+msgstr "Живой"
 
 msgid "Like two speakers in front of you"
 msgstr "Как две колонки перед вами"
 
 msgid "Intense"
-msgstr "Интенсивный"
+msgstr "Сильный"
 
 msgid "The sound seems to come from the front, more open"
 msgstr "Звук словно идёт спереди, более открытый"
@@ -2645,7 +2645,7 @@ msgid "Choose 2 places or more"
 msgstr "Выберите 2 места или больше"
 
 msgid "{ms} ms"
-msgstr "{ms} ms"
+msgstr "{ms} мс"
 
 msgid "Low"
 msgstr "Тихо"
@@ -2851,7 +2851,7 @@ msgid "Details"
 msgstr "Подробности"
 
 msgid "Show the analyzer's details: dB, ruler and frequencies"
-msgstr "Показать подробности анализатора: dB, шкалу и частоты"
+msgstr "Показать подробности анализатора: дБ, шкалу и частоты"
 
 msgid "Hide the analyzer's details"
 msgstr "Скрыть подробности анализатора"
@@ -2881,7 +2881,7 @@ msgid "Now / Peak"
 msgstr "Сейчас / Пик"
 
 msgid "Now {now} dB, peak {peak} dB"
-msgstr "Сейчас {now} dB, пик {peak} dB"
+msgstr "Сейчас {now} дБ, пик {peak} дБ"
 
 msgid "Show the volume"
 msgstr "Показать громкость"
@@ -2914,7 +2914,7 @@ msgid "Bass, clarity, equalizer, profiles and more options"
 msgstr "Бас, чёткость, эквалайзер, профили и другие параметры"
 
 msgid "Six points, from 100 Hz to 12 kHz"
-msgstr "Шесть точек, от 100 Hz до 12 kHz"
+msgstr "Шесть точек, от 100 Гц до 12 кГц"
 
 msgid "Bass boost, clarity, stereo, depth and protection"
 msgstr "Усиление баса, чёткость, стерео, глубина и защита"
@@ -3288,7 +3288,7 @@ msgid "{card}, mode \"{mode}\""
 msgstr "{card}, режим «{mode}»"
 
 msgid "Rate {rate} Hz, quantum {quantum}"
-msgstr "Частота {rate} Hz, квант {quantum}"
+msgstr "Частота {rate} Гц, квант {quantum}"
 
 msgid "unknown"
 msgstr "неизвестно"
@@ -3694,8 +3694,8 @@ msgid ""
 "Light uses DeepFilterNet3 (about 40 ms of delay). High quality uses "
 "DPDFNet-2 at 48 kHz (about 60 ms; some 5 times the processing)."
 msgstr ""
-"«Лёгкий» использует DeepFilterNet3 (задержка около 40 ms). «Высокое "
-"качество» использует DPDFNet-2 на 48 kHz (около 60 ms; примерно в 5 раз "
+"«Лёгкий» использует DeepFilterNet3 (задержка около 40 мс). «Высокое "
+"качество» использует DPDFNet-2 на 48 кГц (около 60 мс; примерно в 5 раз "
 "больше вычислений)."
 
 msgid "{program} is running"
@@ -3730,40 +3730,78 @@ msgid "Enhance the sound of your speakers and headphones"
 msgstr "Улучшение звука ваших колонок и наушников"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "BigSound improves the sound of the speakers or headphones chosen in the system sound menu and cleans the microphone: richer bass on small speakers, clearer treble, a wider or more natural stereo image, steadier playback, and a voice without background noise or echo before any program records it. Each kind of output device gets a profile tuned for it when you switch to it."
-msgstr "BigSound улучшает звук колонок или наушников, выбранных в системном меню звука, и очищает микрофон: более насыщенный бас на маленьких колонках, более чёткие высокие частоты, более широкая или естественная стереокартина, стабильное воспроизведение и голос без фонового шума и эха ещё до того, как его запишет какая-либо программа. Каждый тип устройства вывода получает настроенный для него профиль, когда вы на него переключаетесь."
+msgid ""
+"BigSound improves the sound of the speakers or headphones chosen in the "
+"system sound menu and cleans the microphone: richer bass on small speakers, "
+"clearer treble, a wider or more natural stereo image, steadier playback, and"
+" a voice without background noise or echo before any program records it. "
+"Each kind of output device gets a profile tuned for it when you switch to "
+"it."
+msgstr ""
+"BigSound улучшает звук колонок или наушников, выбранных в системном меню "
+"звука, и очищает микрофон: более насыщенный бас на маленьких колонках, более"
+" чёткие высокие частоты, более широкая или естественная стереокартина, "
+"стабильное воспроизведение и голос без фонового шума и эха ещё до того, как "
+"его запишет какая-либо программа. Каждый тип устройства вывода получает "
+"настроенный для него профиль, когда вы на него переключаетесь."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
 msgid "Features:"
 msgstr "Возможности:"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "A home page that says whether the sound works and offers the fix when it does not"
-msgstr "Главная страница, которая сообщает, работает ли звук, и предлагает решение, если нет"
+msgid ""
+"A home page that says whether the sound works and offers the fix when it "
+"does not"
+msgstr ""
+"Главная страница, которая сообщает, работает ли звук, и предлагает решение, "
+"если нет"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Psychoacoustic bass, a treble exciter, stereo widening, headphone crossfeed and HRTF spatialization"
-msgstr "Психоакустический бас, эксайтер высоких частот, расширение стерео, кроссфид для наушников и пространственный звук HRTF"
+msgid ""
+"Psychoacoustic bass, a treble exciter, stereo widening, headphone crossfeed "
+"and HRTF spatialization"
+msgstr ""
+"Психоакустический бас, эксайтер высоких частот, расширение стерео, кроссфид "
+"для наушников и пространственный звук HRTF"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "A six-band equalizer, headphone correction and a compressor with a true-peak limiter"
-msgstr "Шестиполосный эквалайзер, коррекция наушников и компрессор с лимитером истинных пиков"
+msgid ""
+"A six-band equalizer, headphone correction and a compressor with a true-peak"
+" limiter"
+msgstr ""
+"Шестиполосный эквалайзер, коррекция наушников и компрессор с лимитером "
+"истинных пиков"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "An automatic profile for laptop speakers, headphones, Bluetooth, TV and desktop speakers, or one you choose per device, and presets of your own"
-msgstr "Автоматический профиль для динамиков ноутбука, наушников, Bluetooth, телевизора и настольных колонок или выбранный вами для каждого устройства, а также собственные профили"
+msgid ""
+"An automatic profile for laptop speakers, headphones, Bluetooth, TV and "
+"desktop speakers, or one you choose per device, and presets of your own"
+msgstr ""
+"Автоматический профиль для динамиков ноутбука, наушников, Bluetooth, "
+"телевизора и настольных колонок или выбранный вами для каждого устройства, а"
+" также собственные профили"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Microphone noise removal and echo cancellation, and an optional filter that lets through only your recorded voice"
-msgstr "Удаление шума и эха для микрофона, а также дополнительный фильтр, который пропускает только ваш записанный голос"
+msgid ""
+"Microphone noise removal and echo cancellation, and an optional filter that "
+"lets through only your recorded voice"
+msgstr ""
+"Удаление шума и эха для микрофона, а также дополнительный фильтр, который "
+"пропускает только ваш записанный голос"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
 msgid "Volume, output and voice cleanup for each program and browser tab"
-msgstr "Громкость, выход и очистка голоса для каждой программы и вкладки браузера"
+msgstr ""
+"Громкость, выход и очистка голоса для каждой программы и вкладки браузера"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "A symptom guide and a summary without personal data to paste into an AI assistant"
-msgstr "Руководство по симптомам и сводка без личных данных, которую можно вставить в ИИ-помощника"
+msgid ""
+"A symptom guide and a summary without personal data to paste into an AI "
+"assistant"
+msgstr ""
+"Руководство по симптомам и сводка без личных данных, которую можно вставить "
+"в ИИ-помощника"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
 msgid "Whether the sound works, with the output and the microphone in use"
@@ -3778,37 +3816,108 @@ msgid "Speaking: the microphone, its noise removal and echo cancellation"
 msgstr "Речь: микрофон с удалением шума и эха"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Programs playing and recording, each with its volume, device and voice highlighting"
-msgstr "Программы, которые воспроизводят и записывают звук, каждая со своей громкостью, устройством и выделением голоса"
+msgid ""
+"Programs playing and recording, each with its volume, device and voice "
+"highlighting"
+msgstr ""
+"Программы, которые воспроизводят и записывают звук, каждая со своей "
+"громкостью, устройством и выделением голоса"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "A new window and a new icon, and no service of its own: WirePlumber loads the processing into each output."
-msgstr "Новое окно и новый значок, без собственной службы: WirePlumber загружает обработку в каждый выход."
+msgid ""
+"A new window and a new icon, and no service of its own: WirePlumber loads "
+"the processing into each output."
+msgstr ""
+"Новое окно и новый значок, без собственной службы: WirePlumber загружает "
+"обработку в каждый выход."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Pages for listening, speaking, programs and devices, with a status card that says why there is no sound and how to fix it."
-msgstr "Страницы «Слушать», «Говорить», «Программы» и «Устройства» с карточкой состояния, которая объясняет, почему нет звука и как это исправить."
+msgid ""
+"Pages for listening, speaking, programs and devices, with a status card that"
+" says why there is no sound and how to fix it."
+msgstr ""
+"Страницы «Слушать», «Говорить», «Программы» и «Устройства» с карточкой "
+"состояния, которая объясняет, почему нет звука и как это исправить."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Natural depth places the sound in front while keeping each side in its place; it is the default."
-msgstr "Режим глубины «Естественный» размещает звук перед вами, сохраняя каждую сторону на своём месте; он используется по умолчанию."
+msgid ""
+"Natural depth places the sound in front while keeping each side in its "
+"place; it is the default."
+msgstr ""
+"Режим глубины «Живой» размещает звук перед вами, сохраняя каждую сторону на "
+"своём месте; он используется по умолчанию."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Each microphone runs its own filters: noise reduction, a voice print that keeps only your voice, a de-esser and echo cancellation."
-msgstr "У каждого микрофона свои фильтры: удаление шума, голосовой отпечаток, который оставляет только ваш голос, де-эссер и удаление эха."
+msgid ""
+"Each microphone runs its own filters: noise reduction, a voice print that "
+"keeps only your voice, a de-esser and echo cancellation."
+msgstr ""
+"У каждого микрофона свои фильтры: удаление шума, голосовой отпечаток, "
+"который оставляет только ваш голос, де-эссер и удаление эха."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Headphone correction adjusted to each ear, or imported from an Equalizer APO file."
-msgstr "Коррекция наушников, настроенная под каждое ухо или импортированная из файла Equalizer APO."
+msgid ""
+"Headphone correction adjusted to each ear, or imported from an Equalizer APO"
+" file."
+msgstr ""
+"Коррекция наушников, настроенная под каждое ухо или импортированная из файла"
+" Equalizer APO."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Head models loaded from SOFA files, and sound played on several outputs at once."
-msgstr "Измерения головы из файлов SOFA и воспроизведение звука на нескольких выходах одновременно."
+msgid ""
+"Head models loaded from SOFA files, and sound played on several outputs at "
+"once."
+msgstr ""
+"Измерения головы из файлов SOFA и воспроизведение звука на нескольких "
+"выходах одновременно."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "A support report in plain words, with fixes and a text ready for an AI assistant."
-msgstr "Отчёт для поддержки простыми словами, с решениями и текстом, готовым для ИИ-помощника."
+msgid ""
+"A support report in plain words, with fixes and a text ready for an AI "
+"assistant."
+msgstr ""
+"Отчёт для поддержки простыми словами, с решениями и текстом, готовым для ИИ-"
+"помощника."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Processing follows the system when it switches outputs, and the daemon starts at login and on demand."
-msgstr "Обработка следует за системой, когда та переключает выход, а фоновый процесс запускается при входе в систему и по требованию."
+msgid ""
+"Processing follows the system when it switches outputs, and the daemon "
+"starts at login and on demand."
+msgstr ""
+"Обработка следует за системой, когда та переключает выход, а фоновый процесс"
+" запускается при входе в систему и по требованию."
+
+#. Times: a number followed by the multiplication sign, as in 1.5×
+#, rust-format
+msgid "{value}×"
+msgstr "{value}×"
+
+#. Decibels after a number
+#, rust-format
+msgid "{value} dB"
+msgstr "{value} дБ"
+
+#. Hertz after a number
+#, rust-format
+msgid "{value} Hz"
+msgstr "{value} Гц"
+
+#. Kilohertz after a number
+#, rust-format
+msgid "{value} kHz"
+msgstr "{value} кГц"
+
+#. Milliseconds after a number
+#, rust-format
+msgid "{value} ms"
+msgstr "{value} мс"
+
+#. Percent after a number
+#, rust-format
+msgid "{value}%"
+msgstr "{value}%"
+
+#. Toggle button that plays the microphone back into the headphones
+msgctxt "hear yourself"
+msgid "Listen"
+msgstr "Слушать"
