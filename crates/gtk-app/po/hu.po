@@ -2614,8 +2614,6 @@ msgstr ""
 msgid "Choose 2 places or more"
 msgstr "Válasszon legalább 2 helyet"
 
-msgid "{ms} ms"
-msgstr "{ms} ms"
 
 msgid "Low"
 msgstr "Halk"

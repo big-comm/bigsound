@@ -2648,8 +2648,6 @@ msgstr ""
 msgid "Choose 2 places or more"
 msgstr "Виберіть 2 місця або більше"
 
-msgid "{ms} ms"
-msgstr "{ms} мс"
 
 msgid "Low"
 msgstr "Тихо"

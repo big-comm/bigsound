@@ -2375,8 +2375,6 @@ msgstr "它们之间的声音可能稍有不同步；请在“修正同步”中
 msgid "Choose 2 places or more"
 msgstr "请选择 2 个或更多位置"
 
-msgid "{ms} ms"
-msgstr "{ms} ms"
 
 msgid "Low"
 msgstr "低"

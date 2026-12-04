@@ -2641,8 +2641,6 @@ msgstr ""
 msgid "Choose 2 places or more"
 msgstr "Wybierz co najmniej 2 miejsca"
 
-msgid "{ms} ms"
-msgstr "{ms} ms"
 
 msgid "Low"
 msgstr "Niski"

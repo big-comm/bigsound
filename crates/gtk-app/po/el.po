@@ -2663,8 +2663,6 @@ msgstr ""
 msgid "Choose 2 places or more"
 msgstr "Επιλέξτε 2 ή περισσότερα σημεία"
 
-msgid "{ms} ms"
-msgstr "{ms} ms"
 
 msgid "Low"
 msgstr "Χαμηλό"

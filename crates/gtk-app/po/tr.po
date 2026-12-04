@@ -2582,8 +2582,6 @@ msgstr ""
 msgid "Choose 2 places or more"
 msgstr "2 ya da daha çok yer seçin"
 
-msgid "{ms} ms"
-msgstr "{ms} ms"
 
 msgid "Low"
 msgstr "Düşük"

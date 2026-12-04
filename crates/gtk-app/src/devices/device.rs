@@ -78,9 +78,9 @@ fn format_text(format: Option<&AudioFormat>) -> String {
         // 48 kHz, 44,1 kHz, 22,05 kHz: the digits the rate has, no more.
         let kilohertz = format!("{:.3}", f64::from(rate) / 1000.0);
         let kilohertz = kilohertz.trim_end_matches('0').trim_end_matches('.');
-        parts.push(format!(
-            "{} kHz",
-            kilohertz.replace('.', &gettextrs::pgettext("decimal separator", "."))
+        parts.push(crate::controls::with_unit(
+            &kilohertz.replace('.', &gettextrs::pgettext("decimal separator", ".")),
+            crate::controls::Unit::KHz,
         ));
     }
     parts.push(format.sample_format.clone());

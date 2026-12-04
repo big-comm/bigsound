@@ -2606,8 +2606,6 @@ msgstr ""
 msgid "Choose 2 places or more"
 msgstr "Zvolte 2 nebo více míst"
 
-msgid "{ms} ms"
-msgstr "{ms} ms"
 
 msgid "Low"
 msgstr "Nízká"

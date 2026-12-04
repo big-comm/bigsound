@@ -23,7 +23,7 @@ pub const MAX: f64 = Volume::MAX_PERCENT;
 /// A percentage of PipeWire's cubic volume in decibels: 60·log10(v).
 pub fn decibels(percent: f64) -> String {
     if percent <= 0.0 {
-        return "\u{2212}∞ dB".to_owned();
+        return controls::with_unit("\u{2212}∞", Unit::Db);
     }
     controls::text(60.0 * (percent / 100.0).log10(), Unit::Db)
 }

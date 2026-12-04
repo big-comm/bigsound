@@ -2595,8 +2595,6 @@ msgstr ""
 msgid "Choose 2 places or more"
 msgstr "Valitse vähintään 2 paikkaa"
 
-msgid "{ms} ms"
-msgstr "{ms} ms"
 
 msgid "Low"
 msgstr "Hiljainen"

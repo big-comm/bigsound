@@ -2201,8 +2201,6 @@ msgstr "O som pode ficar um pouco fora de sincronia entre eles; ajuste em Acerta
 msgid "Choose 2 places or more"
 msgstr "Escolha 2 ou mais lugares"
 
-msgid "{ms} ms"
-msgstr "{ms} ms"
 
 msgid "Low"
 msgstr "Baixo"

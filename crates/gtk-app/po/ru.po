@@ -2644,8 +2644,6 @@ msgstr ""
 msgid "Choose 2 places or more"
 msgstr "Выберите 2 места или больше"
 
-msgid "{ms} ms"
-msgstr "{ms} мс"
 
 msgid "Low"
 msgstr "Тихо"

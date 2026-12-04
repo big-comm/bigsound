@@ -2385,8 +2385,6 @@ msgstr "場所によって音が少しずれることがあります。「同期
 msgid "Choose 2 places or more"
 msgstr "2か所以上を選択してください"
 
-msgid "{ms} ms"
-msgstr "{ms} ms"
 
 msgid "Low"
 msgstr "小さい"

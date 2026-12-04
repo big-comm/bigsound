@@ -2543,8 +2543,6 @@ msgstr "ייתכן שהצליל יהיה מעט לא מסונכרן ביניהם
 msgid "Choose 2 places or more"
 msgstr "בחרו 2 מקומות או יותר"
 
-msgid "{ms} ms"
-msgstr "{ms} ms"
 
 msgid "Low"
 msgstr "נמוך"

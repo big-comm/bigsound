@@ -593,7 +593,7 @@ fn band_grid(controls: &Controls) -> (gtk::Grid, Vec<Rc<Slider>>) {
         sliders.push(slider);
     }
     let zero = gtk::Label::builder()
-        .label("0 dB")
+        .label(crate::controls::with_unit("0", Unit::Db))
         .halign(gtk::Align::Start)
         .valign(gtk::Align::Center)
         .margin_bottom(18)
