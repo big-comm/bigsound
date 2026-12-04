@@ -5,7 +5,7 @@
 //!
 //! Like the meter it draws only when a reading changes what it shows, and
 //! a peak held falls as readings come.
-use crate::controls::{Unit, decimal, text};
+use crate::controls::{Unit, decimal, text, with_unit};
 use crate::meter::{FLOOR_DB, Reading, Shown, Zone, fraction};
 use crate::tr;
 use bigsound_audio::{SPECTRUM_BANDS, SPECTRUM_FLOOR_DB, SPECTRUM_HIGH_HZ, SPECTRUM_LOW_HZ};
@@ -40,7 +40,7 @@ fn frequency_text(hz: f32) -> String {
     }
     let khz = f64::from(hz) / 1_000.0;
     let digits = usize::from(khz.fract() != 0.0);
-    format!("{} kHz", decimal(khz, digits))
+    with_unit(&decimal(khz, digits), Unit::KHz)
 }
 
 /// Where `hz` falls along the bars, 0 to 1.
@@ -218,7 +218,7 @@ mod imp {
                 &color,
                 false,
             );
-            let held = format!("| {} dB", decimal(level.held_db, 1));
+            let held = format!("| {}", with_unit(&decimal(level.held_db, 1), Unit::Db));
             self.write(
                 snapshot,
                 (PAD + width + 8.0, PAD + 14.0),

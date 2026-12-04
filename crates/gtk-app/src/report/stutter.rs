@@ -31,7 +31,10 @@ fn counted(singular: &str, plural: &str, count: u32) -> String {
 /// A time in milliseconds to a tenth: blocks of sound differ by less than
 /// one.
 fn milliseconds(value: f64) -> String {
-    format!("{} ms", crate::controls::decimal(value, 1))
+    crate::controls::with_unit(
+        &crate::controls::decimal(value, 1),
+        crate::controls::Unit::Ms,
+    )
 }
 
 /// A share of the period, as the whole percentage a person reads.

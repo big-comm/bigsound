@@ -1067,7 +1067,7 @@ msgid "Enveloping sound"
 msgstr "צליל עוטף"
 
 msgid "Amount"
-msgstr "מידה"
+msgstr "מידת האפקט"
 
 msgid ""
 "How far the sound moves out of your head: the direct sound mixed with the "
@@ -2543,8 +2543,6 @@ msgstr "ייתכן שהצליל יהיה מעט לא מסונכרן ביניהם
 msgid "Choose 2 places or more"
 msgstr "בחרו 2 מקומות או יותר"
 
-msgid "{ms} ms"
-msgstr "{ms} ms"
 
 msgid "Low"
 msgstr "נמוך"
@@ -3613,39 +3611,69 @@ msgid "Enhance the sound of your speakers and headphones"
 msgstr "שיפור הצליל של הרמקולים והאוזניות שלכם"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "BigSound improves the sound of the speakers or headphones chosen in the system sound menu and cleans the microphone: richer bass on small speakers, clearer treble, a wider or more natural stereo image, steadier playback, and a voice without background noise or echo before any program records it. Each kind of output device gets a profile tuned for it when you switch to it."
-msgstr "BigSound משפר את הצליל של הרמקולים או האוזניות שנבחרו בתפריט הצליל של המערכת ומנקה את המיקרופון: בס עשיר יותר ברמקולים קטנים, צלילים גבוהים ברורים יותר, תמונת סטריאו רחבה או טבעית יותר, השמעה יציבה יותר וקול בלי רעשי רקע או הד, עוד לפני שתוכנית כלשהי מקליטה אותו. כל סוג של התקן פלט מקבל פרופיל שמכוונן עבורו כשעוברים אליו."
+msgid ""
+"BigSound improves the sound of the speakers or headphones chosen in the "
+"system sound menu and cleans the microphone: richer bass on small speakers, "
+"clearer treble, a wider or more natural stereo image, steadier playback, and"
+" a voice without background noise or echo before any program records it. "
+"Each kind of output device gets a profile tuned for it when you switch to "
+"it."
+msgstr ""
+"BigSound משפר את הצליל של הרמקולים או האוזניות שנבחרו בתפריט הצליל של המערכת"
+" ומנקה את המיקרופון: בס עשיר יותר ברמקולים קטנים, צלילים גבוהים ברורים יותר,"
+" תמונת סטריאו רחבה או טבעית יותר, השמעה יציבה יותר וקול בלי רעשי רקע או הד, "
+"עוד לפני שתוכנית כלשהי מקליטה אותו. כל סוג של התקן פלט מקבל פרופיל שמכוונן "
+"עבורו כשעוברים אליו."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
 msgid "Features:"
 msgstr "תכונות:"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "A home page that says whether the sound works and offers the fix when it does not"
+msgid ""
+"A home page that says whether the sound works and offers the fix when it "
+"does not"
 msgstr "עמוד בית שמראה אם הצליל עובד ומציע תיקון כשהוא לא עובד"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Psychoacoustic bass, a treble exciter, stereo widening, headphone crossfeed and HRTF spatialization"
-msgstr "בס פסיכואקוסטי, מעשיר צלילים גבוהים (Exciter), הרחבת סטריאו, הזנה צולבת לאוזניות ומרחביות HRTF"
+msgid ""
+"Psychoacoustic bass, a treble exciter, stereo widening, headphone crossfeed "
+"and HRTF spatialization"
+msgstr ""
+"בס פסיכואקוסטי, מעשיר צלילים גבוהים (Exciter), הרחבת סטריאו, הזנה צולבת "
+"לאוזניות ומרחביות HRTF"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "A six-band equalizer, headphone correction and a compressor with a true-peak limiter"
-msgstr "אקולייזר בן שש רצועות, תיקון אוזניות ומדחס עם מגביל שיאים אמיתיים (true-peak)"
+msgid ""
+"A six-band equalizer, headphone correction and a compressor with a true-peak"
+" limiter"
+msgstr ""
+"אקולייזר בן שש רצועות, תיקון אוזניות ומדחס עם מגביל שיאים אמיתיים (true-"
+"peak)"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "An automatic profile for laptop speakers, headphones, Bluetooth, TV and desktop speakers, or one you choose per device, and presets of your own"
-msgstr "פרופיל אוטומטי לרמקולי מחשב נייד, לאוזניות, ל-Bluetooth, לטלוויזיה ולרמקולים שולחניים, או פרופיל שתבחרו לכל התקן, וגם פרופילים משלכם"
+msgid ""
+"An automatic profile for laptop speakers, headphones, Bluetooth, TV and "
+"desktop speakers, or one you choose per device, and presets of your own"
+msgstr ""
+"פרופיל אוטומטי לרמקולי מחשב נייד, לאוזניות, ל-Bluetooth, לטלוויזיה ולרמקולים"
+" שולחניים, או פרופיל שתבחרו לכל התקן, וגם פרופילים משלכם"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Microphone noise removal and echo cancellation, and an optional filter that lets through only your recorded voice"
-msgstr "הסרת רעשים והסרת הד במיקרופון, ומסנן אופציונלי שמעביר רק את הקול המוקלט שלכם"
+msgid ""
+"Microphone noise removal and echo cancellation, and an optional filter that "
+"lets through only your recorded voice"
+msgstr ""
+"הסרת רעשים והסרת הד במיקרופון, ומסנן אופציונלי שמעביר רק את הקול המוקלט שלכם"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
 msgid "Volume, output and voice cleanup for each program and browser tab"
 msgstr "עוצמת שמע, פלט וניקוי קול לכל תוכנית ולכל לשונית בדפדפן"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "A symptom guide and a summary without personal data to paste into an AI assistant"
+msgid ""
+"A symptom guide and a summary without personal data to paste into an AI "
+"assistant"
 msgstr "מדריך תסמינים וסיכום בלי מידע אישי להדבקה בעוזר בינה מלאכותית"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
@@ -3661,37 +3689,97 @@ msgid "Speaking: the microphone, its noise removal and echo cancellation"
 msgstr "דיבור: המיקרופון, הסרת הרעשים שלו והסרת ההד"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Programs playing and recording, each with its volume, device and voice highlighting"
+msgid ""
+"Programs playing and recording, each with its volume, device and voice "
+"highlighting"
 msgstr "תוכניות שמנגנות ומקליטות, כל אחת עם עוצמת השמע, ההתקן והבלטת הקול שלה"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "A new window and a new icon, and no service of its own: WirePlumber loads the processing into each output."
-msgstr "חלון חדש וסמל חדש, בלי שירות משלו: WirePlumber טוען את העיבוד לכל פלט."
+msgid ""
+"A new window and a new icon, and no service of its own: WirePlumber loads "
+"the processing into each output."
+msgstr ""
+"חלון חדש וסמל חדש, בלי שירות משלו: WirePlumber טוען את העיבוד לכל פלט."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Pages for listening, speaking, programs and devices, with a status card that says why there is no sound and how to fix it."
-msgstr "עמודים להאזנה, לדיבור, לתוכניות ולהתקנים, עם כרטיס מצב שמסביר למה אין צליל ואיך לתקן זאת."
+msgid ""
+"Pages for listening, speaking, programs and devices, with a status card that"
+" says why there is no sound and how to fix it."
+msgstr ""
+"עמודים להאזנה, לדיבור, לתוכניות ולהתקנים, עם כרטיס מצב שמסביר למה אין צליל "
+"ואיך לתקן זאת."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Natural depth places the sound in front while keeping each side in its place; it is the default."
+msgid ""
+"Natural depth places the sound in front while keeping each side in its "
+"place; it is the default."
 msgstr "עומק \"טבעי\" ממקם את הצליל לפניכם ושומר כל צד במקומו; זו ברירת המחדל."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Each microphone runs its own filters: noise reduction, a voice print that keeps only your voice, a de-esser and echo cancellation."
-msgstr "לכל מיקרופון מסננים משלו: הסרת רעשים, טביעת קול ששומרת רק על הקול שלכם, מנטרל שריקות (De-esser) והסרת הד."
+msgid ""
+"Each microphone runs its own filters: noise reduction, a voice print that "
+"keeps only your voice, a de-esser and echo cancellation."
+msgstr ""
+"לכל מיקרופון מסננים משלו: הסרת רעשים, טביעת קול ששומרת רק על הקול שלכם, "
+"מנטרל שריקות (De-esser) והסרת הד."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Headphone correction adjusted to each ear, or imported from an Equalizer APO file."
+msgid ""
+"Headphone correction adjusted to each ear, or imported from an Equalizer APO"
+" file."
 msgstr "תיקון אוזניות שמותאם לכל אוזן, או מיובא מקובץ Equalizer APO."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Head models loaded from SOFA files, and sound played on several outputs at once."
+msgid ""
+"Head models loaded from SOFA files, and sound played on several outputs at "
+"once."
 msgstr "מדידות ראש שנטענות מקובצי SOFA, וצליל שמתנגן בכמה פלטים בו־זמנית."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "A support report in plain words, with fixes and a text ready for an AI assistant."
+msgid ""
+"A support report in plain words, with fixes and a text ready for an AI "
+"assistant."
 msgstr "דוח תמיכה במילים פשוטות, עם תיקונים וטקסט מוכן לעוזר בינה מלאכותית."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Processing follows the system when it switches outputs, and the daemon starts at login and on demand."
-msgstr "העיבוד עוקב אחרי המערכת כשהיא מחליפה פלט, ותהליך הרקע מופעל בכניסה למערכת ולפי הצורך."
+msgid ""
+"Processing follows the system when it switches outputs, and the daemon "
+"starts at login and on demand."
+msgstr ""
+"העיבוד עוקב אחרי המערכת כשהיא מחליפה פלט, ותהליך הרקע מופעל בכניסה למערכת "
+"ולפי הצורך."
+
+#. Times: a number followed by the multiplication sign, as in 1.5×
+#, rust-format
+msgid "{value}×"
+msgstr "{value}×"
+
+#. Decibels after a number
+#, rust-format
+msgid "{value} dB"
+msgstr "{value} dB"
+
+#. Hertz after a number
+#, rust-format
+msgid "{value} Hz"
+msgstr "{value} Hz"
+
+#. Kilohertz after a number
+#, rust-format
+msgid "{value} kHz"
+msgstr "{value} kHz"
+
+#. Milliseconds after a number
+#, rust-format
+msgid "{value} ms"
+msgstr "{value} ms"
+
+#. Percent after a number
+#, rust-format
+msgid "{value}%"
+msgstr "{value}%"
+
+#. Toggle button that plays the microphone back into the headphones
+msgctxt "hear yourself"
+msgid "Listen"
+msgstr "האזנה"

@@ -561,9 +561,9 @@ impl Chain {
 /// A band's center as its slider names it: "31 Hz", "1 kHz".
 pub(crate) fn band_name(hz: u32) -> String {
     if hz >= 1000 {
-        format!("{} kHz", hz / 1000)
+        crate::controls::with_unit(&(hz / 1000).to_string(), Unit::KHz)
     } else {
-        format!("{hz} Hz")
+        crate::controls::with_unit(&hz.to_string(), Unit::Hz)
     }
 }
 

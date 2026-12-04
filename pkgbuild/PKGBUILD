@@ -53,6 +53,9 @@ makedepends=(
     'git'
     'pkgconf'
     'gettext'
+    # AppStream's own ITS rules for msgfmt --xml: gettext's bundled ones
+    # leave the release notes untranslated.
+    'appstream'
     # bindgen, for the app's PipeWire bindings.
     'clang'
 )

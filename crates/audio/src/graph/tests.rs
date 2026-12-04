@@ -854,7 +854,7 @@ fn paths_read_source_to_device() {
     assert_eq!(graph.paths_through(5, true), vec![vec![5, 6]]);
     assert!(graph.paths_through(7, false).is_empty());
     assert_eq!(
-        graph.path_in_words(&[1, 2, 3]),
+        graph.path_in_words(&[1, 2, 3], " → "),
         "firefox → equalizer → speakers"
     );
     assert_eq!(graph.endpoints(false), vec![7, 3], "sinks by label");

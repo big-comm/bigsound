@@ -86,21 +86,28 @@ pub fn grouped(count: usize) -> String {
 /// `value` as it reads beside its control: a gain in dB takes a plus sign.
 pub fn text(value: f64, unit: Unit) -> String {
     let bare = number(value, unit);
-    match unit {
-        Unit::Plain => bare,
-        Unit::Times => format!("{bare}×"),
-        Unit::Db
-            if !bare.starts_with('\u{2212}')
-                && bare.chars().any(|c| c.is_ascii_digit() && c != '0') =>
-        {
-            format!("+{bare} dB")
-        }
-        Unit::Db => format!("{bare} dB"),
-        Unit::Hz => format!("{bare} Hz"),
-        Unit::KHz => format!("{bare} kHz"),
-        Unit::Ms => format!("{bare} ms"),
-        Unit::Percent => format!("{bare}%"),
+    let gain = matches!(unit, Unit::Db)
+        && !bare.starts_with('\u{2212}')
+        && bare.chars().any(|c| c.is_ascii_digit() && c != '0');
+    if gain {
+        with_unit(&format!("+{bare}"), unit)
+    } else {
+        with_unit(&bare, unit)
     }
+}
+
+/// `number` followed by `unit`'s symbol, as the language writes the two.
+pub fn with_unit(number: &str, unit: Unit) -> String {
+    let template = match unit {
+        Unit::Plain => return number.to_owned(),
+        Unit::Times => tr("{value}×"),
+        Unit::Db => tr("{value} dB"),
+        Unit::Hz => tr("{value} Hz"),
+        Unit::KHz => tr("{value} kHz"),
+        Unit::Ms => tr("{value} ms"),
+        Unit::Percent => tr("{value}%"),
+    };
+    template.replace("{value}", number)
 }
 
 /// The number a person typed, with either decimal separator and either

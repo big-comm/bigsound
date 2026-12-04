@@ -1063,7 +1063,7 @@ msgstr "„{file}” a fost exportat în {folder}"
 
 msgctxt "depth"
 msgid "Off"
-msgstr "Dezactivată"
+msgstr "Oprită"
 
 msgid "Sound as it was recorded"
 msgstr "Sunetul așa cum a fost înregistrat"
@@ -2647,8 +2647,6 @@ msgstr ""
 msgid "Choose 2 places or more"
 msgstr "Alegeți 2 sau mai multe locuri"
 
-msgid "{ms} ms"
-msgstr "{ms} ms"
 
 msgid "Low"
 msgstr "Scăzut"
@@ -3730,40 +3728,78 @@ msgid "Enhance the sound of your speakers and headphones"
 msgstr "Îmbunătățește sunetul difuzoarelor și căștilor dumneavoastră"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "BigSound improves the sound of the speakers or headphones chosen in the system sound menu and cleans the microphone: richer bass on small speakers, clearer treble, a wider or more natural stereo image, steadier playback, and a voice without background noise or echo before any program records it. Each kind of output device gets a profile tuned for it when you switch to it."
-msgstr "BigSound îmbunătățește sunetul difuzoarelor sau căștilor alese în meniul de sunet al sistemului și curăță microfonul: bas mai bogat pe difuzoarele mici, înalte mai clare, o imagine stereo mai largă sau mai naturală, o redare mai stabilă și o voce fără zgomot de fundal sau ecou înainte ca vreun program să o înregistreze. Fiecare tip de dispozitiv de ieșire primește un profil reglat pentru el atunci când treceți la acesta."
+msgid ""
+"BigSound improves the sound of the speakers or headphones chosen in the "
+"system sound menu and cleans the microphone: richer bass on small speakers, "
+"clearer treble, a wider or more natural stereo image, steadier playback, and"
+" a voice without background noise or echo before any program records it. "
+"Each kind of output device gets a profile tuned for it when you switch to "
+"it."
+msgstr ""
+"BigSound îmbunătățește sunetul difuzoarelor sau căștilor alese în meniul de "
+"sunet al sistemului și curăță microfonul: bas mai bogat pe difuzoarele mici,"
+" înalte mai clare, o imagine stereo mai largă sau mai naturală, o redare mai"
+" stabilă și o voce fără zgomot de fundal sau ecou înainte ca vreun program "
+"să o înregistreze. Fiecare tip de dispozitiv de ieșire primește un profil "
+"reglat pentru el atunci când treceți la acesta."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
 msgid "Features:"
 msgstr "Funcționalități:"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "A home page that says whether the sound works and offers the fix when it does not"
-msgstr "O pagină principală care arată dacă sunetul funcționează și oferă soluția atunci când nu funcționează"
+msgid ""
+"A home page that says whether the sound works and offers the fix when it "
+"does not"
+msgstr ""
+"O pagină principală care arată dacă sunetul funcționează și oferă soluția "
+"atunci când nu funcționează"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Psychoacoustic bass, a treble exciter, stereo widening, headphone crossfeed and HRTF spatialization"
-msgstr "Bas psihoacustic, exciter pentru înalte, lărgire stereo, crossfeed pentru căști și spațializare HRTF"
+msgid ""
+"Psychoacoustic bass, a treble exciter, stereo widening, headphone crossfeed "
+"and HRTF spatialization"
+msgstr ""
+"Bas psihoacustic, exciter pentru înalte, lărgire stereo, crossfeed pentru "
+"căști și spațializare HRTF"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "A six-band equalizer, headphone correction and a compressor with a true-peak limiter"
-msgstr "Un egalizator cu șase benzi, corecție pentru căști și un compresor cu limitator true-peak"
+msgid ""
+"A six-band equalizer, headphone correction and a compressor with a true-peak"
+" limiter"
+msgstr ""
+"Un egalizator cu șase benzi, corecție pentru căști și un compresor cu "
+"limitator true-peak"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "An automatic profile for laptop speakers, headphones, Bluetooth, TV and desktop speakers, or one you choose per device, and presets of your own"
-msgstr "Un profil automat pentru difuzoarele laptopului, căști, Bluetooth, televizor și difuzoare de birou, sau unul ales de dumneavoastră pentru fiecare dispozitiv, plus profiluri proprii"
+msgid ""
+"An automatic profile for laptop speakers, headphones, Bluetooth, TV and "
+"desktop speakers, or one you choose per device, and presets of your own"
+msgstr ""
+"Un profil automat pentru difuzoarele laptopului, căști, Bluetooth, televizor"
+" și difuzoare de birou, sau unul ales de dumneavoastră pentru fiecare "
+"dispozitiv, plus profiluri proprii"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Microphone noise removal and echo cancellation, and an optional filter that lets through only your recorded voice"
-msgstr "Eliminarea zgomotului și a ecoului la microfon, plus un filtru opțional care lasă să treacă doar vocea dumneavoastră înregistrată"
+msgid ""
+"Microphone noise removal and echo cancellation, and an optional filter that "
+"lets through only your recorded voice"
+msgstr ""
+"Eliminarea zgomotului și a ecoului la microfon, plus un filtru opțional care"
+" lasă să treacă doar vocea dumneavoastră înregistrată"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
 msgid "Volume, output and voice cleanup for each program and browser tab"
-msgstr "Volum, ieșire și curățarea vocii pentru fiecare program și filă de browser"
+msgstr ""
+"Volum, ieșire și curățarea vocii pentru fiecare program și filă de browser"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "A symptom guide and a summary without personal data to paste into an AI assistant"
-msgstr "Un ghid al simptomelor și un rezumat fără date personale, de lipit într-un asistent AI"
+msgid ""
+"A symptom guide and a summary without personal data to paste into an AI "
+"assistant"
+msgstr ""
+"Un ghid al simptomelor și un rezumat fără date personale, de lipit într-un "
+"asistent AI"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
 msgid "Whether the sound works, with the output and the microphone in use"
@@ -3778,37 +3814,109 @@ msgid "Speaking: the microphone, its noise removal and echo cancellation"
 msgstr "Vorbire: microfonul, cu eliminarea zgomotului și a ecoului"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Programs playing and recording, each with its volume, device and voice highlighting"
-msgstr "Programele care redau și înregistrează, fiecare cu volumul, dispozitivul și evidențierea vocii"
+msgid ""
+"Programs playing and recording, each with its volume, device and voice "
+"highlighting"
+msgstr ""
+"Programele care redau și înregistrează, fiecare cu volumul, dispozitivul și "
+"evidențierea vocii"
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "A new window and a new icon, and no service of its own: WirePlumber loads the processing into each output."
-msgstr "O fereastră nouă și o pictogramă nouă, fără un serviciu propriu: WirePlumber încarcă procesarea în fiecare ieșire."
+msgid ""
+"A new window and a new icon, and no service of its own: WirePlumber loads "
+"the processing into each output."
+msgstr ""
+"O fereastră nouă și o pictogramă nouă, fără un serviciu propriu: WirePlumber"
+" încarcă procesarea în fiecare ieșire."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Pages for listening, speaking, programs and devices, with a status card that says why there is no sound and how to fix it."
-msgstr "Pagini pentru ascultare, vorbire, programe și dispozitive, cu un card de stare care spune de ce nu există sunet și cum se rezolvă."
+msgid ""
+"Pages for listening, speaking, programs and devices, with a status card that"
+" says why there is no sound and how to fix it."
+msgstr ""
+"Pagini pentru ascultare, vorbire, programe și dispozitive, cu un card de "
+"stare care spune de ce nu există sunet și cum se rezolvă."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Natural depth places the sound in front while keeping each side in its place; it is the default."
-msgstr "Profunzimea „Natural” plasează sunetul în fața dumneavoastră, păstrând fiecare parte la locul ei; este cea implicită."
+msgid ""
+"Natural depth places the sound in front while keeping each side in its "
+"place; it is the default."
+msgstr ""
+"Profunzimea „Natural” plasează sunetul în fața dumneavoastră, păstrând "
+"fiecare parte la locul ei; este cea implicită."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Each microphone runs its own filters: noise reduction, a voice print that keeps only your voice, a de-esser and echo cancellation."
-msgstr "Fiecare microfon are propriile filtre: eliminarea zgomotului, o amprentă vocală care păstrează doar vocea dumneavoastră, un de-esser și eliminarea ecoului."
+msgid ""
+"Each microphone runs its own filters: noise reduction, a voice print that "
+"keeps only your voice, a de-esser and echo cancellation."
+msgstr ""
+"Fiecare microfon are propriile filtre: eliminarea zgomotului, o amprentă "
+"vocală care păstrează doar vocea dumneavoastră, un de-esser și eliminarea "
+"ecoului."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Headphone correction adjusted to each ear, or imported from an Equalizer APO file."
-msgstr "Corecție pentru căști ajustată pentru fiecare ureche sau importată dintr-un fișier Equalizer APO."
+msgid ""
+"Headphone correction adjusted to each ear, or imported from an Equalizer APO"
+" file."
+msgstr ""
+"Corecție pentru căști ajustată pentru fiecare ureche sau importată dintr-un "
+"fișier Equalizer APO."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Head models loaded from SOFA files, and sound played on several outputs at once."
-msgstr "Măsurători ale capului încărcate din fișiere SOFA și sunet redat pe mai multe ieșiri deodată."
+msgid ""
+"Head models loaded from SOFA files, and sound played on several outputs at "
+"once."
+msgstr ""
+"Măsurători ale capului încărcate din fișiere SOFA și sunet redat pe mai "
+"multe ieșiri deodată."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "A support report in plain words, with fixes and a text ready for an AI assistant."
-msgstr "Un raport pentru asistență în cuvinte simple, cu soluții și un text gata pentru un asistent AI."
+msgid ""
+"A support report in plain words, with fixes and a text ready for an AI "
+"assistant."
+msgstr ""
+"Un raport pentru asistență în cuvinte simple, cu soluții și un text gata "
+"pentru un asistent AI."
 
 #. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
-msgid "Processing follows the system when it switches outputs, and the daemon starts at login and on demand."
-msgstr "Procesarea urmează sistemul atunci când acesta schimbă ieșirea, iar procesul de fundal pornește la autentificare și la nevoie."
+msgid ""
+"Processing follows the system when it switches outputs, and the daemon "
+"starts at login and on demand."
+msgstr ""
+"Procesarea urmează sistemul atunci când acesta schimbă ieșirea, iar procesul"
+" de fundal pornește la autentificare și la nevoie."
+
+#. Times: a number followed by the multiplication sign, as in 1.5×
+#, rust-format
+msgid "{value}×"
+msgstr "{value}×"
+
+#. Decibels after a number
+#, rust-format
+msgid "{value} dB"
+msgstr "{value} dB"
+
+#. Hertz after a number
+#, rust-format
+msgid "{value} Hz"
+msgstr "{value} Hz"
+
+#. Kilohertz after a number
+#, rust-format
+msgid "{value} kHz"
+msgstr "{value} kHz"
+
+#. Milliseconds after a number
+#, rust-format
+msgid "{value} ms"
+msgstr "{value} ms"
+
+#. Percent after a number
+#, rust-format
+msgid "{value}%"
+msgstr "{value}%"
+
+#. Toggle button that plays the microphone back into the headphones
+msgctxt "hear yourself"
+msgid "Listen"
+msgstr "Ascultă"

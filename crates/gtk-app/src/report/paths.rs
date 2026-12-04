@@ -36,10 +36,22 @@ fn device_row(graph: &Graph, label: &str, paths: &[Vec<GlobalId>]) -> adw::Expan
     // libadwaita names the header only; a screen reader reaches the row too.
     row.upcast_ref::<gtk::Widget>()
         .update_property(&[gtk::accessible::Property::Label(label)]);
+    // A right-to-left language reads a path from the right, so its arrows
+    // point left. The mark sets the line's direction to the application's, and
+    // each name is isolated, so a name in the other script never pulls the
+    // arrows into its run or reorders its neighbors.
+    let (mark, arrow) = if gtk::Widget::default_direction() == gtk::TextDirection::Rtl {
+        ('\u{200F}', "\u{2069} ← \u{2068}")
+    } else {
+        ('\u{200E}', "\u{2069} → \u{2068}")
+    };
     for path in paths {
         row.add_row(
             &adw::ActionRow::builder()
-                .title(graph.path_in_words(path))
+                .title(format!(
+                    "{mark}\u{2068}{}\u{2069}",
+                    graph.path_in_words(path, arrow)
+                ))
                 .title_selectable(true)
                 .use_markup(false)
                 .build(),

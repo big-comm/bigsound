@@ -76,7 +76,8 @@ fn problem_line() -> (adw::WrapBox, gtk::Label, gtk::Button) {
 
 /// The value "Fix the sync" shows, as `+20 ms`.
 fn sync_text(ms: i32) -> String {
-    tr("{ms} ms").replace("{ms}", &format!("{ms:+}"))
+    let signed = format!("{ms:+}").replace('-', "\u{2212}");
+    crate::controls::with_unit(&signed, crate::controls::Unit::Ms)
 }
 
 /// "Fix the sync": its line, its slider and the value it shows,
