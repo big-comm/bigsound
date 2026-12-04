@@ -206,7 +206,7 @@ fn remove_jamesdsp(window: &adw::ApplicationWindow) {
         let _held = held;
         // pamac says itself why a removal failed or was cancelled, and its exit
         // status does not tell a cancelled review from an applied one.
-        if pamac.wait_future().await.is_err() || installed("jamesdsp").await {
+        if pamac.wait_future().await.is_err() || !removed("jamesdsp").await {
             return;
         }
         // A JamesDSP started again during the review runs the deleted executable.
@@ -238,15 +238,22 @@ fn remove_jamesdsp(window: &adw::ApplicationWindow) {
     });
 }
 
-/// Whether pacman lists `package` as installed; also when pacman cannot
-/// answer, so nothing is stopped on a guess.
-async fn installed(package: &str) -> bool {
+/// Whether pacman says `package` is not installed. Any other answer, or none,
+/// counts as installed, so nothing is stopped on a guess.
+async fn removed(package: &str) -> bool {
+    let launcher = gio::SubprocessLauncher::new(
+        gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_PIPE,
+    );
+    // pacman's own words, which a translation would change.
+    launcher.setenv("LC_ALL", "C", true);
     let argv = ["pacman", "-Q", package].map(std::ffi::OsStr::new);
-    let flags = gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE;
-    let Ok(pacman) = gio::Subprocess::newv(&argv, flags) else {
-        return true;
+    let Ok(pacman) = launcher.spawn(&argv) else {
+        return false;
     };
-    pacman.wait_future().await.is_err() || pacman.is_successful()
+    let Ok((_, stderr)) = pacman.communicate_utf8_future(None).await else {
+        return false;
+    };
+    !pacman.is_successful() && stderr.is_some_and(|text| text.contains("was not found"))
 }
 
 #[cfg(test)]

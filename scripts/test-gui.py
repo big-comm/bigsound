@@ -3125,7 +3125,8 @@ def remove_jamesdsp(gui, work, launch):
     tools.mkdir()
     asked, removed = work / 'pamac-asked', work / 'jamesdsp-removed'
     (tools / 'pamac-installer').write_text(f'#!/bin/sh\necho "$@" > {asked}.new && mv {asked}.new {asked}\n')
-    (tools / 'pacman').write_text(f'#!/bin/sh\ntest "$*" = "-Q jamesdsp" && test ! -e {removed}\n')
+    (tools / 'pacman').write_text(f'#!/bin/sh\ntest -e {removed} || exit 0\n'
+                                  'echo "error: package \'$2\' was not found" >&2\nexit 1\n')
     for stand_in in tools.iterdir():
         stand_in.chmod(0o755)
     path = session.env['PATH']
