@@ -47,9 +47,14 @@ python3 scripts/microphone/validate-translations.py \
 desktop-file-validate crates/gtk-app/data/com.bigcommunity.BigSound.desktop
 appstreamcli validate --no-net crates/gtk-app/data/com.bigcommunity.BigSound.metainfo.xml
 # The listing as the package installs it, translated from the window's catalogs.
-msgfmt --xml --template=crates/gtk-app/data/com.bigcommunity.BigSound.metainfo.xml \
+env -u LINGUAS msgfmt --xml --template=crates/gtk-app/data/com.bigcommunity.BigSound.metainfo.xml \
     -d crates/gtk-app/po -o "$evidence_dir/com.bigcommunity.BigSound.metainfo.xml"
 appstreamcli validate --no-net "$evidence_dir/com.bigcommunity.BigSound.metainfo.xml"
+summaries=$(grep -c '<summary xml:lang=' "$evidence_dir/com.bigcommunity.BigSound.metainfo.xml")
+if [[ $summaries -ne $(wc -w <crates/gtk-app/po/LINGUAS) ]]; then
+    printf 'the listing lacks a summary in some language of crates/gtk-app/po/LINGUAS\n' >&2
+    exit 1
+fi
 python3 -m pytest -q -p no:cacheprovider scripts/microphone/test_release_tools.py \
     | tee "$evidence_dir/microphone-release-tools.txt"
 if command -v lizard >/dev/null && command -v jscpd >/dev/null; then
