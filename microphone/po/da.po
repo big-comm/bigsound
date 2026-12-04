@@ -12,7 +12,7 @@ msgstr ""
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:53
 msgid "The change is saved, but the microphones do not follow it yet."
-msgstr ""
+msgstr "Ændringen er gemt, men mikrofonerne følger den ikke endnu."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:54
 msgid ""
@@ -24,11 +24,9 @@ msgstr ""
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:72
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:89
-#, fuzzy
 msgid "Could not read the microphone status. Open settings for details."
 msgstr ""
-"Lydstatus kunne ikke læses. Åbn indstillingerne for at kontrollere "
-"forbindelsen."
+"Kunne ikke læse mikrofonens status. Åbn indstillingerne for at se detaljer."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:123
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:146

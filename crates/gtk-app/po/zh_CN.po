@@ -1,0 +1,3457 @@
+# BigSound translation.
+# This file is distributed under the same license as BigSound.
+msgid ""
+msgstr ""
+"Project-Id-Version: bigsound\n"
+"Report-Msgid-Bugs-To: https://github.com/biglinux/bigsound/issues\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Also changes everything below 100 Hz"
+msgstr "同时改变 100 Hz 以下的所有声音"
+
+msgid "Also changes everything above 12 kHz"
+msgstr "同时改变 12 kHz 以上的所有声音"
+
+msgid "Bass frequency"
+msgstr "低音频率"
+
+msgid ""
+"Where the speaker stops playing bass; below it the bass is recreated from "
+"harmonics"
+msgstr "扬声器在此处不再播放低音；低于此频率的低音会通过谐波重建"
+
+msgid "Clarity frequency"
+msgstr "清晰度频率"
+
+msgid "From here up, treble harmonics add brightness"
+msgstr "从这里往上，高音谐波会增加明亮感"
+
+msgid "Stereo width"
+msgstr "立体声宽度"
+
+msgid "Opens the sides; 1.0 leaves it as it is. Raise it with care."
+msgstr "展开左右两侧；1.0 表示保持原样。请谨慎调高。"
+
+msgid "Bass center"
+msgstr "低音居中"
+
+msgid "Below this frequency the bass stays in the center, without widening"
+msgstr "低于此频率的低音保持居中，不做展宽"
+
+msgid "Input gain"
+msgstr "输入增益"
+
+msgid "Volume before the protection; careful with distortion"
+msgstr "进入保护前的音量；注意避免失真"
+
+msgid "Output ceiling"
+msgstr "输出上限"
+
+msgid "The highest level that reaches the output"
+msgstr "到达输出的最高电平"
+
+msgid "Protection release"
+msgstr "保护释放时间"
+
+msgid "Shorter sounds denser and louder, longer sounds cleaner"
+msgstr "较短时声音更密实、更响亮，较长时声音更干净"
+
+msgid "Flat"
+msgstr "平直"
+
+msgid "From the optimization"
+msgstr "来自优化结果"
+
+msgid "Custom"
+msgstr "自定义"
+
+msgid "Save as profile…"
+msgstr "另存为配置方案…"
+
+msgid "Bass boost"
+msgstr "低音增强"
+
+msgid "Filter original bass"
+msgstr "滤除原始低音"
+
+msgid "Removes the bass the speaker cannot play, after recreating it"
+msgstr "在重建低音后，滤除扬声器无法播放的低音"
+
+msgid "Clarity"
+msgstr "清晰度"
+
+msgid "Stereo"
+msgstr "立体声"
+
+msgid "Depth"
+msgstr "深度"
+
+msgid "Depth simulation (HRTF)"
+msgstr "深度模拟（HRTF）"
+
+msgid "Own file: {name}"
+msgstr "自定义文件：{name}"
+
+msgid "Load your head measurements (SOFA)…"
+msgstr "载入您的头部测量数据（SOFA）…"
+
+msgid "Load your head measurements (SOFA)"
+msgstr "载入您的头部测量数据（SOFA）"
+
+msgid "Head measurements (SOFA)"
+msgstr "头部测量数据（SOFA）"
+
+msgid ""
+"“{file}” is not a file on this computer. Choose a head measurements file "
+"(SOFA) saved here."
+msgstr "“{file}”不是此电脑上的文件。请选择保存在此电脑上的头部测量数据文件（SOFA）。"
+
+msgid "Preparing the depth simulation from “{file}”…"
+msgstr "正在根据“{file}”准备深度模拟…"
+
+msgid "Your head measurements “{file}” in use"
+msgstr "正在使用您的头部测量数据“{file}”"
+
+msgid ""
+"Measurements used in Soft, Natural and Intense. Changing it pauses the sound"
+" for a moment."
+msgstr "用于“柔和”、“自然”和“强烈”的测量数据。更改时声音会短暂暂停。"
+
+msgid "Neumann KU100 (default)"
+msgstr "Neumann KU100（默认）"
+
+msgid "Speaker angle"
+msgstr "扬声器角度"
+
+msgid ""
+"How far to each side of the front the virtual speakers stand: wider opens "
+"the stage. Changing it pauses the sound for a moment."
+msgstr "虚拟扬声器偏离正前方左右两侧的角度：越宽，声场越开阔。更改时声音会短暂暂停。"
+
+msgid "Speaker height"
+msgstr "扬声器高度"
+
+msgid ""
+"How far above or below your ears the virtual speakers stand. Changing it "
+"pauses the sound for a moment."
+msgstr "虚拟扬声器高于或低于您耳朵的程度。更改时声音会短暂暂停。"
+
+msgid ""
+"Amount, speaker angle and height apply with Soft, Natural or Intense depth"
+msgstr "强度、扬声器角度和高度仅在深度为“柔和”、“自然”或“强烈”时生效"
+
+msgid "Loading the sound at the new angle"
+msgstr "正在以新角度载入声音"
+
+msgid "Could not move the virtual speakers"
+msgstr "无法移动虚拟扬声器"
+
+msgid "Equalizer"
+msgstr "均衡器"
+
+msgid "Raises or lowers what is already in the music, in six bands"
+msgstr "在六个频段中提升或降低音乐中已有的声音"
+
+msgid "Volume and protection"
+msgstr "音量与保护"
+
+msgid "Clipping protection"
+msgstr "削波保护"
+
+msgid "Holds peaks before they distort"
+msgstr "在峰值失真前将其压住"
+
+msgid ""
+"They apply to {device}. The groups follow the order the sound passes through"
+" them."
+msgstr "这些设置应用于 {device}。各组按声音经过的顺序排列。"
+
+msgid "Ceiling and release apply with the protection on"
+msgstr "上限和释放时间仅在开启保护时生效"
+
+msgid "Equalizer, {band}"
+msgstr "均衡器，{band}"
+
+msgid "Adjust equalizer"
+msgstr "调整均衡器"
+
+msgid "Back to default"
+msgstr "恢复默认"
+
+msgid ""
+"The line shows how the sound comes out with the six bands together: as it "
+"is."
+msgstr "曲线显示六个频段共同作用后的声音：保持原样。"
+
+msgid ""
+"The line shows how the sound comes out with the six bands together: from "
+"{low} to {high}."
+msgstr "曲线显示六个频段共同作用后的声音：从 {low} 到 {high}。"
+
+msgid "Back to the equalizer of {target}"
+msgstr "恢复为 {target} 的均衡器"
+
+msgid "Bluetooth headphones"
+msgstr "蓝牙耳机"
+
+msgid "Bluetooth speaker"
+msgstr "蓝牙音箱"
+
+msgid "Bluetooth device"
+msgstr "蓝牙设备"
+
+msgid "USB headset"
+msgstr "USB 耳麦"
+
+msgid "Webcam"
+msgstr "摄像头"
+
+msgid "USB microphone"
+msgstr "USB 麦克风"
+
+msgid "TV or monitor"
+msgstr "电视或显示器"
+
+msgid "{profile} (unavailable)"
+msgstr "{profile}（不可用）"
+
+msgid "Mode of {card}"
+msgstr "{card} 的模式"
+
+msgid "Wireless sound quality of {card}"
+msgstr "{card} 的无线音质"
+
+msgid "Sound card mode"
+msgstr "声卡模式"
+
+msgid "The mode decides which outputs and inputs the card offers"
+msgstr "模式决定声卡提供哪些输出和输入"
+
+msgid "Best sound, no microphone"
+msgstr "最佳音质，无麦克风"
+
+msgid ""
+"This mode is not available now. Turn on the TV or the receiver and check the"
+" HDMI cable."
+msgstr "此模式目前不可用。请打开电视或功放，并检查 HDMI 线。"
+
+msgid ""
+"This mode is not available now. Connect the headphones again, or choose "
+"another mode."
+msgstr "此模式目前不可用。请重新连接耳机，或选择其他模式。"
+
+msgid ""
+"This mode is not available now. Check that the cable is plugged in, or "
+"choose another mode."
+msgstr "此模式目前不可用。请检查线缆是否已插好，或选择其他模式。"
+
+msgid "Wireless sound quality (codec)"
+msgstr "无线音质（编解码器）"
+
+msgid "When a program asks for it. Music loses quality while it records"
+msgstr "在程序请求时开启。录音期间音乐音质会下降"
+
+msgid ""
+"When a program asks for it, on every Bluetooth headset. Music loses quality "
+"while it records"
+msgstr "在程序请求时开启，适用于所有蓝牙耳麦。录音期间音乐音质会下降"
+
+msgid "Connect Bluetooth headphones…"
+msgstr "连接蓝牙耳机…"
+
+msgid "Opens the system's Bluetooth"
+msgstr "打开系统的蓝牙设置"
+
+msgid "Could not open the Bluetooth settings"
+msgstr "无法打开蓝牙设置"
+
+msgid "No sound device"
+msgstr "没有音频设备"
+
+msgid ""
+"The computer found no sound card, speaker or headphones. Connect speakers, "
+"headphones or Bluetooth headphones."
+msgstr "电脑未找到任何声卡、扬声器或耳机。请连接扬声器、耳机或蓝牙耳机。"
+
+msgid "None connected"
+msgstr "未连接"
+
+#, rust-format
+msgid "{count} connected"
+msgid_plural "{count} connected"
+msgstr[0] "已连接 {count} 个"
+
+msgid "All outputs in mono"
+msgstr "所有输出使用单声道"
+
+msgid ""
+"Both sides play the same sound; useful for whoever hears with one ear only"
+msgstr "左右两侧播放相同的声音；适合只用一只耳朵听的人"
+
+msgid "Turn on the headset's microphone by itself"
+msgstr "自动开启耳麦的麦克风"
+
+msgid "The sound service is not answering. BigSound tries again on its own."
+msgstr "音频服务没有响应。BigSound 会自动重试。"
+
+# === State ===
+msgid "Reading BigSound's settings"
+msgstr "正在读取 BigSound 的设置"
+
+msgid "Could not read BigSound's settings"
+msgstr "无法读取 BigSound 的设置"
+
+msgid "BigSound could not read its settings."
+msgstr "BigSound 无法读取其设置。"
+
+msgid "BigSound reads its settings and the sound service to adjust the sound."
+msgstr "BigSound 会读取其设置和音频服务来调整声音。"
+
+msgid "Try again"
+msgstr "重试"
+
+msgid "BigSound has not finished the earlier changes. Try again once it does."
+msgstr "BigSound 尚未完成之前的更改。请在完成后重试。"
+
+msgid ""
+"No sound card or Bluetooth device is in use: the system output is something "
+"else, so nothing changed."
+msgstr "没有正在使用的声卡或蓝牙设备：系统输出是其他设备，因此未做任何更改。"
+
+msgid ""
+"The sound service is not running BigSound's configuration, so nothing "
+"changed. Restart the sound service to load it."
+msgstr "音频服务没有运行 BigSound 的配置，因此未做任何更改。请重启音频服务以载入该配置。"
+
+msgid ""
+"{file} was saved by a newer BigSound, which this one does not change, so "
+"nothing changed."
+msgstr "{file} 由更新版本的 BigSound 保存，当前版本不会修改它，因此未做任何更改。"
+
+msgid ""
+"Another program has been changing BigSound's settings for {seconds} seconds,"
+" so nothing changed. Try again."
+msgstr "另一个程序在 {seconds} 秒内一直在更改 BigSound 的设置，因此未做任何更改。请重试。"
+
+msgid "Could not put the output back after the hearing test"
+msgstr "听力测试后无法恢复原来的输出"
+
+msgid "No voice was heard while it listened"
+msgstr "聆听期间未检测到人声"
+
+msgid "playing it back ended unexpectedly"
+msgstr "回放意外结束"
+
+msgid "The change is saved, but the microphones do not follow it yet."
+msgstr "更改已保存，但麦克风尚未应用此更改。"
+
+msgid "Stopped"
+msgstr "已停止"
+
+msgid ""
+"The sound service has not loaded BigSound's configuration, so no device is "
+"processed."
+msgstr "音频服务尚未载入 BigSound 的配置，因此没有设备经过处理。"
+
+msgid "{modules} stopped working on a device: its sound plays without them."
+msgstr "{modules}在某个设备上停止工作：该设备的声音在没有它们的情况下播放。"
+
+msgid ""
+"Bass stopped working on a device: its sound plays without the recreated "
+"bass."
+msgstr "低音在某个设备上停止工作：该设备的声音在没有重建低音的情况下播放。"
+
+msgid ""
+"Clarity stopped working on a device: its sound plays without the added "
+"brightness."
+msgstr "清晰度在某个设备上停止工作：该设备的声音在没有额外明亮感的情况下播放。"
+
+msgid ""
+"Stereo width stopped working on a device: its sound plays without widening."
+msgstr "立体声宽度在某个设备上停止工作：该设备的声音在没有展宽的情况下播放。"
+
+msgid "Depth stopped working on a device: its sound plays without depth."
+msgstr "深度在某个设备上停止工作：该设备的声音在没有深度的情况下播放。"
+
+msgid ""
+"The equalizer stopped working on a device: its sound plays without "
+"equalization."
+msgstr "均衡器在某个设备上停止工作：该设备的声音在没有均衡的情况下播放。"
+
+msgid ""
+"Clipping protection stopped working on a device: its sound plays without "
+"protection."
+msgstr "削波保护在某个设备上停止工作：该设备的声音在没有保护的情况下播放。"
+
+msgid ""
+"An enhancement stopped working on a device: its sound plays without it."
+msgstr "某项增强在某个设备上停止工作：该设备的声音在没有该增强的情况下播放。"
+
+msgid ""
+"The noise filter stopped working on a microphone: it records without noise "
+"reduction."
+msgstr "降噪在某个麦克风上停止工作：该麦克风录音时不再降噪。"
+
+msgid ""
+"Only my voice stopped working on a microphone: it records other voices too."
+msgstr "“仅限我的声音”在某个麦克风上停止工作：该麦克风也会录下其他人的声音。"
+
+msgid ""
+"The microphone's clipping protection stopped working: the microphone records"
+" without protection."
+msgstr "麦克风的削波保护停止工作：麦克风录音时没有保护。"
+
+msgid "Echo removal stopped working: the microphone records with its echo."
+msgstr "回声消除停止工作：麦克风录音时会带有回声。"
+
+msgid ""
+"Softening harsh S sounds stopped working: the microphone records without it."
+msgstr "刺耳“S”音柔化停止工作：麦克风录音时不再柔化。"
+
+msgid "Noise filter"
+msgstr "降噪"
+
+msgid "Microphone's clipping protection"
+msgstr "麦克风的削波保护"
+
+msgid "Echo removal"
+msgstr "回声消除"
+
+msgid "One of the enhancements"
+msgstr "其中一项增强"
+
+msgid ""
+"{module} stopped working, so the device in use plays without BigSound's "
+"enhancements until you try again."
+msgstr "{module}停止工作，因此在您重试之前，正在使用的设备将在没有 BigSound 增强的情况下播放。"
+
+msgid ""
+"Only my voice stopped working, perhaps because this computer lacks the "
+"processing power for it, so the microphone records without its filters until"
+" you try again."
+msgstr "“仅限我的声音”停止工作，可能是因为这台电脑的处理能力不足，因此在您重试之前，麦克风录音时将不使用其滤镜。"
+
+msgid ""
+"Echo removal stopped working, so the microphone records with its echo until "
+"you try again."
+msgstr "回声消除停止工作，因此在您重试之前，麦克风录音时会带有回声。"
+
+msgid ""
+"{module} stopped working, so the microphone records without its filters "
+"until you try again."
+msgstr "{module}停止工作，因此在您重试之前，麦克风录音时将不使用其滤镜。"
+
+msgid "hertz"
+msgstr "赫兹"
+
+msgid "kilohertz"
+msgstr "千赫"
+
+msgid "times"
+msgstr "倍"
+
+msgid "decibels"
+msgstr "分贝"
+
+msgid "milliseconds"
+msgstr "毫秒"
+
+msgid "percent"
+msgstr "百分比"
+
+msgctxt "decimal separator"
+msgid "."
+msgstr "."
+
+msgid "{title}: {value} of 100"
+msgstr "{title}：{value}（满分 100）"
+
+msgid "Optimization value: {value}"
+msgstr "优化值：{value}"
+
+msgid "{title}, in {unit}: {value}"
+msgstr "{title}，单位为{unit}：{value}"
+
+msgid "The maximum is {max}"
+msgstr "最大值为 {max}"
+
+msgid "The minimum is {min}"
+msgstr "最小值为 {min}"
+
+msgid "From {min} to {max}"
+msgstr "从 {min} 到 {max}"
+
+msgid "Click to type"
+msgstr "点击输入"
+
+msgid "Less"
+msgstr "减少"
+
+msgid "More"
+msgstr "增加"
+
+msgid "Bluetooth headphone microphone"
+msgstr "蓝牙耳机麦克风"
+
+msgid "BT headphones"
+msgstr "蓝牙耳机"
+
+msgid "BT speaker"
+msgstr "蓝牙音箱"
+
+msgid "Bluetooth"
+msgstr "蓝牙"
+
+msgid "USB headset microphone"
+msgstr "USB 耳麦麦克风"
+
+msgid "USB headphones"
+msgstr "USB 耳机"
+
+msgid "Webcam microphone"
+msgstr "摄像头麦克风"
+
+msgid "USB mic."
+msgstr "USB 麦克风"
+
+msgid "Headphones on the microphone"
+msgstr "接在麦克风上的耳机"
+
+msgid "Microphone jack"
+msgstr "麦克风耳机孔"
+
+msgid "USB sound card"
+msgstr "USB 声卡"
+
+msgid "USB"
+msgstr "USB"
+
+msgid "USB input"
+msgstr "USB 输入"
+
+msgid "TV"
+msgstr "电视"
+
+msgid "Laptop speakers"
+msgstr "笔记本电脑扬声器"
+
+msgid "Laptop"
+msgstr "笔记本电脑"
+
+msgid "Headphones"
+msgstr "耳机"
+
+msgid "Speakers"
+msgstr "扬声器"
+
+msgid "Internal microphone"
+msgstr "内置麦克风"
+
+msgid "Internal mic."
+msgstr "内置麦克风"
+
+msgid "Microphone"
+msgstr "麦克风"
+
+msgid "More settings"
+msgstr "更多设置"
+
+msgid "Connector"
+msgstr "接口"
+
+msgid "Decrease the delay"
+msgstr "减少延迟"
+
+msgid "Increase the delay"
+msgstr "增加延迟"
+
+msgid "Sync with the picture"
+msgstr "与画面同步"
+
+msgid "Delays or advances the sound to match the picture"
+msgstr "延迟或提前声音以匹配画面"
+
+msgid "Regular sound (PCM) always passes"
+msgstr "普通声音（PCM）始终可以通过"
+
+msgid "Formats the receiver decodes"
+msgstr "功放可解码的格式"
+
+msgid "They pass straight to the receiver, without conversion"
+msgstr "这些格式直接传送到功放，不经转换"
+
+msgid "Looks like headphones?"
+msgstr "看起来是耳机？"
+
+msgid "Optimize for headphones"
+msgstr "针对耳机优化"
+
+msgid "{device}: optimized for headphones"
+msgstr "{device}：已针对耳机优化"
+
+msgid "Use {device}"
+msgstr "使用 {device}"
+
+msgid "{connector} (nothing plugged in)"
+msgstr "{connector}（未插入任何设备）"
+
+msgid "Sync {device} with the picture, in milliseconds: {value}"
+msgstr "{device} 与画面同步，单位为毫秒：{value}"
+
+msgid "Formats {device} decodes"
+msgstr "{device} 可解码的格式"
+
+msgid "More settings of {device}"
+msgstr "{device} 的更多设置"
+
+msgid "{device} was recognized as a Bluetooth speaker."
+msgstr "{device} 被识别为蓝牙音箱。"
+
+msgid "Optimize {device} for headphones"
+msgstr "针对耳机优化 {device}"
+
+msgid "Dismiss: {device} is not headphones"
+msgstr "忽略：{device} 不是耳机"
+
+msgid "Choose it as the input of a program in Programs"
+msgstr "在“程序”页面中将其选为某个程序的输入"
+
+msgid "Recorded now by {programs}"
+msgstr "当前正在录音的程序：{programs}"
+
+msgid "What plays on {device}"
+msgstr "{device} 上播放的内容"
+
+msgid "Play on"
+msgstr "播放到"
+
+msgid "Record from"
+msgstr "录音来源"
+
+msgid "Output in use"
+msgstr "正在使用的输出"
+
+msgid ""
+"Programs play on the device in use, unless you choose another in Programs"
+msgstr "程序会在正在使用的设备上播放，除非您在“程序”页面中选择其他设备"
+
+msgid ""
+"Programs record from the device in use, unless you choose another in "
+"Programs"
+msgstr "程序会从正在使用的设备录音，除非您在“程序”页面中选择其他设备"
+
+msgid "The sound that plays, for recording"
+msgstr "正在播放的声音，供录制使用"
+
+msgid "To record it, choose the program's input in Programs"
+msgstr "要录制它，请在“程序”页面中选择该程序的输入"
+
+msgid ""
+"Programs such as OBS can record what plays on each output. Mute an output "
+"here so they record silence."
+msgstr "OBS 等程序可以录制每个输出上播放的内容。在此将某个输出静音，它们就只会录到静音。"
+
+msgid "No sound output"
+msgstr "没有声音输出"
+
+msgid "No sound input"
+msgstr "没有声音输入"
+
+msgid "No output"
+msgstr "无输出"
+
+msgid "No input"
+msgstr "无输入"
+
+msgid "{device} · muted"
+msgstr "{device} · 已静音"
+
+msgid "Programs"
+msgstr "程序"
+
+msgid "Devices"
+msgstr "设备"
+
+# === Error messages ===
+msgid "Close"
+msgstr "关闭"
+
+msgid "Could not apply the change"
+msgstr "无法应用更改"
+
+msgid "Could not optimize for headphones"
+msgstr "无法针对耳机优化"
+
+msgid "{uri} is not a file on this computer."
+msgstr "{uri} 不是此电脑上的文件。"
+
+msgid "Could not save the profile"
+msgstr "无法保存配置方案"
+
+msgid "Could not rename the profile"
+msgstr "无法重命名配置方案"
+
+msgid "Delete “{name}”?"
+msgstr "删除“{name}”？"
+
+msgid "Its settings are lost."
+msgstr "其设置将会丢失。"
+
+msgid "Could not delete the profile"
+msgstr "无法删除配置方案"
+
+msgid "Could not read “{file}”."
+msgstr "无法读取“{file}”。"
+
+msgid "The name cannot have line breaks or tabs"
+msgstr "名称中不能包含换行符或制表符"
+
+msgid "“{file}” is not a profile BigSound can use."
+msgstr "“{file}”不是 BigSound 可以使用的配置方案。"
+
+msgid "The file is damaged or is not a BigSound profile."
+msgstr "该文件已损坏，或者不是 BigSound 配置方案。"
+
+msgid "The file was saved by a newer BigSound. Update BigSound to import it."
+msgstr "该文件由更新版本的 BigSound 保存。请更新 BigSound 后再导入。"
+
+msgid "The file is larger than a BigSound profile can be."
+msgstr "该文件超出了 BigSound 配置方案的大小上限。"
+
+msgid "The file holds settings this BigSound cannot use."
+msgstr "该文件包含此版本 BigSound 无法使用的设置。"
+
+msgid "Could not import the profile"
+msgstr "无法导入配置方案"
+
+msgid "Could not export the profile"
+msgstr "无法导出配置方案"
+
+msgid "“{file}” is not a head measurements file (SOFA) BigSound can use."
+msgstr "“{file}”不是 BigSound 可以使用的头部测量数据文件（SOFA）。"
+
+msgid "Could not load the head measurements"
+msgstr "无法载入头部测量数据"
+
+msgid ""
+"The sound service has not loaded BigSound's configuration, so the voice "
+"cannot be highlighted."
+msgstr "音频服务尚未载入 BigSound 的配置，因此无法突出人声。"
+
+msgid ""
+"System-wide audio processing for BigCommunity. A Rust DSP chain runs inside "
+"the output device in use: bass and treble harmonics, stereo width, depth for"
+" speakers and headphones, a six-band equalizer and a peak limiter, tuned for"
+" laptop speakers, headphones, Bluetooth, TV and desktop speakers. It also "
+"cleans the voices of the programs you choose."
+msgstr ""
+"为 BigCommunity 打造的全系统音频处理。一条 Rust DSP "
+"处理链在正在使用的输出设备内运行：低音和高音谐波、立体声宽度、扬声器和耳机的深度、六段均衡器以及峰值限幅器，并针对笔记本电脑扬声器、耳机、蓝牙、电视和桌面扬声器进行了调校。它还能净化您所选程序中的人声。"
+
+# === About dialog credit section titles ===
+msgid "Sound processing techniques (DSP)"
+msgstr "声音处理技术（DSP）"
+
+msgid "Built on"
+msgstr "基于"
+
+msgid "Translation"
+msgstr "翻译"
+
+msgid "Main menu"
+msgstr "主菜单"
+
+msgid "Advanced settings"
+msgstr "高级设置"
+
+msgctxt "processing"
+msgid "Off"
+msgstr "已关闭"
+
+#, rust-format
+msgid "{count} playing"
+msgid_plural "{count} playing"
+msgstr[0] "{count} 个正在播放"
+
+msgid "Left"
+msgstr "左"
+
+msgid "Right"
+msgstr "右"
+
+msgid "Front left"
+msgstr "左前"
+
+msgid "Front right"
+msgstr "右前"
+
+msgid "Center"
+msgstr "中置"
+
+msgid "Subwoofer"
+msgstr "低音炮"
+
+msgid "Rear left"
+msgstr "左后"
+
+msgid "Rear right"
+msgstr "右后"
+
+msgid "Rear center"
+msgstr "后中置"
+
+msgid "Side left"
+msgstr "左侧"
+
+msgid "Side right"
+msgstr "右侧"
+
+msgid "Mono"
+msgstr "单声道"
+
+msgid "Channel {number}"
+msgstr "声道 {number}"
+
+msgid "Click to type · {decibels}"
+msgstr "点击输入 · {decibels}"
+
+msgid "In use"
+msgstr "正在使用"
+
+msgid "Each side"
+msgstr "左右分开"
+
+msgid "Volume of each side"
+msgstr "左右各自的音量"
+
+msgid "Mute"
+msgstr "静音"
+
+msgid "One volume for each channel"
+msgstr "每个声道一个音量"
+
+msgid "Above 100%, the sound may distort."
+msgstr "超过 100% 时，声音可能会失真。"
+
+msgid "Mute {name}"
+msgstr "将 {name} 静音"
+
+msgid "Volume of each side of {name}"
+msgstr "{name} 左右各自的音量"
+
+msgid "Channels of {name}"
+msgstr "{name} 的声道"
+
+msgid "Volume of {name}"
+msgstr "{name} 的音量"
+
+msgid "Volume"
+msgstr "音量"
+
+msgid "Volume, in percent"
+msgstr "音量，单位为百分比"
+
+msgid "Test"
+msgstr "测试"
+
+msgid "Playing…"
+msgstr "正在播放…"
+
+msgid "Play a test sound on this channel only"
+msgstr "仅在此声道上播放测试音"
+
+msgid "{channel}: {name}"
+msgstr "{channel}：{name}"
+
+msgid "Test {channel} on {name}"
+msgstr "在 {name} 上测试声道：{channel}"
+
+msgid "Playing on {channel}"
+msgstr "正在播放的声道：{channel}"
+
+msgid "Rename…"
+msgstr "重命名…"
+
+msgid "Export…"
+msgstr "导出…"
+
+msgid "Delete"
+msgstr "删除"
+
+msgid "Import profile…"
+msgstr "导入配置方案…"
+
+msgid "Export profile…"
+msgstr "导出配置方案…"
+
+# === Slider subtitles ===
+# === Tooltips ===
+msgid "About BigSound"
+msgstr "关于 BigSound"
+
+msgid "Give the profile a name"
+msgstr "为配置方案命名"
+
+msgid "A profile with this name already exists"
+msgstr "已存在同名的配置方案"
+
+msgid "My profile {number}"
+msgstr "我的配置方案 {number}"
+
+msgid "Profile name"
+msgstr "配置方案名称"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Save as profile"
+msgstr "另存为配置方案"
+
+msgid ""
+"Keeps the optimization, the depth, the quick and advanced settings, the "
+"equalizer and the depth simulation. Volumes and devices are left out."
+msgstr "保存优化、深度、快速调整和高级设置、均衡器以及深度模拟。不包括音量和设备。"
+
+msgid "Save"
+msgstr "保存"
+
+msgid "Profile “{name}” saved and in use on {device}"
+msgstr "配置方案“{name}”已保存，并正在 {device} 上使用"
+
+msgid "Rename profile"
+msgstr "重命名配置方案"
+
+msgid "Rename"
+msgstr "重命名"
+
+msgid "BigSound profiles"
+msgstr "BigSound 配置方案"
+
+msgid "Import profile"
+msgstr "导入配置方案"
+
+msgid "“{name}” imported to My profiles"
+msgstr "“{name}”已导入到“我的配置方案”"
+
+msgid "Choose another"
+msgstr "选择其他文件"
+
+msgid "Open on the Speak page"
+msgstr "在“说话”页面中打开"
+
+msgid "Export profile"
+msgstr "导出配置方案"
+
+msgid "What to export"
+msgstr "导出内容"
+
+msgid "Current settings"
+msgstr "当前设置"
+
+msgid "Export"
+msgstr "导出"
+
+msgid "“{file}” exported to {folder}"
+msgstr "“{file}”已导出到 {folder}"
+
+msgctxt "depth"
+msgid "Off"
+msgstr "关"
+
+msgid "Sound as it was recorded"
+msgstr "声音保持录制时的原样"
+
+msgid "Soft"
+msgstr "柔和"
+
+msgid "Natural"
+msgstr "自然"
+
+msgid "Like two speakers in front of you"
+msgstr "如同面前有两只扬声器"
+
+msgid "Intense"
+msgstr "强烈"
+
+msgid "The sound seems to come from the front, more open"
+msgstr "声音仿佛来自前方，更加开阔"
+
+msgid "Fuller sound from the front, each side in its place"
+msgstr "来自前方的声音更饱满，左右各就其位"
+
+msgid "Automatic choice"
+msgstr "自动选择"
+
+msgid "Reload"
+msgstr "重新载入"
+
+msgid "You changed these settings."
+msgstr "您更改过这些设置。"
+
+msgid ""
+"Bluetooth: the maximum volume is limited and the sound arrives a little "
+"late. To play or record live, use a cable."
+msgstr "蓝牙：最大音量受到限制，且声音会稍有延迟。如需现场演奏或录音，请使用有线连接。"
+
+msgid "Recognized as a Bluetooth speaker"
+msgstr "已识别为蓝牙音箱"
+
+msgid ""
+"Turn on Improve the sound to choose the optimization and the other settings."
+msgstr "开启“改善声音”以选择优化和其他设置。"
+
+msgid "Automatic"
+msgstr "自动"
+
+msgid "Choose"
+msgstr "手动选择"
+
+msgid "How to choose the optimization"
+msgstr "如何选择优化"
+
+msgid "Remembered for each device"
+msgstr "为每个设备分别记住"
+
+msgid "Optimized for"
+msgstr "优化对象"
+
+msgid "My profiles"
+msgstr "我的配置方案"
+
+msgid "Enveloping sound"
+msgstr "环绕感"
+
+msgid "Amount"
+msgstr "强度"
+
+msgid ""
+"How far the sound moves out of your head: the direct sound mixed with the "
+"virtual speakers"
+msgstr "声音离开头部的程度：直达声与虚拟扬声器的混合比例"
+
+msgid "Amount of depth"
+msgstr "深度强度"
+
+msgid "Quick adjustments"
+msgstr "快速调整"
+
+# === Slider titles ===
+msgid "Bass"
+msgstr "低音"
+
+msgid "Fuller bass on small speakers"
+msgstr "让小扬声器的低音更饱满"
+
+msgid "Clearer voices and details"
+msgstr "人声和细节更清晰"
+
+msgid "Even volume"
+msgstr "音量平稳"
+
+msgid "A compressor: keeps ads and loud scenes from shouting"
+msgstr "压缩器：避免广告和响亮场景突然变得很吵"
+
+msgid "Options of {preset}"
+msgstr "{preset} 的选项"
+
+msgid "Profile saved by you"
+msgstr "您保存的配置方案"
+
+msgid ""
+"The system output is not a sound card or Bluetooth device. Choose one in the"
+" system sound menu."
+msgstr "系统输出不是声卡或蓝牙设备。请在系统声音菜单中选择一个。"
+
+msgid "Back to the default of {target}"
+msgstr "恢复为 {target} 的默认设置"
+
+msgid "Stronger bass and steady volume for small speakers"
+msgstr "为小扬声器提供更强的低音和平稳的音量"
+
+msgid "Sound in front of you, as from speakers"
+msgstr "声音在您面前，如同来自扬声器"
+
+msgid "More bass and treble, without distortion at full volume"
+msgstr "更多低音和高音，满音量时也不失真"
+
+msgid "Light enhancement that leaves a soundbar or receiver alone"
+msgstr "轻度增强，不干扰回音壁或功放"
+
+msgid "Balanced enhancement for desktop, USB and other speakers"
+msgstr "适用于桌面、USB 及其他扬声器的均衡增强"
+
+msgid "Original sound (no enhancements)"
+msgstr "原始声音（无增强）"
+
+msgid "BigSound leaves the sound of this device alone; no delay"
+msgstr "BigSound 不处理此设备的声音；无延迟"
+
+msgid "No enhancements; only Bluetooth's protection against distortion stays"
+msgstr "无增强；仅保留蓝牙的防失真保护"
+
+msgid "No enhancements on this device, by your choice."
+msgstr "根据您的选择，此设备不使用增强。"
+
+msgid "This device plays the original sound."
+msgstr "此设备播放原始声音。"
+
+msgid "In use · Original sound"
+msgstr "正在使用 · 原始声音"
+
+msgid "Intensity"
+msgstr "强度"
+
+msgid "Always the device in use (now {device})"
+msgstr "始终使用正在使用的设备（当前为 {device}）"
+
+msgid "Microphones"
+msgstr "麦克风"
+
+msgid "What plays"
+msgstr "播放内容"
+
+msgid "Clearer voice"
+msgstr "人声更清晰"
+
+msgid "Quality"
+msgstr "质量"
+
+msgid "Light"
+msgstr "轻量"
+
+msgid "Uses less processing"
+msgstr "占用更少的处理资源"
+
+msgid "High quality"
+msgstr "高质量"
+
+msgid "Cleans the voice better"
+msgstr "人声净化效果更好"
+
+msgid "Quality of the voice highlighting of the programs"
+msgstr "程序人声突出的质量"
+
+msgid "Joins both sides into one and uses half the processing"
+msgstr "将左右两侧合并为单声道，只占用一半的处理资源"
+
+msgid "Join both sides in the filter"
+msgstr "在滤镜中合并左右两侧"
+
+msgid "Intensity of the voice highlighting of the programs"
+msgstr "程序人声突出的强度"
+
+msgid "Settings of the voice highlighting of the programs"
+msgstr "程序人声突出的设置"
+
+msgid "Unknown program"
+msgstr "未知程序"
+
+msgid "{program} – audio {number}"
+msgstr "{program} – 音频 {number}"
+
+msgid "The voice filter stopped working, so the voice cannot be highlighted."
+msgstr "人声滤镜已停止工作，因此无法突出人声。"
+
+msgid "The voice filter did not start, so the voice cannot be highlighted."
+msgstr "人声滤镜未能启动，因此无法突出人声。"
+
+msgid "Starting the voice filter"
+msgstr "正在启动人声滤镜"
+
+msgid "Reduces noise and background sounds in {programs}"
+msgstr "减少 {programs} 中的噪音和背景声"
+
+msgid "Voice"
+msgstr "人声"
+
+msgid "{media} · Paused"
+msgstr "{media} · 已暂停"
+
+msgid "recording of {program}"
+msgstr "{program} 的录音"
+
+msgid "Pause {program}"
+msgstr "暂停 {program}"
+
+msgid "Previous track in {program}"
+msgstr "{program} 中的上一首"
+
+msgid "Next track in {program}"
+msgstr "{program} 中的下一首"
+
+msgid "Cover of {media}"
+msgstr "{media} 的封面"
+
+msgid "Play {program}"
+msgstr "播放 {program}"
+
+msgid "Clearer voice in {program}"
+msgstr "{program} 中的人声更清晰"
+
+msgid "Turn on the clearer voice every time in every tab of {program}"
+msgstr "每次都在 {program} 的所有标签页中开启“人声更清晰”"
+
+msgid "Clears the voice in every tab of {program}, now and next time"
+msgstr "在 {program} 的所有标签页中净化人声，现在和以后都生效"
+
+msgid "Turn on the clearer voice every time in {program}"
+msgstr "每次都在 {program} 中开启“人声更清晰”"
+
+msgid "None"
+msgstr "无"
+
+msgid "Cards to check"
+msgstr "要检查的声卡"
+
+msgid "Every mode of each card, in Devices"
+msgstr "每张声卡的所有模式，位于“设备”页面"
+
+msgid "Use {profile}"
+msgstr "使用 {profile}"
+
+msgid "Puts {card} on {profile}. Change it back in Devices at any time."
+msgstr "将 {card} 切换为 {profile}。您随时可以在“设备”页面中改回来。"
+
+msgid ""
+"Puts {card} on {profile}, without the microphone. Change it back in Devices "
+"at any time."
+msgstr "将 {card} 切换为 {profile}，不含麦克风。您随时可以在“设备”页面中改回来。"
+
+msgid "This sound output is off."
+msgstr "此声音输出已关闭。"
+
+msgid "It only records now, so it plays no sound."
+msgstr "它目前只录音，因此不播放任何声音。"
+
+msgid "It only plays now, so it records no sound."
+msgstr "它目前只播放，因此不录制任何声音。"
+
+msgid "It is set for conversation, so the sound is simpler."
+msgstr "它设置为通话模式，因此声音较为简单。"
+
+msgid "Nothing is plugged in where it plays now."
+msgstr "它当前播放的接口上没有插入任何设备。"
+
+msgid "What is happening?…"
+msgstr "发生了什么？…"
+
+msgid "Support report…"
+msgstr "支持报告…"
+
+msgid "Copy"
+msgstr "复制"
+
+msgid "Copied"
+msgstr "已复制"
+
+msgid "Checking the sound installation…"
+msgstr "正在检查声音安装…"
+
+msgid "All good with the sound"
+msgstr "声音一切正常"
+
+msgid "{count} point to check"
+msgid_plural "{count} points to check"
+msgstr[0] "{count} 项需要检查"
+
+msgid "Points to check"
+msgstr "需要检查的项目"
+
+msgid "Check again"
+msgstr "重新检查"
+
+msgid ""
+"Your home folder is not set, so your own copies of the configuration were "
+"not checked."
+msgstr "未设置您的主文件夹，因此未检查您自己的配置副本。"
+
+msgid "BigSound's configuration is not installed."
+msgstr "未安装 BigSound 的配置。"
+
+msgid "BigSound's script {file} is not installed."
+msgstr "未安装 BigSound 的脚本 {file}。"
+
+msgid "An old copy of BigSound's script {file} hides the current one."
+msgstr "BigSound 脚本 {file} 的旧副本覆盖了当前版本。"
+
+msgid "The script that highlights the voice is not installed."
+msgstr "未安装突出人声的脚本。"
+
+msgid ""
+"An old copy of the script that highlights the voice hides the current one."
+msgstr "突出人声脚本的旧副本覆盖了当前版本。"
+
+msgid "An old copy of BigSound's configuration hides the current one."
+msgstr "BigSound 配置的旧副本覆盖了当前版本。"
+
+msgid "The sound service did not answer."
+msgstr "音频服务没有响应。"
+
+msgid "Part of BigSound's enhancements do not load."
+msgstr "BigSound 的部分增强无法载入。"
+
+msgid "The sound service does not find part of BigSound's enhancements."
+msgstr "音频服务找不到 BigSound 的部分增强。"
+
+msgid "The pipewire-audio package is missing, so no device is processed."
+msgstr "缺少 pipewire-audio 软件包，因此没有设备经过处理。"
+
+msgid ""
+"One of the enhancements stopped working, and the sound plays without it."
+msgstr "其中一项增强已停止工作，声音在没有它的情况下播放。"
+
+msgid "The device in use plays without BigSound's enhancements."
+msgstr "正在使用的设备在没有 BigSound 增强的情况下播放。"
+
+msgid "Some settings did not reach a sound device."
+msgstr "部分设置未能传达到音频设备。"
+
+msgid "Whether the device in use plays through BigSound could not be checked."
+msgstr "无法检查正在使用的设备是否经由 BigSound 播放。"
+
+msgid ""
+"The device in use plays the original sound, yet BigSound's enhancements "
+"still run on it."
+msgstr "正在使用的设备播放原始声音，但 BigSound 的增强仍在其上运行。"
+
+msgid "Whether the sound breaks up could not be measured."
+msgstr "无法测量声音是否断断续续。"
+
+msgid "The sound of a device breaks up now."
+msgstr "某个设备的声音目前断断续续。"
+
+msgid "The diagnostic did not run: {cause}"
+msgstr "诊断未运行：{cause}"
+
+msgid "it ended with status {status}"
+msgstr "它以状态 {status} 结束"
+
+msgid "it was stopped before it finished"
+msgstr "它在完成前被停止"
+
+msgid "Format in use"
+msgstr "使用中的格式"
+
+msgid "{count} channel"
+msgid_plural "{count} channels"
+msgstr[0] "{count} 个声道"
+
+msgid "Format in use on {device}: {format}"
+msgstr "{device} 使用中的格式：{format}"
+
+msgid "Listening to {microphone}"
+msgstr "正在收听 {microphone}"
+
+msgid "Recording what plays on {device}"
+msgstr "正在录制 {device} 上播放的内容"
+
+msgid "What plays on {device} (without BigSound's enhancements)"
+msgstr "{device} 上播放的内容（不含 BigSound 增强）"
+
+msgid "without BigSound's enhancements"
+msgstr "不含 BigSound 增强"
+
+msgid "Brings quiet speech and loud scenes to a similar volume"
+msgstr "让轻声对白和响亮场景的音量相近"
+
+msgid "none, nothing playing"
+msgstr "无，没有正在播放的内容"
+
+msgid "One volume for each side"
+msgstr "左右各一个音量"
+
+msgid "Volume of each speaker"
+msgstr "每个扬声器的音量"
+
+msgid "Each speaker"
+msgstr "每个扬声器"
+
+msgid "Volume of each speaker of {name}"
+msgstr "{name} 每个扬声器的音量"
+
+msgid "One volume for each speaker"
+msgstr "每个扬声器一个音量"
+
+msgid "Volume of each channel"
+msgstr "每个声道的音量"
+
+msgid "Each channel"
+msgstr "每个声道"
+
+msgid "Volume of each channel of {name}"
+msgstr "{name} 每个声道的音量"
+
+msgid "This sound input is off."
+msgstr "此声音输入已关闭。"
+
+msgid "Nothing is plugged in where it records now."
+msgstr "它当前录音的接口上没有插入任何设备。"
+
+msgid "Turn on"
+msgstr "开启"
+
+msgid "Turn on {card}"
+msgstr "开启 {card}"
+
+msgid "Listening and speaking"
+msgstr "聆听和说话"
+
+msgid "Listening only"
+msgstr "仅聆听"
+
+msgctxt "card mode"
+msgid "microphone"
+msgstr "麦克风"
+
+msgctxt "card mode"
+msgid "digital input"
+msgstr "数字输入"
+
+msgid "{output} and {input}"
+msgstr "{output}和{input}"
+
+msgid "Sound only, no microphone"
+msgstr "仅声音，无麦克风"
+
+msgid "Headphones only, no microphone"
+msgstr "仅耳机，无麦克风"
+
+msgid "Only {input}, nothing plays"
+msgstr "仅{input}，不播放任何声音"
+
+msgctxt "bluetooth codec"
+msgid "High quality"
+msgstr "高音质"
+
+msgctxt "bluetooth codec"
+msgid "Standard: works with every headphone"
+msgstr "标准：适用于所有耳机"
+
+msgctxt "bluetooth codec"
+msgid "Good quality"
+msgstr "良好音质"
+
+msgctxt "bluetooth codec"
+msgid "Good quality, uses little battery"
+msgstr "良好音质，耗电少"
+
+msgid "{channels} speakers"
+msgstr "{channels} 声道扬声器"
+
+msgid "Off so the music plays better"
+msgstr "已关闭，以便音乐播放效果更好"
+
+msgid "Use this microphone"
+msgstr "使用此麦克风"
+
+msgid "Microphone of {device}"
+msgstr "{device} 的麦克风"
+
+msgid "Use the microphone of {device}"
+msgstr "使用 {device} 的麦克风"
+
+msgid "Join both sides"
+msgstr "合并左右两侧"
+
+msgid "With the clearer voice, it plays on the device in use"
+msgstr "开启“人声更清晰”时，它会在正在使用的设备上播放"
+
+msgid "Do you record or stream with this device?"
+msgstr "您是否使用此设备录音或直播？"
+
+msgid "Recognized as a USB device"
+msgstr "已识别为 USB 设备"
+
+msgid "Use the original sound"
+msgstr "使用原始声音"
+
+msgid "Use the original sound on {device}"
+msgstr "在 {device} 上使用原始声音"
+
+msgid "Dismiss: {device} is not for recording or streaming"
+msgstr "忽略：{device} 不用于录音或直播"
+
+msgid "{device}: plays the original sound"
+msgstr "{device}：播放原始声音"
+
+msgid "Could not use the original sound"
+msgstr "无法使用原始声音"
+
+msgid "Unmute"
+msgstr "取消静音"
+
+msgid "Unmute {name}"
+msgstr "取消 {name} 的静音"
+
+msgid "No sound device found"
+msgstr "未找到音频设备"
+
+msgid "See the devices"
+msgstr "查看设备"
+
+msgid "No sound: the sound card {card} is off"
+msgstr "没有声音：声卡 {card} 已关闭"
+
+msgid "No sound: the sound card {card} only records now"
+msgstr "没有声音：声卡 {card} 目前只录音"
+
+msgid "No sound: nothing is plugged in where {device} plays"
+msgstr "没有声音：{device} 播放的接口上没有插入任何设备"
+
+msgid "No sound: {device} is muted"
+msgstr "没有声音：{device} 已静音"
+
+msgid "No sound: the volume is at 0%"
+msgstr "没有声音：音量为 0%"
+
+msgid "{program} is muted"
+msgstr "{program} 已静音"
+
+msgid "Test the sound"
+msgstr "测试声音"
+
+msgid "Test the sound on {device}"
+msgstr "在 {device} 上测试声音"
+
+msgid "Plays a short sound, at a moderate volume"
+msgstr "以适中的音量播放一段简短的声音"
+
+msgid "Did you hear the sound?"
+msgstr "您听到声音了吗？"
+
+msgid "Yes"
+msgstr "是"
+
+msgid "No"
+msgstr "否"
+
+msgid "Yes, I heard the sound"
+msgstr "是，我听到了声音"
+
+msgid "No, I did not hear the sound"
+msgstr "否，我没有听到声音"
+
+msgid "Playing a short sound on {device}"
+msgstr "正在 {device} 上播放一段简短的声音"
+
+msgid ""
+"The computer is playing on {device} at {percent}%. Check that the TV, the "
+"speaker or the headphones are on and their volume is up."
+msgstr "电脑正在以 {percent}% 的音量在 {device} 上播放。请检查电视、音箱或耳机是否已开启，并且音量已调高。"
+
+msgid "Try another device"
+msgstr "尝试其他设备"
+
+msgid "The test sound did not play on {device}."
+msgstr "测试声音未在 {device} 上播放。"
+
+msgid "Peak: {level} dBFS"
+msgstr "峰值：{level} dBFS"
+
+msgid "No sound"
+msgstr "无声音"
+
+msgid "Good level"
+msgstr "音量合适"
+
+msgid "Too loud"
+msgstr "音量过大"
+
+msgid "Too loud on {device}"
+msgstr "{device} 上音量过大"
+
+msgid "The sound is distorting; turn the volume down"
+msgstr "声音正在失真；请调低音量"
+
+msgid "Filters of this microphone"
+msgstr "此麦克风的滤镜"
+
+msgid "Filters of {device}"
+msgstr "{device} 的滤镜"
+
+msgid "Follow the filters of every microphone again"
+msgstr "重新跟随所有麦克风的滤镜"
+
+msgid "Follows the filters of every microphone"
+msgstr "跟随所有麦克风的滤镜"
+
+msgid "This microphone's own settings"
+msgstr "此麦克风的独立设置"
+
+msgid "BigSound's filters do not reach this microphone"
+msgstr "BigSound 的滤镜未作用于此麦克风"
+
+msgid "Could not read the settings."
+msgstr "无法读取设置。"
+
+msgid "Reading the settings"
+msgstr "正在读取设置"
+
+msgid "The filters run after echo cancellation"
+msgstr "滤镜在回声消除之后运行"
+
+msgid "Records without filters"
+msgstr "录音时不使用滤镜"
+
+msgid "Takes the noise around your voice out"
+msgstr "去除您声音周围的噪音"
+
+msgid "More filters"
+msgstr "更多滤镜"
+
+msgid "Even out speech, soften harsh S sounds and equalizer"
+msgstr "平衡语音音量、柔化刺耳的“S”音以及均衡器"
+
+msgid "Compressor"
+msgstr "压缩器"
+
+msgid "How much to even out (compressor)"
+msgstr "平衡程度（压缩器）"
+
+msgid "Soften harsh S sounds"
+msgstr "柔化刺耳的“S”音"
+
+msgid "De-esser"
+msgstr "齿音消除器"
+
+msgid "How much to soften (de-esser)"
+msgstr "柔化程度（齿音消除器）"
+
+msgid "Raises or lowers each band of the voice"
+msgstr "提升或降低人声的各个频段"
+
+msgid "Microphones without filters of their own follow these"
+msgstr "没有独立滤镜的麦克风会跟随这些设置"
+
+msgid "No microphone follows these filters now."
+msgstr "目前没有麦克风跟随这些滤镜。"
+
+msgid "{count} microphone follows these filters now."
+msgid_plural "{count} microphones follow these filters now."
+msgstr[0] "目前有 {count} 个麦克风跟随这些滤镜。"
+
+msgid "{count} microphone has filters of its own."
+msgid_plural "{count} microphones have filters of their own."
+msgstr[0] "有 {count} 个麦克风使用独立滤镜。"
+
+msgid "Voice sound"
+msgstr "人声音色"
+
+msgid "Values set on the command line replace the recommended ones for DFN3."
+msgstr "在命令行中设置的值会取代 DFN3 的推荐值。"
+
+msgid "Mutes leftover noise while you are not talking."
+msgstr "在您不说话时，将残留的噪音静音。"
+
+msgid "Voice detection"
+msgstr "人声检测"
+
+msgid ""
+"Sensitive keeps quiet voices and lets more noise through; strict mutes more "
+"noise and may cut faint words."
+msgstr "“灵敏”会保留轻柔的人声，但会放过更多噪音；“严格”会屏蔽更多噪音，但可能切掉微弱的字词。"
+
+msgid "Very sensitive"
+msgstr "非常灵敏"
+
+msgid "Sensitive"
+msgstr "灵敏"
+
+msgid "Normal"
+msgstr "正常"
+
+msgid "Strict"
+msgstr "严格"
+
+msgid "Very strict"
+msgstr "非常严格"
+
+msgid "Podcast"
+msgstr "播客"
+
+msgid "Always"
+msgstr "始终开启"
+
+msgid "Checking"
+msgstr "检查中"
+
+msgid "People on the call do not hear their own voice back"
+msgstr "通话对方不会听到自己声音的回声"
+
+msgid "Off with headphones"
+msgstr "使用耳机时关闭"
+
+msgid "Not running: no microphone in use"
+msgstr "未运行：没有正在使用的麦克风"
+
+msgid "Could not start"
+msgstr "无法启动"
+
+msgid "Not running"
+msgstr "未运行"
+
+msgid "Off while the microphone filters are off"
+msgstr "麦克风滤镜关闭时关闭"
+
+msgctxt "echo cancellation"
+msgid "Off"
+msgstr "关闭"
+
+msgid "Microphone filters"
+msgstr "麦克风滤镜"
+
+msgid ""
+"Turns the filters of every microphone on or off, their own and echo "
+"cancellation included"
+msgstr "开启或关闭所有麦克风的滤镜，包括其独立滤镜和回声消除"
+
+# === Entrada: volume for the voice ===
+msgid "Volume for your voice"
+msgstr "适合您声音的音量"
+
+msgid "Adjust volume"
+msgstr "调整音量"
+
+msgid "Adjust the volume of {device}"
+msgstr "调整 {device} 的音量"
+
+msgid "Unmute the microphone to adjust its volume"
+msgstr "取消麦克风静音后才能调整其音量"
+
+msgid "Adjusted for your voice"
+msgstr "已针对您的声音调整"
+
+msgid "Not adjusted yet: measure once for this microphone"
+msgstr "尚未调整：请为此麦克风测量一次"
+
+msgid "Adjust the volume for your voice"
+msgstr "根据您的声音调整音量"
+
+msgid ""
+"Talk normally, and keep talking until the bar fills. The program will set "
+"the volume for this microphone."
+msgstr "请正常说话，并持续说话直到进度条填满。程序将为此麦克风设置音量。"
+
+msgid ""
+"Speak at the volume and distance you normally use in calls and recordings."
+msgstr "请以您平时通话和录音时的音量和距离说话。"
+
+msgid "Start"
+msgstr "开始"
+
+msgid "Listening to your voice"
+msgstr "正在聆听您的声音"
+
+msgid "Speak at the volume and distance you normally use."
+msgstr "请以您平时的音量和距离说话。"
+
+msgid "Cancelling…"
+msgstr "正在取消…"
+
+msgid "Your microphone is adjusted"
+msgstr "您的麦克风已调整好"
+
+msgid "The volume was set for your voice and this microphone."
+msgstr "已根据您的声音和此麦克风设置好音量。"
+
+msgid "Ready to use"
+msgstr "可以使用了"
+
+msgid "You can test your voice or finish now."
+msgstr "您可以测试您的声音，或者现在完成。"
+
+msgid "Done"
+msgstr "完成"
+
+msgid "Adjust again"
+msgstr "重新调整"
+
+msgid "I could not adjust the microphone"
+msgstr "无法调整麦克风"
+
+msgid ""
+"Check that the right microphone is selected and try again while speaking "
+"normally."
+msgstr "请检查是否选择了正确的麦克风，然后正常说话并重试。"
+
+msgid "The microphone app stopped without saying why"
+msgstr "麦克风程序意外停止，未说明原因"
+
+msgid "The microphone sent no sound"
+msgstr "麦克风没有发送任何声音"
+
+msgid "The microphone's sound stopped for 3 seconds"
+msgstr "麦克风的声音中断了 3 秒"
+
+msgid "The microphone changed while it listened"
+msgstr "聆听期间麦克风发生了变化"
+
+msgid "The microphone app could not adjust the volume"
+msgstr "麦克风程序无法调整音量"
+
+msgid "The microphone app refused the change."
+msgstr "麦克风程序拒绝了此更改。"
+
+msgid "the microphone app did not answer"
+msgstr "麦克风程序没有响应"
+
+msgid "No voice is recorded"
+msgstr "没有录到人声"
+
+msgid ""
+"{file} cannot be read, so nothing changed: fix the file or move it away."
+msgstr "无法读取 {file}，因此未做任何更改：请修复该文件或将其移走。"
+
+msgid "The microphone app printed no result"
+msgstr "麦克风程序没有输出任何结果"
+
+msgid "Follow my voice"
+msgstr "跟随我的声音"
+
+msgid "Minimum volume (%)"
+msgstr "最小音量（%）"
+
+msgid "Maximum volume (%)"
+msgstr "最大音量（%）"
+
+msgid "Apply volume limits"
+msgstr "应用音量限制"
+
+msgid "Moves the volume with your voice, between two limits"
+msgstr "在两个限值之间随您的声音调节音量"
+
+msgid "Adjust the volume first"
+msgstr "请先调整音量"
+
+msgid "Follows your voice between {low}% and {high}%"
+msgstr "在 {low}% 到 {high}% 之间跟随您的声音"
+
+msgid "Follows your voice between {low}% and {high}% while in use"
+msgstr "使用时在 {low}% 到 {high}% 之间跟随您的声音"
+
+msgid "Automatic, {low}–{high}%"
+msgstr "自动，{low}–{high}%"
+
+msgid "Listen to the microphone"
+msgstr "监听麦克风"
+
+msgid ""
+"Plays it 2 s later through the output in use. Use headphones: on speakers "
+"the sound goes back into the microphone."
+msgstr "2 秒后通过正在使用的输出播放。请使用耳机：用扬声器播放时，声音会回到麦克风中。"
+
+msgid "Listen to {device}"
+msgstr "监听 {device}"
+
+msgid "Stopped: {cause}"
+msgstr "已停止：{cause}"
+
+msgid ""
+"Latency is an estimate of processing only; it excludes your device and "
+"applications."
+msgstr "延迟仅为处理部分的估计值，不包括您的设备和应用程序。"
+
+msgid "Noise filter quality chosen"
+msgstr "所选降噪质量"
+
+msgid "Noise filter quality in use"
+msgstr "使用中的降噪质量"
+
+msgid "Estimated latency"
+msgstr "估计延迟"
+
+msgid "Unknown"
+msgstr "未知"
+
+msgid "{name} is taking longer than the time available"
+msgstr "{name} 耗时超过了可用时间"
+
+msgid "{name} did not finish {count} block of sound in time"
+msgid_plural "{name} did not finish {count} blocks of sound in time"
+msgstr[0] "{name} 有 {count} 个声音块未能按时完成"
+
+msgid ""
+"Each block of sound has {period} to be ready, and at its worst this one used"
+" {share} of that. It missed {count} block during the test, and a block that "
+"arrives late arrives as a gap."
+msgid_plural ""
+"Each block of sound has {period} to be ready, and at its worst this one used"
+" {share} of that. It missed {count} blocks during the test, and a block that"
+" arrives late arrives as a gap."
+msgstr[0] ""
+"每个声音块有 {period} 的准备时间，而此项在最糟情况下用掉了其中的 {share}。测试期间它错过了 {count} "
+"个声音块，迟到的声音块会变成一段空白。"
+
+msgid "The connection to {name} is unsteady"
+msgstr "与 {name} 的连接不稳定"
+
+msgid ""
+"Sound arrived late {count} time during the test. Bluetooth shares its band "
+"with Wi-Fi and microwave ovens, so distance and walls change this a lot."
+msgid_plural ""
+"Sound arrived late {count} times during the test. Bluetooth shares its band "
+"with Wi-Fi and microwave ovens, so distance and walls change this a lot."
+msgstr[0] "测试期间声音迟到了 {count} 次。蓝牙与 Wi-Fi 和微波炉共用频段，因此距离和墙壁会对此产生很大影响。"
+
+msgid "{name} is delivering some blocks late"
+msgstr "{name} 有些声音块送达较晚"
+
+msgid ""
+"The device missed its moment {count} time during the test. Giving it a "
+"larger head start costs a little delay and usually stops the clicks."
+msgid_plural ""
+"The device missed its moment {count} times during the test. Giving it a "
+"larger head start costs a little delay and usually stops the clicks."
+msgstr[0] "测试期间该设备错过了 {count} 次时机。给它更多的提前量会增加一点延迟，但通常能消除咔嗒声。"
+
+msgid "Nothing was interrupted while we watched"
+msgstr "观察期间没有任何中断"
+
+msgid ""
+"But this computer's sound chip is allowed to power down after {seconds} "
+"seconds of quiet, and waking it up costs the start of the next sound. That "
+"fits clicks you hear when something begins, and not clicks in the middle."
+msgstr ""
+"不过，这台电脑的声音芯片在安静 {seconds} "
+"秒后可以进入省电状态，而唤醒它会吞掉下一段声音的开头。这与声音开始时听到的咔嗒声相符，而不是中途出现的咔嗒声。"
+
+msgid "The sound was interrupted, and nothing here says by what"
+msgstr "声音被中断了，但这里看不出原因"
+
+msgid ""
+"{count} interruption during the test, and no single program or device was "
+"behind it. That usually means the whole computer was busy: another program "
+"holding the processor, or a disk that stopped answering."
+msgid_plural ""
+"{count} interruptions during the test, and no single program or device was "
+"behind them. That usually means the whole computer was busy: another program"
+" holding the processor, or a disk that stopped answering."
+msgstr[0] ""
+"测试期间出现了 {count} 次中断，且并非由某个程序或设备引起。这通常表示整台电脑都很忙：有其他程序占用处理器，或者某个磁盘停止了响应。"
+
+msgid "The sound played without a single interruption"
+msgstr "声音播放过程中没有任何中断"
+
+msgid ""
+"Nothing was late during the test. If you hear it happen, run this again "
+"while it is happening: a few seconds of the problem is what this needs to "
+"see it."
+msgstr "测试期间没有任何延迟。如果您听到问题出现，请在问题发生时再次运行此测试：它需要捕捉到几秒钟的问题才能发现原因。"
+
+msgid "Listening to the sound service…"
+msgstr "正在监听音频服务…"
+
+msgid "Five seconds. Play something while this runs, if you can."
+msgstr "需要 5 秒钟。如果可以，请在运行期间播放一些内容。"
+
+msgid "This computer cannot report its sound timings"
+msgstr "这台电脑无法报告其声音时序"
+
+msgid ""
+"The sound service is not publishing them, so there is nothing to measure: "
+"{cause}."
+msgstr "音频服务没有发布这些数据，因此无从测量：{cause}。"
+
+msgid "Measure again"
+msgstr "重新测量"
+
+msgid "Nothing played during the test"
+msgstr "测试期间没有播放任何内容"
+
+msgid ""
+"The sound service runs no cycles while nothing plays, so there was nothing "
+"to time. Play something and measure again."
+msgstr "没有播放内容时，音频服务不会运行任何周期，因此没有可计时的内容。请播放一些内容后重新测量。"
+
+msgid "Where the sound goes"
+msgstr "声音去向"
+
+msgid "What you hear"
+msgstr "您听到的声音"
+
+msgid ""
+"Sound travels left to right. Anything between the two ends is on the way."
+msgstr "声音从左向右传递。两端之间的任何内容都在这条路径上。"
+
+msgid "What is heard from you"
+msgstr "别人听到的您的声音"
+
+msgid "The names the sound service uses"
+msgstr "音频服务使用的名称"
+
+msgid "Refresh"
+msgstr "刷新"
+
+msgid "The sound service did not answer"
+msgstr "音频服务没有响应"
+
+msgid "There is nothing to draw until it does."
+msgstr "在它响应之前，没有可绘制的内容。"
+
+msgid "{count} thing is connected to it"
+msgid_plural "{count} things are connected to it"
+msgstr[0] "有 {count} 项连接到它"
+
+msgid "Nothing is listening"
+msgstr "没有任何程序在收听"
+
+msgid "Nothing is playing"
+msgstr "没有任何内容在播放"
+
+msgid "Paths appear here while something is using the sound."
+msgstr "有内容在使用声音时，路径会显示在这里。"
+
+msgid "No output is in use"
+msgstr "没有正在使用的输出"
+
+msgid "The sound goes to {name}, which is not a sound card"
+msgstr "声音送往 {name}，它不是声卡"
+
+msgid ""
+"Whether it plays from there is up to {name}. Where the sound goes shows the "
+"whole path."
+msgstr "能否从那里播放取决于 {name}。“声音去向”会显示完整路径。"
+
+msgid "{name} is playing and turned up"
+msgstr "{name} 正在播放，且音量已调高"
+
+msgid ""
+"The output is fine, so the silence is further in: the program's own volume, "
+"or its own choice of where to play. Programs has a row for each."
+msgstr "输出没有问题，所以无声的原因在更里面：程序自身的音量，或者它自己选择的播放位置。“程序”页面中每个程序都有对应的一行。"
+
+msgid "Open Speak"
+msgstr "打开“说话”"
+
+msgid "Open Microphones"
+msgstr "打开“麦克风”"
+
+msgid "This computer has no microphone"
+msgstr "这台电脑没有麦克风"
+
+msgid ""
+"Nothing is offering to record. A headset microphone needs the headset "
+"connected and its card in a mode that records."
+msgstr "没有可录音的设备。耳麦的麦克风需要连接耳麦，并将其声卡设为可录音的模式。"
+
+msgid ""
+"{card} can record, and the mode it is in does not. Microphones offers the "
+"mode that does."
+msgstr "{card} 可以录音，但它当前的模式不能录音。“麦克风”页面提供可以录音的模式。"
+
+msgid "No microphone is in use"
+msgstr "没有正在使用的麦克风"
+
+msgid "Microphones exist, but none is chosen. Choose one in Speak."
+msgstr "已有麦克风，但未选择任何一个。请在“说话”页面中选择。"
+
+msgid "{name} is muted"
+msgstr "{name} 已静音"
+
+msgid ""
+"Programs are given this microphone and hear nothing from it. They are not "
+"told it is muted, so they show no error either."
+msgstr "程序获得了这个麦克风，却听不到任何声音。它们不会被告知麦克风已静音，因此也不会显示任何错误。"
+
+msgid "The level of {name} is at 0%"
+msgstr "{name} 的电平为 0%"
+
+msgid "Not muted, but turned all the way down. Its slider is in Speak."
+msgstr "没有静音，但已调到最低。它的滑块在“说话”页面中。"
+
+msgid "{name} is listening"
+msgstr "{name} 正在收听"
+
+msgid "If you meant {card}, it is in a mode with no microphone."
+msgstr "如果您指的是 {card}，它处于没有麦克风的模式。"
+
+msgid ""
+"The microphone is fine here, so the problem is in the program: many ask for "
+"permission the first time, and a browser that was refused once stays "
+"refused."
+msgstr "麦克风在这里正常，所以问题出在程序上：许多程序第一次会请求权限，而浏览器一旦被拒绝，就会一直保持拒绝。"
+
+msgid "There is no level to be wrong until one is chosen."
+msgstr "在选择麦克风之前，没有可出错的电平。"
+
+msgid "This microphone does not say what its own level should be"
+msgstr "这个麦克风没有说明其自身电平应为多少"
+
+msgid ""
+"Without it there is no way to tell a quiet setting from a quiet microphone. "
+"The level is in Speak if you want to move it by hand."
+msgstr "没有这个信息，就无法区分是设置太低还是麦克风本身太安静。如果您想手动调整，电平在“说话”页面中。"
+
+msgid "Set it to what the card was built for"
+msgstr "设为该声卡的设计值"
+
+msgid "The microphone's own level is turned well down"
+msgstr "麦克风自身的电平被调得很低"
+
+msgid ""
+"It is at {now}% where this card expects {base}%, so everything it picks up "
+"arrives faint, and the noise filter has less to work with."
+msgstr "它目前为 {now}%，而该声卡预期为 {base}%，因此它收到的所有声音都很微弱，降噪可处理的信息也更少。"
+
+msgid "The microphone is amplified past what the card does cleanly"
+msgstr "麦克风的放大超出了声卡能干净处理的范围"
+
+msgid ""
+"It is at {now}% where this card expects {base}%. Past that point the extra "
+"is added afterwards, and what it adds is hiss and crackle rather than voice."
+msgstr "它目前为 {now}%，而该声卡预期为 {base}%。超过这一点后，多出的部分是事后添加的，加进来的是嘶嘶声和噼啪声，而不是人声。"
+
+msgid "The microphone's level is where this card wants it"
+msgstr "麦克风的电平符合该声卡的要求"
+
+msgid ""
+"So a voice that still comes through faint is the microphone itself, how far "
+"away it is, or a filter taking volume with the noise."
+msgstr "因此，如果人声听起来仍然微弱，原因在于麦克风本身、它的距离，或者某个滤镜在去除噪音时也降低了音量。"
+
+msgid "I cannot hear any sound"
+msgstr "我听不到任何声音"
+
+msgid "The sound comes out of the wrong place"
+msgstr "声音从错误的地方发出"
+
+msgid "What each program is playing to"
+msgstr "每个程序播放到哪里"
+
+msgid "One program has no sound"
+msgstr "某个程序没有声音"
+
+msgid "My microphone does not work"
+msgstr "我的麦克风无法使用"
+
+msgid "My microphone is too quiet, or it distorts"
+msgstr "我的麦克风声音太小，或者失真"
+
+msgid "The volume is too low even at 100%"
+msgstr "即使在 100% 时音量仍然太低"
+
+msgid "The volume of the device in use"
+msgstr "正在使用的设备的音量"
+
+msgid "What is happening?"
+msgstr "发生了什么？"
+
+msgid "Looking at this computer…"
+msgstr "正在检查这台电脑…"
+
+msgid "Nothing about this computer's sound can be checked until it does."
+msgstr "在它响应之前，无法检查这台电脑声音的任何方面。"
+
+msgid ""
+"BigSound writes a rule for {device} in the sound service's settings, then "
+"restarts the sound service to use it. The sound stops for a moment: finish "
+"calls and recordings first. You can remove the rule here or from the support"
+" report."
+msgstr ""
+"BigSound 会在音频服务的设置中为 {device} "
+"写入一条规则，然后重启音频服务以使用它。声音会短暂中断：请先结束通话和录音。您可以在此处或在支持报告中删除该规则。"
+
+msgid "Write and restart"
+msgstr "写入并重启"
+
+msgid ""
+"BigSound removes its rule for {device} from the sound service's settings, "
+"then restarts the sound service. The sound stops for a moment: finish calls "
+"and recordings first."
+msgstr "BigSound 会从音频服务的设置中删除它为 {device} 写入的规则，然后重启音频服务。声音会短暂中断：请先结束通话和录音。"
+
+msgid "Remove and restart"
+msgstr "删除并重启"
+
+msgid "Restart the sound service?"
+msgstr "要重启音频服务吗？"
+
+msgid "Could not change the rule"
+msgstr "无法更改规则"
+
+msgid ""
+"The change is saved and takes effect when the sound service next starts: "
+"{cause}"
+msgstr "更改已保存，将在音频服务下次启动时生效：{cause}"
+
+msgid "Rules BigSound wrote"
+msgstr "BigSound 写入的规则"
+
+msgid ""
+"The sound service applies these to the device each names. Removing one "
+"undoes it."
+msgstr "音频服务会将这些规则应用到各自指定的设备。删除某条规则即可撤销它。"
+
+msgid "The rules BigSound wrote could not be read"
+msgstr "无法读取 BigSound 写入的规则"
+
+msgid "Remove"
+msgstr "删除"
+
+msgid "Remove the rule for {device}"
+msgstr "删除 {device} 的规则"
+
+msgid "Checking…"
+msgstr "正在检查…"
+
+msgid "Undo"
+msgstr "撤销"
+
+msgid "Try it"
+msgstr "试一试"
+
+msgid "Could not check"
+msgstr "无法检查"
+
+msgid "The rule's file could not be read: {cause}"
+msgstr "无法读取规则文件：{cause}"
+
+msgid "The rule is removed, and the sound service restarted."
+msgstr "规则已删除，音频服务已重启。"
+
+msgid ""
+"The rule is written, and the sound service restarted. Measure again to "
+"compare."
+msgstr "规则已写入，音频服务已重启。请重新测量以进行比较。"
+
+msgid ""
+"Import the ParametricEQ.txt file that autoeq.app makes for your headphone "
+"model"
+msgstr "导入 autoeq.app 为您的耳机型号生成的 ParametricEQ.txt 文件"
+
+msgid "Correction for {name} kept, turned off"
+msgstr "{name} 的校正已保留，但已关闭"
+
+msgid "Correction for {name} applied · {count} filter"
+msgid_plural "Correction for {name} applied · {count} filters"
+msgstr[0] "已应用 {name} 的校正 · {count} 个滤波器"
+
+msgid "Correct my headphones"
+msgstr "校正我的耳机"
+
+msgid "Remove the correction"
+msgstr "移除校正"
+
+msgid "Import…"
+msgstr "导入…"
+
+msgid "Replace…"
+msgstr "替换…"
+
+msgid ""
+"Original sound plays no correction; choose another optimization to use one"
+msgstr "“原始声音”不使用校正；请选择其他优化才能使用校正"
+
+msgid "Import a headphone correction for {device}"
+msgstr "为 {device} 导入耳机校正"
+
+msgid "Play the headphone correction on {device}"
+msgstr "在 {device} 上使用耳机校正"
+
+msgid "Remove the headphone correction of {device}"
+msgstr "移除 {device} 的耳机校正"
+
+msgid "Headphone corrections (Equalizer APO)"
+msgstr "耳机校正（Equalizer APO）"
+
+msgid "Import a headphone correction"
+msgstr "导入耳机校正"
+
+msgid "Headphone correction applied on {device}"
+msgstr "已在 {device} 上应用耳机校正"
+
+msgid "Could not import the headphone correction"
+msgstr "无法导入耳机校正"
+
+msgid "“{file}” is not an Equalizer APO correction BigSound can play."
+msgstr "“{file}”不是 BigSound 可以使用的 Equalizer APO 校正。"
+
+msgid "Adjust to my hearing"
+msgstr "根据我的听力调整"
+
+msgid "Remove the hearing adjustment"
+msgstr "移除听力调整"
+
+msgid "Start…"
+msgstr "开始…"
+
+msgid ""
+"The volume, the output or its socket changed, so the levels found no longer "
+"compare. Start again with them as they are."
+msgstr "音量、输出或其接口发生了变化，因此已找到的电平无法再进行比较。请在当前状态下重新开始。"
+
+msgid "The test needs an output with a left and a right channel"
+msgstr "此测试需要具有左右声道的输出"
+
+msgid ""
+"With headphones, find the quietest tone each ear hears; BigSound evens out "
+"the rest"
+msgstr "戴上耳机，找出每只耳朵能听到的最轻的音；BigSound 会平衡其余部分"
+
+msgid "Test again…"
+msgstr "重新测试…"
+
+msgid "Test my hearing with {device}"
+msgstr "使用 {device} 测试我的听力"
+
+msgid "Remove the hearing adjustment of {device}"
+msgstr "移除 {device} 的听力调整"
+
+msgid ""
+"Put on the headphones and pause other sound. Keep the volume, the output and"
+" its socket as they are: changing them stops the test. Each tone starts "
+"quiet; raise it until you just hear it."
+msgstr "请戴上耳机并暂停其他声音。保持音量、输出及其接口不变：更改它们会停止测试。每个音一开始都很轻；请将其调高，直到刚好能听到为止。"
+
+msgid "Start the test"
+msgstr "开始测试"
+
+msgid ""
+"This is the loudest the test plays. If you do not hear it, cancel the test."
+msgstr "这是测试播放的最大音量。如果您听不到，请取消测试。"
+
+msgid "Quieter"
+msgstr "更轻"
+
+msgid "Louder"
+msgstr "更响"
+
+msgid "Play again"
+msgstr "再次播放"
+
+msgid "I hear it"
+msgstr "我听到了"
+
+msgid ""
+"This is not a medical exam: it evens out what each ear hears through these "
+"headphones, and does not measure your hearing."
+msgstr "这不是医学检查：它会平衡每只耳朵通过这副耳机听到的声音，但不会测量您的听力。"
+
+msgid "Left ear · {frequency}"
+msgstr "左耳 · {frequency}"
+
+msgid "Right ear · {frequency}"
+msgstr "右耳 · {frequency}"
+
+msgid "Tone {number} of {count}"
+msgstr "第 {number} 个音，共 {count} 个"
+
+msgid "Tone level: {level}"
+msgstr "音量：{level}"
+
+msgid "Adjusted to your hearing"
+msgstr "已根据您的听力调整"
+
+msgid "The hearing test stopped"
+msgstr "听力测试已停止"
+
+msgid ""
+"Adjusted to your hearing · up to {left} on the left, {right} on the right"
+msgstr "已根据您的听力调整 · 左侧最多 {left}，右侧最多 {right}"
+
+msgid "Play on more than one place at once…"
+msgstr "同时在多个位置播放…"
+
+msgid "Fix the sync"
+msgstr "修正同步"
+
+msgid ""
+"Positive plays the other places later; negative plays the output in use "
+"later"
+msgstr "正值会让其他位置延后播放；负值会让正在使用的输出延后播放"
+
+msgid "Back to one place only"
+msgstr "恢复为仅一个位置"
+
+msgid ""
+"The sound may be a little out of sync between them; adjust it in Fix the "
+"sync"
+msgstr "它们之间的声音可能稍有不同步；请在“修正同步”中调整"
+
+msgid "Choose 2 places or more"
+msgstr "请选择 2 个或更多位置"
+
+msgid "{ms} ms"
+msgstr "{ms} ms"
+
+msgid "Low"
+msgstr "低"
+
+msgid "Almost too loud"
+msgstr "音量接近过大"
+
+msgid "Home"
+msgstr "主页"
+
+msgid "Sound service stopped"
+msgstr "音频服务已停止"
+
+msgid "Enhancements not loaded"
+msgstr "增强未载入"
+
+msgid "Voice enhancements stopped"
+msgstr "人声增强已停止"
+
+msgid "Enhancements stopped"
+msgstr "增强已停止"
+
+msgid "No sound: muted"
+msgstr "没有声音：已静音"
+
+msgid "All good"
+msgstr "一切正常"
+
+msgid "{program} is playing, but nothing comes out"
+msgstr "{program} 正在播放，但没有声音输出"
+
+msgid "The sound service stopped"
+msgstr "音频服务已停止"
+
+msgid ""
+"Nothing carries the sound from programs to the speakers and headphones now, "
+"so nothing plays or records."
+msgstr "目前没有任何组件将声音从程序传送到扬声器和耳机，因此无法播放或录音。"
+
+msgid "Restart the sound service"
+msgstr "重启音频服务"
+
+msgid "Restarting the sound service…"
+msgstr "正在重启音频服务…"
+
+msgid "Could not restart the sound service"
+msgstr "无法重启音频服务"
+
+msgid "systemd did not finish within {seconds} seconds"
+msgstr "systemd 未在 {seconds} 秒内完成"
+
+msgid "Restart again"
+msgstr "再次重启"
+
+msgid "Sound service unstable"
+msgstr "音频服务不稳定"
+
+msgid "The sound service keeps restarting"
+msgstr "音频服务不断重启"
+
+msgid ""
+"The sound service went down {count} time in the last minute. The sound may "
+"cut out or disappear."
+msgid_plural ""
+"The sound service went down {count} times in the last minute. The sound may "
+"cut out or disappear."
+msgstr[0] "音频服务在过去一分钟内中断了 {count} 次。声音可能会断断续续或消失。"
+
+msgid "Restarting did not help"
+msgstr "重启没有解决问题"
+
+msgid ""
+"The sound service keeps going down after restarting. Ask for help: BigSound "
+"prepares a summary without personal data."
+msgstr "音频服务在重启后仍不断中断。请寻求帮助：BigSound 会准备一份不含个人数据的摘要。"
+
+msgid "Unstable"
+msgstr "不稳定"
+
+msgid "{device} · unstable"
+msgstr "{device} · 不稳定"
+
+msgid "The enhancements were not loaded"
+msgstr "增强未载入"
+
+msgid ""
+"The sound service started without BigSound's configuration. The sound plays "
+"without enhancements and voices cannot be highlighted."
+msgstr "音频服务在启动时未载入 BigSound 的配置。声音在没有增强的情况下播放，且无法突出人声。"
+
+msgid "The sound enhancements stopped"
+msgstr "声音增强已停止"
+
+msgid "The sound goes on without them"
+msgstr "声音在没有增强的情况下继续播放"
+
+msgid "The voice enhancements stopped"
+msgstr "人声增强已停止"
+
+msgid "Your microphone keeps working without them"
+msgstr "您的麦克风在没有增强的情况下继续工作"
+
+msgid "Listen"
+msgstr "聆听"
+
+msgid "Speak"
+msgstr "说话"
+
+msgid "Change where the sound plays"
+msgstr "更改声音播放位置"
+
+msgid "Change the microphone"
+msgstr "更换麦克风"
+
+msgid "Speak through"
+msgstr "说话设备"
+
+msgid "Nothing playing"
+msgstr "没有正在播放的内容"
+
+msgid "Microphone not in use now"
+msgstr "麦克风目前未使用"
+
+msgid "Muted"
+msgstr "已静音"
+
+msgid "No sound service"
+msgstr "没有音频服务"
+
+msgid "Sound level of {device}"
+msgstr "{device} 的声音电平"
+
+msgid "Improve the sound"
+msgstr "改善声音"
+
+msgid "Automatic: tuned for laptop speakers"
+msgstr "自动：已针对笔记本电脑扬声器调校"
+
+msgid "Automatic: tuned for headphones"
+msgstr "自动：已针对耳机调校"
+
+msgid "Automatic: tuned for a Bluetooth speaker"
+msgstr "自动：已针对蓝牙音箱调校"
+
+msgid "Automatic: tuned for a TV or monitor"
+msgstr "自动：已针对电视或显示器调校"
+
+msgid "Automatic: tuned for speakers"
+msgstr "自动：已针对扬声器调校"
+
+msgid "Automatic: original sound"
+msgstr "自动：原始声音"
+
+msgid "Remove background noise"
+msgstr "去除背景噪音"
+
+msgid "Removes fan, keyboard and other noises."
+msgstr "去除风扇、键盘及其他噪音。"
+
+msgid "Hear my voice"
+msgstr "监听我的声音"
+
+msgid "Stop listening"
+msgstr "停止监听"
+
+msgid "Something wrong with the sound?"
+msgstr "声音有问题？"
+
+msgid "Say what happens and see what to do"
+msgstr "说明发生了什么，查看解决方法"
+
+msgid "The sound arrives a little late, and the maximum volume is limited"
+msgstr "声音会稍有延迟，且最大音量受到限制"
+
+msgid "The sound may be a little out of sync between them."
+msgstr "它们之间的声音可能稍有不同步。"
+
+msgid "Play on {count}"
+msgid_plural "Play on {count}"
+msgstr[0] "在 {count} 个位置播放"
+
+msgid "Playing on:"
+msgstr "正在以下位置播放："
+
+msgid "Details"
+msgstr "详细信息"
+
+msgid "Show the analyzer's details: dB, ruler and frequencies"
+msgstr "显示分析器的详细信息：dB、标尺和频率"
+
+msgid "Hide the analyzer's details"
+msgstr "隐藏分析器的详细信息"
+
+msgid "Too loud: it may distort."
+msgstr "音量过大：可能会失真。"
+
+msgid "Turn it down here and up on the receiver or the speaker."
+msgstr "请在这里调低音量，并在功放或音箱上调高音量。"
+
+msgid "{list} and {last}"
+msgstr "{list}和{last}"
+
+msgid "Where the sound plays"
+msgstr "声音播放位置"
+
+msgid "Playing on {count} place"
+msgid_plural "Playing on {count} places"
+msgstr[0] "正在 {count} 个位置播放"
+
+msgid "{places}, at the same time"
+msgstr "{places}，同时播放"
+
+msgid "Now / Peak"
+msgstr "当前 / 峰值"
+
+msgid "Now {now} dB, peak {peak} dB"
+msgstr "当前 {now} dB，峰值 {peak} dB"
+
+msgid "Show the volume"
+msgstr "显示音量"
+
+msgid "Check the sound card"
+msgstr "检查声卡"
+
+msgid "Receiver formats and speaker test, in Sound outputs"
+msgstr "功放格式和扬声器测试，位于“声音输出”页面"
+
+msgid "Type of sound"
+msgstr "声音类型"
+
+msgid "Adjust to my taste"
+msgstr "按我的喜好调整"
+
+msgid "Sound outputs"
+msgstr "声音输出"
+
+msgid "{count} place"
+msgid_plural "{count} places"
+msgstr[0] "{count} 个位置"
+
+msgid "More bass, clear voices and steady volume"
+msgstr "更多低音、清晰人声和平稳音量"
+
+msgid "Bass, clarity, equalizer, profiles and more options"
+msgstr "低音、清晰度、均衡器、配置方案及更多选项"
+
+msgid "Six points, from 100 Hz to 12 kHz"
+msgstr "六个点，从 100 Hz 到 12 kHz"
+
+msgid "Bass boost, clarity, stereo, depth and protection"
+msgstr "低音增强、清晰度、立体声、深度和保护"
+
+msgid ""
+"Each side's volume, connector, sync with the picture, formats, and the "
+"corrections of headphones and hearing"
+msgstr "左右音量、接口、与画面同步、格式，以及耳机和听力校正"
+
+msgid "More options"
+msgstr "更多选项"
+
+msgid "Echo removal could not start."
+msgstr "回声消除无法启动。"
+
+msgid "Stopped working: use Try again above"
+msgstr "已停止工作：请使用上方的“重试”"
+
+msgid "Choose the type: speakers, headphones, TV…"
+msgstr "选择类型：扬声器、耳机、电视…"
+
+msgid ""
+"Devices exist, but none is chosen, so a program asking for the speakers is "
+"given nothing. Choose one in Listen."
+msgstr "已有设备，但未选择任何一个，因此请求扬声器的程序得不到任何设备。请在“聆听”页面中选择一个。"
+
+msgid "Choose an output"
+msgstr "选择输出"
+
+msgid ""
+"A program remembers where it was last playing, even after that device is "
+"gone. Listen sets the usual device; Programs sets the exception."
+msgstr "程序会记住上次播放的位置，即使该设备已不存在。“聆听”页面设置常用设备；“程序”页面设置例外。"
+
+msgid ""
+"Some recordings are simply quiet, and some devices are. The volume in Listen"
+" goes past 100% for those, at the cost of distortion at the top."
+msgstr "有些录音本身就很安静，有些设备也是如此。对于这些情况，“聆听”页面中的音量可以超过 100%，代价是在最高处会失真。"
+
+msgid "Analyzer of the sound that plays"
+msgstr "正在播放的声音的分析器"
+
+# === Falar ===
+msgid "You speak through this microphone"
+msgstr "您通过此麦克风说话"
+
+msgid "You speak through this microphone · {model}"
+msgstr "您通过此麦克风说话 · {model}"
+
+msgid "Adjust each microphone…"
+msgstr "调整每个麦克风…"
+
+msgid "Microphone in use"
+msgstr "正在使用的麦克风"
+
+msgid "Analyzer of the microphone's sound"
+msgstr "麦克风声音的分析器"
+
+msgid "Adjust volume for my voice"
+msgstr "根据我的声音调整音量"
+
+msgid "Voice cleaning"
+msgstr "人声净化"
+
+msgid "Noise filter quality"
+msgstr "降噪质量"
+
+msgid "Noise filter intensity"
+msgstr "降噪强度"
+
+msgid "Which to choose?"
+msgstr "该选哪个？"
+
+msgid "fast, removes common noise."
+msgstr "速度快，去除常见噪音。"
+
+msgid "removes more, uses more of the computer."
+msgstr "去除更多噪音，占用更多电脑资源。"
+
+msgid "Technical details"
+msgstr "技术细节"
+
+msgid "Remove echo"
+msgstr "消除回声"
+
+msgid "Only for {device}, which has filters of its own"
+msgstr "仅适用于 {device}，它有自己的独立滤镜"
+
+msgid ""
+"When to remove the echo, silence when I'm not speaking, even out loud and "
+"quiet speech, and each microphone"
+msgstr "何时消除回声、不说话时静音、平衡大声和小声的说话，以及每个麦克风"
+
+msgid "Your voice as it is"
+msgstr "保持您的原声"
+
+msgid "More body and brightness, as on the radio"
+msgstr "更饱满、更明亮，如同电台广播"
+
+msgid "Adjusted by you in the bands below"
+msgstr "由您在下方各频段中调整"
+
+msgid "Even out loud and quiet speech"
+msgstr "平衡大声和小声的说话"
+
+msgid "Silence when I'm not speaking"
+msgstr "不说话时静音"
+
+msgid "When to remove the echo"
+msgstr "何时消除回声"
+
+msgid ""
+"Automatic removes it when the microphone can hear the speakers, not with "
+"headphones"
+msgstr "“自动”会在麦克风能听到扬声器时消除回声，使用耳机时则不消除"
+
+msgid "Every microphone"
+msgstr "所有麦克风"
+
+msgid ""
+"Each microphone's volume, connector, volume for your voice and own filters, "
+"and the sound that plays, for recording"
+msgstr "每个麦克风的音量、接口、适合您声音的音量、独立滤镜，以及正在播放的声音（供录制使用）"
+
+msgid "Playing"
+msgstr "正在播放"
+
+msgid "Recording"
+msgstr "正在录音"
+
+msgid "Silent"
+msgstr "无声"
+
+msgid "Computer alerts"
+msgstr "电脑提示音"
+
+msgid "Alerts and notifications"
+msgstr "提示音和通知"
+
+msgid "Open: {name}"
+msgstr "展开：{name}"
+
+msgid "Collapse: {name}"
+msgstr "折叠：{name}"
+
+msgid "Playing on: {device}"
+msgstr "播放位置：{device}"
+
+msgid "Change where {program} plays"
+msgstr "更改 {program} 的播放位置"
+
+msgid "Removes noise and background music · Voice filter"
+msgstr "去除噪音和背景音乐 · 人声滤镜"
+
+msgid "Turn on every time in this program"
+msgstr "每次都在此程序中开启"
+
+msgid "Clears the voice every time it plays"
+msgstr "每次播放时都净化人声"
+
+msgid "Record from: {device}"
+msgstr "录音来源：{device}"
+
+msgid "Volume of this recording · How much {program} hears of what plays"
+msgstr "此录音的音量 · {program} 能听到多少正在播放的声音"
+
+msgid "Volume of this recording · How much {program} hears of you"
+msgstr "此录音的音量 · {program} 能听到多少您的声音"
+
+msgid ""
+"Programs show here when they play or record sound, each with its volume and "
+"where it plays."
+msgstr "程序播放或录制声音时会显示在这里，并附带各自的音量和播放位置。"
+
+#, rust-format
+msgid "{count} recording"
+msgid_plural "{count} recording"
+msgstr[0] "{count} 个正在录音"
+
+msgid "Only my voice"
+msgstr "仅限我的声音"
+
+msgid "experimental"
+msgstr "实验性"
+
+msgid "Keeps only your voice: other voices near you and the TV are removed."
+msgstr "仅保留您的声音：附近其他人的声音和电视的声音都会被去除。"
+
+msgid "Record again"
+msgstr "重新录制"
+
+msgid "Record your voice again"
+msgstr "重新录制您的声音"
+
+msgid "Delete my voice"
+msgstr "删除我的声音"
+
+msgid "Delete the recording of your voice"
+msgstr "删除您的声音录音"
+
+msgid "The check stopped unexpectedly"
+msgstr "检查意外停止"
+
+msgid "Could not check this computer: {cause}"
+msgstr "无法检查这台电脑：{cause}"
+
+msgid "Not installed"
+msgstr "未安装"
+
+msgid "Could not measure this computer: {error}"
+msgstr "无法测量这台电脑：{error}"
+
+msgid "This computer cannot use this without delaying the sound"
+msgstr "这台电脑无法在不延迟声音的情况下使用此功能"
+
+msgid "Only my voice: {reason}."
+msgstr "“仅限我的声音”：{reason}。"
+
+msgid "Could not use Only my voice"
+msgstr "无法使用“仅限我的声音”"
+
+msgid "Record your voice"
+msgstr "录制您的声音"
+
+msgid ""
+"BigSound learns your voice to remove the others. Read aloud, alone, for "
+"about 8 seconds."
+msgstr "BigSound 会学习您的声音，以去除其他人的声音。请独自朗读约 8 秒钟。"
+
+msgid ""
+"“Today is a beautiful day. I will read this text calmly, in my usual voice, "
+"so the computer learns how I speak.”"
+msgstr "“今天是美好的一天。我会用平常的声音平静地朗读这段文字，让电脑学会我说话的方式。”"
+
+msgid "Waiting for your voice"
+msgstr "正在等待您的声音"
+
+msgid "Level of your voice"
+msgstr "您声音的音量"
+
+msgid "Recorded voice"
+msgstr "已录制的声音"
+
+msgid "Getting the microphone ready…"
+msgstr "正在准备麦克风…"
+
+msgid "Your voice was recorded"
+msgstr "您的声音已录制"
+
+msgid ""
+"From now on, only your voice gets through. The recording stays on this "
+"computer only."
+msgstr "从现在起，只有您的声音能通过。录音只保存在这台电脑上。"
+
+msgid "Use"
+msgstr "使用"
+
+msgid "Use Only my voice"
+msgstr "使用“仅限我的声音”"
+
+msgid "Your voice was not recorded"
+msgstr "未录制到您的声音"
+
+msgid "Speak a little louder"
+msgstr "请大声一点说话"
+
+msgid "Listening to your voice…"
+msgstr "正在聆听您的声音…"
+
+msgid ""
+"BigSound heard too little of your voice. Read the text aloud, close to the "
+"microphone, and try again."
+msgstr "BigSound 听到的您的声音太少。请靠近麦克风大声朗读这段文字，然后重试。"
+
+msgid "Something went wrong while recording your voice."
+msgstr "录制您的声音时出了点问题。"
+
+msgid "Delete your voice?"
+msgstr "要删除您的声音吗？"
+
+msgid "Only my voice turns off. To use it again, record your voice once more."
+msgstr "“仅限我的声音”将会关闭。要再次使用，请重新录制您的声音。"
+
+msgid "The deletion stopped unexpectedly"
+msgstr "删除意外停止"
+
+msgid "Could not delete your voice"
+msgstr "无法删除您的声音"
+
+msgctxt "voice print"
+msgid "Delete"
+msgstr "删除"
+
+msgid "Other voices get through: no voice is recorded for Only my voice."
+msgstr "其他人的声音也会通过：“仅限我的声音”尚未录制任何声音。"
+
+msgid ""
+"Other voices get through: Only my voice is not installed (the voxlock-native"
+" package)."
+msgstr "其他人的声音也会通过：“仅限我的声音”未安装（voxlock-native 软件包）。"
+
+msgid "Other voices get through: {reason}"
+msgstr "其他人的声音也会通过：{reason}"
+
+msgctxt "thousands separator"
+msgid ","
+msgstr ","
+
+msgid "[IP removed]"
+msgstr "[IP 已移除]"
+
+msgid "[MAC removed]"
+msgstr "[MAC 已移除]"
+
+msgid "[computer]"
+msgstr "[电脑]"
+
+msgid "[user]"
+msgstr "[用户]"
+
+msgid "[serial number removed]"
+msgstr "[序列号已移除]"
+
+msgid "Devices: the sound service did not answer"
+msgstr "设备：音频服务没有响应"
+
+msgid "none"
+msgstr "无"
+
+msgid "Default output: {device}"
+msgstr "默认输出：{device}"
+
+msgid "Default input: {device}"
+msgstr "默认输入：{device}"
+
+msgid "{card}, mode \"{mode}\""
+msgstr "{card}，模式“{mode}”"
+
+msgid "Rate {rate} Hz, quantum {quantum}"
+msgstr "采样率 {rate} Hz，quantum {quantum}"
+
+msgid "unknown"
+msgstr "未知"
+
+msgid "System"
+msgstr "系统"
+
+msgid "{system}, kernel {kernel}"
+msgstr "{system}，内核 {kernel}"
+
+msgid "Points with a problem: none"
+msgstr "有问题的项目：无"
+
+msgid "Points with a problem"
+msgstr "有问题的项目"
+
+msgid "Units"
+msgstr "单元"
+
+msgid "Units: systemd did not say"
+msgstr "单元：systemd 未提供信息"
+
+msgid "Units: could not be read ({cause})"
+msgstr "单元：无法读取（{cause}）"
+
+msgid "BigSound plugin faults: none"
+msgstr "BigSound 插件故障：无"
+
+msgid "BigSound plugin faults"
+msgstr "BigSound 插件故障"
+
+msgid "This session's journal: no warning or error"
+msgstr "本次会话的日志：没有警告或错误"
+
+msgid "This session's journal: could not be read ({cause})"
+msgstr "本次会话的日志：无法读取（{cause}）"
+
+msgid ""
+"Analyze this and suggest solutions step by step. I am not technical: say "
+"what to click or type at each step."
+msgstr "请分析以下内容，并逐步提出解决方案。我不懂技术：请告诉我每一步该点击什么或输入什么。"
+
+msgid "What I notice: {symptom}."
+msgstr "我注意到的情况：{symptom}。"
+
+msgid "Preparing the text…"
+msgstr "正在准备文本…"
+
+msgid "Text for the AI assistant"
+msgstr "给 AI 助手的文本"
+
+msgid ""
+"Paste this text into an AI site to get suggestions. Check it first: this is "
+"exactly what will be copied."
+msgstr "将此文本粘贴到 AI 网站以获取建议。请先检查：这正是将被复制的内容。"
+
+msgid ""
+"Removed: IP and MAC addresses, the computer's and the user's name, the home "
+"folder (it became ~), serial numbers."
+msgstr "已移除：IP 和 MAC 地址、电脑名称和用户名、主文件夹（已替换为 ~）、序列号。"
+
+msgid "it did not answer in time"
+msgstr "它未能及时响应"
+
+msgid "The text could not be prepared."
+msgstr "无法准备文本。"
+
+msgid "Copy for an AI assistant"
+msgstr "复制给 AI 助手"
+
+msgid "This session's journal, warnings and errors (last {count} line)"
+msgid_plural ""
+"This session's journal, warnings and errors (last {count} lines)"
+msgstr[0] "本次会话的日志、警告和错误（最后 {count} 行）"
+
+msgid "{count} character · fits in a conversation"
+msgid_plural "{count} characters · fits in a conversation"
+msgstr[0] "{count} 个字符 · 可放入一次对话"
+
+msgid "The sound stutters or takes a moment to start"
+msgstr "声音断断续续，或者需要一会儿才开始播放"
+
+msgid "I hear from one side only"
+msgstr "我只能听到一侧的声音"
+
+msgid "The Bluetooth headphones sound bad"
+msgstr "蓝牙耳机音质很差"
+
+msgid "The TV or the monitor (HDMI) does not appear"
+msgstr "电视或显示器（HDMI）没有出现"
+
+msgid "The sound stopped after suspending the computer"
+msgstr "电脑挂起后声音停止了"
+
+msgid "See where the sound plays and the volume"
+msgstr "查看声音播放位置和音量"
+
+msgid "Opens Listen: the place, the volume and the mute"
+msgstr "打开“聆听”：播放位置、音量和静音"
+
+msgid "See the microphone in Speak"
+msgstr "在“说话”页面中查看麦克风"
+
+msgid "Which microphone is in use, the volume and the mute"
+msgstr "正在使用的麦克风、音量和静音"
+
+msgid "Play the same sound on both sides"
+msgstr "在两侧播放相同的声音"
+
+msgid "Opens Devices at that setting"
+msgstr "在“设备”页面中打开该设置"
+
+msgid "See the program in Programs"
+msgstr "在“程序”页面中查看该程序"
+
+msgid "Opens its row, with the volume and where it plays"
+msgstr "打开它所在的行，包括音量和播放位置"
+
+msgid "See the headphones' mode in Devices"
+msgstr "在“设备”页面中查看耳机的模式"
+
+msgid "Listening only has the best sound"
+msgstr "“仅聆听”的音质最好"
+
+msgid "See the card's mode in Devices"
+msgstr "在“设备”页面中查看声卡的模式"
+
+msgid "The TV needs a mode with HDMI"
+msgstr "电视需要包含 HDMI 的模式"
+
+msgid "Restart"
+msgstr "重启"
+
+msgid "Restarted"
+msgstr "已重启"
+
+msgid "The sound service restarted"
+msgstr "音频服务已重启"
+
+msgid "Programs stop playing for a moment"
+msgstr "程序会短暂停止播放"
+
+msgid "Use headphones"
+msgstr "使用耳机"
+
+msgid "Adjust"
+msgstr "调整"
+
+msgid "BigSound listens to you and sets the microphone's volume"
+msgstr "BigSound 会聆听您的声音并设置麦克风的音量"
+
+msgid "Plays a short sound on {device}"
+msgstr "在 {device} 上播放一段简短的声音"
+
+msgid "None of this solved it?"
+msgstr "这些都没能解决问题？"
+
+msgid "Ask an AI for help"
+msgstr "向 AI 求助"
+
+msgid "BigSound saw WirePlumber go down {count} time in the last minute."
+msgid_plural ""
+"BigSound saw WirePlumber go down {count} times in the last minute."
+msgstr[0] "BigSound 发现 WirePlumber 在过去一分钟内中断了 {count} 次。"
+
+msgid ""
+"Pick what you notice. What BigSound detects by itself already shows on Home."
+msgstr "请选择您注意到的情况。BigSound 自行检测到的问题已显示在“主页”上。"
+
+msgid "Leave what usually fails playing. BigSound measures for 5 seconds."
+msgstr "让通常出问题的内容保持播放。BigSound 会测量 5 秒钟。"
+
+msgid "Measure 5 seconds"
+msgstr "测量 5 秒钟"
+
+msgid "Make the sound steadier (with a little delay)"
+msgstr "让声音更稳定（会稍有延迟）"
+
+msgid "More buffer"
+msgstr "更大的缓冲区"
+
+msgid "Do not let the speaker switch itself off"
+msgstr "不让扬声器自行关闭"
+
+msgid "Keeps {device} on between one sound and the next"
+msgstr "在两段声音之间保持 {device} 开启"
+
+msgid "Support report"
+msgstr "支持报告"
+
+msgid "Copy the report"
+msgstr "复制报告"
+
+msgid ""
+"Copy it and send it to whoever is helping you. Addresses, names and serial "
+"numbers leave before it is copied."
+msgstr "复制后发送给正在帮助您的人。复制前会移除地址、名称和序列号。"
+
+msgid "Each path, from the program to the speaker or the headphones"
+msgstr "每条路径，从程序到扬声器或耳机"
+
+msgid "None now"
+msgstr "目前没有"
+
+msgid "Versions, modules and original messages"
+msgstr "版本、模块和原始消息"
+
+msgid "No one to help right now?"
+msgstr "现在没有人可以帮忙？"
+
+msgid "Ask an AI for help, with a summary without personal data"
+msgstr "向 AI 求助，附带一份不含个人数据的摘要"
+
+msgid "Text of the support report"
+msgstr "支持报告的文本"
+
+msgid "this session could not be read"
+msgstr "无法读取本次会话"
+
+msgid "{count} rule"
+msgid_plural "{count} rules"
+msgstr[0] "{count} 条规则"
+
+msgid "Remove noise, Light"
+msgstr "降噪，“轻量”"
+
+msgid "Remove noise, High quality"
+msgstr "降噪，“高质量”"
+
+msgid "localai-org; GTCRN architecture by Xiaobin Rong and colleagues"
+msgstr "localai-org；GTCRN 架构由 Xiaobin Rong 等人设计"
+
+msgid "Only my voice, when its optional package is installed"
+msgstr "“仅限我的声音”，需安装其可选软件包"
+
+msgid "Engines that run the models"
+msgstr "运行模型的引擎"
+
+msgid "Psychoacoustic bass synthesis (BigBass)"
+msgstr "心理声学低音合成（BigBass）"
+
+msgid "Exciter topology (BigClarity)"
+msgstr "激励器拓扑（BigClarity）"
+
+msgid "Stereo crossfeed (BigCross)"
+msgstr "立体声交叉馈送（BigCross）"
+
+msgid "RBJ biquad cookbook (all filters)"
+msgstr "RBJ 双二阶滤波器手册（所有滤波器）"
+
+msgid ""
+"The voice cleaning uses models created and published by the projects in the "
+"credits. Thank you to those who made them."
+msgstr "人声净化使用了致谢名单中各项目创建并发布的模型。感谢这些模型的制作者。"
+
+msgid "Voice filters"
+msgstr "人声滤镜"
+
+msgid "Head measurements"
+msgstr "头部测量数据"
+
+msgid "Sound server"
+msgstr "音频服务器"
+
+msgid "Transforms"
+msgstr "傅里叶变换"
+
+msgctxt "card mode"
+msgid "Off"
+msgstr "关闭"
+
+msgctxt "card mode"
+msgid "Headphones"
+msgstr "耳机"
+
+msgctxt "card mode"
+msgid "Sound"
+msgstr "声音"
+
+msgctxt "card mode"
+msgid "Stereo"
+msgstr "立体声"
+
+msgid "Stereo, output {number}"
+msgstr "立体声，输出 {number}"
+
+msgid "{channels} surround"
+msgstr "{channels} 环绕声"
+
+msgid "{channels} surround, output {number}"
+msgstr "{channels} 环绕声，输出 {number}"
+
+msgid "{channels} surround for a receiver"
+msgstr "用于功放的 {channels} 环绕声"
+
+msgid "{channels} surround for a receiver, other format"
+msgstr "用于功放的 {channels} 环绕声，其他格式"
+
+msgid "{channels} surround for a receiver, other format, output {number}"
+msgstr "用于功放的 {channels} 环绕声，其他格式，输出 {number}"
+
+msgid "Digital stereo output"
+msgstr "数字立体声输出"
+
+msgid "Separate channels (advanced)"
+msgstr "独立声道（高级）"
+
+msgid "For calls; the sound loses quality"
+msgstr "用于通话；音质会下降"
+
+msgid "This mode has no microphone: your voice does not reach calls."
+msgstr "此模式没有麦克风：您的声音无法传到通话中。"
+
+msgctxt "bluetooth codec"
+msgid "Best quality near the headphones; uses more battery"
+msgstr "靠近耳机时音质最佳；耗电较多"
+
+msgctxt "bluetooth codec"
+msgid "Little delay, for games and videos"
+msgstr "延迟低，适合游戏和视频"
+
+msgctxt "bluetooth codec"
+msgid "Little delay, plain sound"
+msgstr "延迟低，音质普通"
+
+msgctxt "bluetooth codec"
+msgid "Better than the standard one; some headphones fail"
+msgstr "比标准编解码器更好；部分耳机不支持"
+
+msgctxt "bluetooth codec"
+msgid "Voice in calls, good"
+msgstr "通话语音，良好"
+
+msgctxt "bluetooth codec"
+msgid "Voice in calls, better"
+msgstr "通话语音，较好"
+
+msgctxt "bluetooth codec"
+msgid "Voice in calls, basic"
+msgstr "通话语音，基本"
+
+msgid "Keep talking"
+msgstr "请继续说话"
+
+msgid ""
+"The bar fills while you talk. Only your voice counts: the noise filter and "
+"the voice detector are on while the volume is set."
+msgstr "进度条会在您说话时填满。只有您的声音才算数：设置音量期间，降噪和人声检测都会开启。"
+
+msgid "Voice heard"
+msgstr "已听到人声"
+
+msgid "Setting the volume…"
+msgstr "正在设置音量…"
+
+msgctxt "volume"
+msgid "Muted"
+msgstr "已静音"
+
+msgid "Volume of {name}, in percent"
+msgstr "{name} 的音量，单位为百分比"
+
+msgid "Fix the sync, in milliseconds"
+msgstr "修正同步，单位为毫秒"
+
+msgid "degrees"
+msgstr "度"
+
+msgid "What Light and High quality are"
+msgstr "“轻量”和“高质量”是什么"
+
+msgid ""
+"Light uses DeepFilterNet3 (about 40 ms of delay). High quality uses "
+"DPDFNet-2 at 48 kHz (about 60 ms; some 5 times the processing)."
+msgstr ""
+"“轻量”使用 DeepFilterNet3（约 40 ms 延迟）。“高质量”使用 48 kHz 的 DPDFNet-2（约 60 ms；处理量约为 5"
+" 倍）。"
+
+msgid "{program} is running"
+msgstr "{program} 正在运行"
+
+msgid ""
+"{program} also changes the sound of the system, so its effects add up with "
+"BigSound's and BigSound may not sound as you set it. Turn {program} off "
+"while you use BigSound, or remove it from the system."
+msgstr ""
+"{program} 也会更改系统的声音，因此它的效果会与 BigSound 的效果叠加，BigSound 可能无法呈现您设置的声音。请在使用 "
+"BigSound 时关闭 {program}，或将其从系统中卸载。"
+
+msgid ""
+"{program} also changes the sound of the system, so its effects add up with "
+"BigSound's and BigSound may not sound as you set it. Turn {program} off "
+"while you use BigSound."
+msgstr ""
+"{program} 也会更改系统的声音，因此它的效果会与 BigSound 的效果叠加，BigSound 可能无法呈现您设置的声音。请在使用 "
+"BigSound 时关闭 {program}。"
+
+msgid "Don't warn again"
+msgstr "不再提醒"
+
+msgid "Remove {program}"
+msgstr "卸载 {program}"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Enhance the sound of your speakers and headphones"
+msgstr "改善扬声器和耳机的音质"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "BigSound improves the sound of the speakers or headphones chosen in the system sound menu and cleans the microphone: richer bass on small speakers, clearer treble, a wider or more natural stereo image, steadier playback, and a voice without background noise or echo before any program records it. Each kind of output device gets a profile tuned for it when you switch to it."
+msgstr "BigSound 可以改善在系统声音菜单中所选扬声器或耳机的声音，并净化麦克风：让小扬声器的低音更丰富、高音更清晰、立体声像更宽广或更自然、播放音量更平稳，并在任何程序录音之前去除人声中的背景噪音和回声。每种输出设备在您切换到它时，都会获得专门为其调校的配置方案。"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Features:"
+msgstr "功能："
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A home page that says whether the sound works and offers the fix when it does not"
+msgstr "主页会告诉您声音是否正常，并在出现问题时提供解决方法"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Psychoacoustic bass, a treble exciter, stereo widening, headphone crossfeed and HRTF spatialization"
+msgstr "心理声学低音、高音激励器、立体声展宽、耳机交叉馈送和 HRTF 空间化"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A six-band equalizer, headphone correction and a compressor with a true-peak limiter"
+msgstr "六段均衡器、耳机校正，以及带真峰值限幅器的压缩器"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "An automatic profile for laptop speakers, headphones, Bluetooth, TV and desktop speakers, or one you choose per device, and presets of your own"
+msgstr "为笔记本电脑扬声器、耳机、蓝牙、电视和桌面扬声器提供自动配置方案，也可以为每个设备自行选择，还能使用您自己的配置方案"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Microphone noise removal and echo cancellation, and an optional filter that lets through only your recorded voice"
+msgstr "麦克风降噪和回声消除，以及一个可选滤镜，只让与您录制的声音相符的人声通过"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Volume, output and voice cleanup for each program and browser tab"
+msgstr "为每个程序和浏览器标签页分别设置音量、输出和人声净化"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A symptom guide and a summary without personal data to paste into an AI assistant"
+msgstr "症状指南，以及一份可粘贴到 AI 助手中、不含个人数据的摘要"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Whether the sound works, with the output and the microphone in use"
+msgstr "声音是否正常，以及正在使用的输出和麦克风"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Listening: the output in use, its profile and quick adjustments"
+msgstr "聆听：正在使用的输出、其配置方案和快速调整"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Speaking: the microphone, its noise removal and echo cancellation"
+msgstr "说话：麦克风、其降噪和回声消除"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Programs playing and recording, each with its volume, device and voice highlighting"
+msgstr "正在播放和录音的程序，每个程序都有各自的音量、设备和人声突出"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A new window and a new icon, and no service of its own: WirePlumber loads the processing into each output."
+msgstr "全新的窗口和图标，没有独立的服务：由 WirePlumber 将处理加载到每个输出。"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Pages for listening, speaking, programs and devices, with a status card that says why there is no sound and how to fix it."
+msgstr "“聆听”、“说话”、“程序”和“设备”页面，以及一张状态卡片，说明为何没有声音以及如何修复。"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Natural depth places the sound in front while keeping each side in its place; it is the default."
+msgstr "“自然”深度将声音置于前方，同时让左右两侧保持原位；这是默认设置。"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Each microphone runs its own filters: noise reduction, a voice print that keeps only your voice, a de-esser and echo cancellation."
+msgstr "每个麦克风运行各自的滤镜：降噪、仅保留您声音的声纹、齿音消除器和回声消除。"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Headphone correction adjusted to each ear, or imported from an Equalizer APO file."
+msgstr "按每只耳朵分别调整的耳机校正，也可从 Equalizer APO 文件导入。"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Head models loaded from SOFA files, and sound played on several outputs at once."
+msgstr "从 SOFA 文件加载头部测量数据，并可同时在多个输出上播放声音。"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A support report in plain words, with fixes and a text ready for an AI assistant."
+msgstr "用通俗语言撰写的支持报告，附带解决方法和可直接交给 AI 助手的文本。"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Processing follows the system when it switches outputs, and the daemon starts at login and on demand."
+msgstr "系统切换输出时，处理会随之切换；后台进程在登录时和需要时启动。"

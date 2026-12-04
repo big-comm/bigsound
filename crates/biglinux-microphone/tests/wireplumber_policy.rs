@@ -120,7 +120,12 @@ fn main_pkgbuild_installs_wireplumber_files() {
             catalog.join("LC_MESSAGES/biglinux-microphone.mo").is_file()
         })
         .count();
-    assert_eq!(shipped, 1);
+    let listed = fs::read_to_string(repository().join("microphone/po/LINGUAS"))
+        .unwrap()
+        .lines()
+        .filter(|line| !line.trim().is_empty() && !line.starts_with('#'))
+        .count();
+    assert_eq!(shipped, listed);
     for binary in ["biglinux-microphone-cli", "biglinux-microphone-probe"] {
         assert_eq!(
             fs::read(package.join("usr/bin").join(binary)).unwrap(),

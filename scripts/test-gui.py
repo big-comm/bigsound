@@ -50,6 +50,8 @@ SOURCE = 'alsa_input.fake_internal.analog-stereo'
 HDMI = 'alsa_output.fake_hdmi.hdmi-stereo'
 BLUETOOTH = 'bluez_output.fake_bluetooth.1'
 TONE = 'alsa_input.fake_tone'
+# The executable of the `jamesdsp` package, which the window offers to remove.
+JAMESDSP = '/usr/bin/jamesdsp'
 
 
 HDMI_SURROUND = 'alsa_output.fake_hdmi.hdmi-surround'
@@ -3063,6 +3065,109 @@ def virtual_default_output(gui):
     print('ok - Listen names the volume of a virtual default output', flush=True)
 
 
+def other_effects(gui, work, launch):
+    """JamesDSP's and EasyEffects' outputs there as the window opens: a
+    warning about each in turn, with no removal offered while no packaged
+    JamesDSP runs; EasyEffects' asked not to come again, and on the next
+    opening only JamesDSP's. Returns the captures and the window."""
+    run = gui.run
+    names = ('jamesdsp_sink', 'easyeffects_sink')
+    for name in names:
+        props = {'factory.name': 'support.null-audio-sink', 'node.name': name, 'media.class': 'Audio/Sink',
+                 'node.virtual': True, 'audio.position': '[ FL FR ]'}
+        text = ' '.join(f'{key} = {json.dumps(value)}' for key, value in props.items())
+        run(['pw-cli', 'create-node', 'adapter', '{ ' + text + ' object.linger = true }'])
+    wait_for(lambda: all(name in run(['pactl', 'list', 'short', 'sinks']) for name in names), 'the two outputs')
+    jamesdsp, easyeffects = 'JamesDSP está em execução', 'EasyEffects está em execução'
+    # The session shares this computer's processes: a JamesDSP of its own
+    # desktop is offered for removal too, and would be stopped by one.
+    host_jamesdsp = subprocess.run(['pgrep', '-x', 'jamesdsp'], capture_output=True, check=False).returncode == 0
+    app = launch()
+    wait_for(lambda: accessible(jamesdsp, 'label'), jamesdsp)
+    if not host_jamesdsp:
+        assert accessible('Remover JamesDSP', 'button') is None, 'removal offered with no packaged JamesDSP running'
+    captures = [gui.shot('other-effects')]
+    answer_alert(jamesdsp, 'Fechar')
+    answer_alert(easyeffects, 'Não avisar mais')
+    assert (work / 'config/bigsound/quiet-easyeffects').is_file(), 'EasyEffects\' warning not kept quiet'
+    app.terminate()
+    app.wait(timeout=10)
+    app = launch()
+    answer_alert(jamesdsp, 'Fechar')
+    time.sleep(2)
+    assert accessible(easyeffects, 'label') is None, 'EasyEffects warned about again'
+    for node in json.loads(run(['pw-dump'])):
+        if (node.get('info') or {}).get('props', {}).get('node.name') in names:
+            run(['pw-cli', 'destroy', str(node['id'])])
+    wait_for(lambda: not any(name in run(['pactl', 'list', 'short', 'sinks']) for name in names), 'the outputs gone')
+    print('ok - JamesDSP and EasyEffects running are warned about as the window opens, '
+          'until the person asks not to be', flush=True)
+    if host_jamesdsp:
+        print('JamesDSP removal: not run, this computer runs JamesDSP', flush=True)
+    elif Path(JAMESDSP).exists():
+        app.terminate()
+        app.wait(timeout=10)
+        captures += remove_jamesdsp(gui, work, launch)
+        app = launch()
+    else:
+        print(f'JamesDSP removal: not run, {JAMESDSP} is not installed', flush=True)
+    return captures, app
+
+
+def remove_jamesdsp(gui, work, launch):
+    """The packaged JamesDSP running: Remove JamesDSP asks pamac, through a
+    stand-in. While pacman, also a stand-in, still lists the package (a
+    cancelled review), JamesDSP and its start at login stay; once it lists
+    it no more, both go. Returns the captures; the window it opened is
+    closed."""
+    session = gui.session
+    tools = work / 'pamac-stand-in'
+    tools.mkdir()
+    asked, removed = work / 'pamac-asked', work / 'jamesdsp-removed'
+    (tools / 'pamac-installer').write_text(f'#!/bin/sh\necho "$@" > {asked}.new && mv {asked}.new {asked}\n')
+    (tools / 'pacman').write_text(f'#!/bin/sh\ntest -e {removed} || exit 0\n'
+                                  'echo "error: package \'$2\' was not found" >&2\nexit 1\n')
+    for stand_in in tools.iterdir():
+        stand_in.chmod(0o755)
+    path = session.env['PATH']
+    session.env['PATH'] = str(tools) + os.pathsep + path
+    autostart = work / 'config/autostart/jdsp-gui.desktop'
+    autostart.parent.mkdir(parents=True, exist_ok=True)
+    autostart.write_text(f'[Desktop Entry]\nType=Application\nName=JamesDSP\nExec={JAMESDSP} --tray\n')
+    # JamesDSP keeps its settings under HOME, whatever XDG_CONFIG_HOME says.
+    home = work / 'jamesdsp-home'
+    home.mkdir()
+    jamesdsp = session.start([JAMESDSP, '--tray'], 'jamesdsp', env=dict(session.env, HOME=str(home)))
+    wait_for(lambda: 'jamesdsp_sink' in gui.run(['pactl', 'list', 'short', 'sinks']), 'JamesDSP\'s output', seconds=30)
+    heading = 'JamesDSP está em execução'
+    captures = []
+    for cancelled in (True, False):
+        if not cancelled:
+            removed.touch()
+        app = launch()
+        wait_for(lambda: accessible(heading, 'label'), heading)
+        if cancelled:
+            captures.append(gui.shot('other-effects-removable'))
+        # The window stops every JamesDSP of this user: only the test's may run.
+        running = subprocess.run(['pgrep', '-x', 'jamesdsp'], capture_output=True, text=True, check=False).stdout
+        assert running.split() == [str(jamesdsp.pid)], f'another JamesDSP runs: {running}'
+        asked.unlink(missing_ok=True)
+        answer_alert(heading, 'Remover JamesDSP')
+        wait_for(lambda: asked.is_file() and asked.read_text().split() == ['--remove', 'jamesdsp'], 'pamac asked to remove it')
+        if cancelled:
+            time.sleep(2)
+            assert jamesdsp.poll() is None and autostart.exists(), 'JamesDSP stopped though pacman still lists it'
+        else:
+            jamesdsp.wait(timeout=10)
+            wait_for(lambda: not autostart.exists(), 'JamesDSP\'s start at login removed')
+        app.terminate()
+        app.wait(timeout=10)
+    session.env['PATH'] = path
+    print('ok - Remove JamesDSP asks pamac, and stops JamesDSP and its start at login only once pacman '
+          'no longer lists it', flush=True)
+    return captures
+
+
 def plugin_faults(gui):
     """A plugin marked failed, as notify-faults marks it: the banner names
     the module, for the speakers and for the microphone, and its Try again
@@ -3236,9 +3341,9 @@ def main(args, journeys=None):
             voice_on_leaving(gui, work, app)
             # Restarting the sound service ends the session's streams, which
             # voice_on_leaving needs, so the service states come after it.
-            captures_after, app = service_states(gui, launch_window(gui, work), work,
-                                                 lambda: launch_window(gui, work))
-            check_captures(gui, captures + captures_after, app, work)
+            warned, app = other_effects(gui, work, lambda: launch_window(gui, work))
+            captures_after, app = service_states(gui, app, work, lambda: launch_window(gui, work))
+            check_captures(gui, captures + warned + captures_after, app, work)
             press('Fechar', 'button')
             app.wait(timeout=30)
             devices_empty(gui, work)

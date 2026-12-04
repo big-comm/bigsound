@@ -1,0 +1,3723 @@
+# BigSound translation.
+# This file is distributed under the same license as BigSound.
+msgid ""
+msgstr ""
+"Project-Id-Version: bigsound\n"
+"Report-Msgid-Bugs-To: https://github.com/biglinux/bigsound/issues\n"
+"Language: tr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Also changes everything below 100 Hz"
+msgstr "100 Hz altındaki her şeyi de değiştirir"
+
+msgid "Also changes everything above 12 kHz"
+msgstr "12 kHz üstündeki her şeyi de değiştirir"
+
+msgid "Bass frequency"
+msgstr "Bas frekansı"
+
+msgid ""
+"Where the speaker stops playing bass; below it the bass is recreated from "
+"harmonics"
+msgstr ""
+"Hoparlörün bas çalmayı bıraktığı nokta; bunun altındaki bas, harmoniklerden "
+"yeniden oluşturulur"
+
+msgid "Clarity frequency"
+msgstr "Netlik frekansı"
+
+msgid "From here up, treble harmonics add brightness"
+msgstr "Buradan yukarısında tiz harmonikler parlaklık katar"
+
+msgid "Stereo width"
+msgstr "Stereo genişliği"
+
+msgid "Opens the sides; 1.0 leaves it as it is. Raise it with care."
+msgstr "Yanları açar; 1,0 olduğu gibi bırakır. Dikkatli artırın."
+
+msgid "Bass center"
+msgstr "Bas merkezi"
+
+msgid "Below this frequency the bass stays in the center, without widening"
+msgstr "Bu frekansın altında bas, genişletilmeden merkezde kalır"
+
+msgid "Input gain"
+msgstr "Giriş kazancı"
+
+msgid "Volume before the protection; careful with distortion"
+msgstr "Korumadan önceki ses düzeyi; bozulmaya dikkat edin"
+
+msgid "Output ceiling"
+msgstr "Çıkış tavanı"
+
+msgid "The highest level that reaches the output"
+msgstr "Çıkışa ulaşan en yüksek seviye"
+
+msgid "Protection release"
+msgstr "Korumanın bırakma süresi"
+
+msgid "Shorter sounds denser and louder, longer sounds cleaner"
+msgstr "Kısa olursa ses daha yoğun ve yüksek, uzun olursa daha temiz olur"
+
+msgid "Flat"
+msgstr "Düz"
+
+msgid "From the optimization"
+msgstr "Optimizasyondan"
+
+msgid "Custom"
+msgstr "Özel"
+
+msgid "Save as profile…"
+msgstr "Profil olarak kaydet…"
+
+msgid "Bass boost"
+msgstr "Bas güçlendirme"
+
+msgid "Filter original bass"
+msgstr "Özgün bası filtrele"
+
+msgid "Removes the bass the speaker cannot play, after recreating it"
+msgstr "Hoparlörün çalamadığı bası, yeniden oluşturduktan sonra kaldırır"
+
+msgid "Clarity"
+msgstr "Netlik"
+
+msgid "Stereo"
+msgstr "Stereo"
+
+msgid "Depth"
+msgstr "Derinlik"
+
+msgid "Depth simulation (HRTF)"
+msgstr "Derinlik simülasyonu (HRTF)"
+
+msgid "Own file: {name}"
+msgstr "Kendi dosyanız: {name}"
+
+msgid "Load your head measurements (SOFA)…"
+msgstr "Kafa ölçümlerinizi yükle (SOFA)…"
+
+msgid "Load your head measurements (SOFA)"
+msgstr "Kafa ölçümlerinizi yükleyin (SOFA)"
+
+msgid "Head measurements (SOFA)"
+msgstr "Kafa ölçümleri (SOFA)"
+
+msgid ""
+"“{file}” is not a file on this computer. Choose a head measurements file "
+"(SOFA) saved here."
+msgstr ""
+"“{file}” bu bilgisayardaki bir dosya değil. Burada kayıtlı bir kafa "
+"ölçümleri dosyası (SOFA) seçin."
+
+msgid "Preparing the depth simulation from “{file}”…"
+msgstr "Derinlik simülasyonu “{file}” dosyasından hazırlanıyor…"
+
+msgid "Your head measurements “{file}” in use"
+msgstr "Kafa ölçümleriniz “{file}” kullanımda"
+
+msgid ""
+"Measurements used in Soft, Natural and Intense. Changing it pauses the sound"
+" for a moment."
+msgstr ""
+"“Yumuşak”, “Doğal” ve “Yoğun” seçeneklerinde kullanılan ölçümler. "
+"Değiştirmek sesi bir anlığına duraklatır."
+
+msgid "Neumann KU100 (default)"
+msgstr "Neumann KU100 (varsayılan)"
+
+msgid "Speaker angle"
+msgstr "Hoparlör açısı"
+
+msgid ""
+"How far to each side of the front the virtual speakers stand: wider opens "
+"the stage. Changing it pauses the sound for a moment."
+msgstr ""
+"Sanal hoparlörlerin önden iki yana ne kadar açıldığı: daha geniş açı sahneyi"
+" açar. Değiştirmek sesi bir anlığına duraklatır."
+
+msgid "Speaker height"
+msgstr "Hoparlör yüksekliği"
+
+msgid ""
+"How far above or below your ears the virtual speakers stand. Changing it "
+"pauses the sound for a moment."
+msgstr ""
+"Sanal hoparlörlerin kulaklarınızın ne kadar üstünde ya da altında durduğu. "
+"Değiştirmek sesi bir anlığına duraklatır."
+
+msgid ""
+"Amount, speaker angle and height apply with Soft, Natural or Intense depth"
+msgstr ""
+"Etki miktarı, hoparlör açısı ve yüksekliği “Yumuşak”, “Doğal” ya da “Yoğun” "
+"derinlikte uygulanır"
+
+msgid "Loading the sound at the new angle"
+msgstr "Ses yeni açıyla yükleniyor"
+
+msgid "Could not move the virtual speakers"
+msgstr "Sanal hoparlörler taşınamadı"
+
+msgid "Equalizer"
+msgstr "Ekolayzır"
+
+msgid "Raises or lowers what is already in the music, in six bands"
+msgstr "Müzikte zaten olanı altı bantta yükseltir ya da alçaltır"
+
+msgid "Volume and protection"
+msgstr "Ses düzeyi ve koruma"
+
+msgid "Clipping protection"
+msgstr "Kırpılma koruması"
+
+msgid "Holds peaks before they distort"
+msgstr "Tepeleri bozulmadan önce tutar"
+
+msgid ""
+"They apply to {device}. The groups follow the order the sound passes through"
+" them."
+msgstr ""
+"Bunlar {device} için geçerlidir. Gruplar, sesin içlerinden geçtiği sırayı "
+"izler."
+
+msgid "Ceiling and release apply with the protection on"
+msgstr "Tavan ve bırakma süresi, koruma açıkken uygulanır"
+
+msgid "Equalizer, {band}"
+msgstr "Ekolayzır, {band}"
+
+msgid "Adjust equalizer"
+msgstr "Ekolayzırı ayarla"
+
+msgid "Back to default"
+msgstr "Varsayılana dön"
+
+msgid ""
+"The line shows how the sound comes out with the six bands together: as it "
+"is."
+msgstr ""
+"Çizgi, altı bandın birlikte sesi nasıl çıkardığını gösterir: olduğu gibi."
+
+msgid ""
+"The line shows how the sound comes out with the six bands together: from "
+"{low} to {high}."
+msgstr ""
+"Çizgi, altı bandın birlikte sesi nasıl çıkardığını gösterir: {low} ile "
+"{high} arası."
+
+msgid "Back to the equalizer of {target}"
+msgstr "{target} ekolayzırına dön"
+
+msgid "Bluetooth headphones"
+msgstr "Bluetooth kulaklık"
+
+msgid "Bluetooth speaker"
+msgstr "Bluetooth hoparlör"
+
+msgid "Bluetooth device"
+msgstr "Bluetooth aygıtı"
+
+msgid "USB headset"
+msgstr "USB mikrofonlu kulaklık"
+
+msgid "Webcam"
+msgstr "Web kamerası"
+
+msgid "USB microphone"
+msgstr "USB mikrofon"
+
+msgid "TV or monitor"
+msgstr "TV ya da monitör"
+
+msgid "{profile} (unavailable)"
+msgstr "{profile} (kullanılamıyor)"
+
+msgid "Mode of {card}"
+msgstr "{card} kipi"
+
+msgid "Wireless sound quality of {card}"
+msgstr "{card} kablosuz ses kalitesi"
+
+msgid "Sound card mode"
+msgstr "Ses kartı kipi"
+
+msgid "The mode decides which outputs and inputs the card offers"
+msgstr "Kip, kartın hangi çıkışları ve girişleri sunacağını belirler"
+
+msgid "Best sound, no microphone"
+msgstr "En iyi ses, mikrofon yok"
+
+msgid ""
+"This mode is not available now. Turn on the TV or the receiver and check the"
+" HDMI cable."
+msgstr ""
+"Bu kip şu anda kullanılamıyor. TV'yi ya da alıcıyı açın ve HDMI kablosunu "
+"denetleyin."
+
+msgid ""
+"This mode is not available now. Connect the headphones again, or choose "
+"another mode."
+msgstr ""
+"Bu kip şu anda kullanılamıyor. Kulaklığı yeniden bağlayın ya da başka bir "
+"kip seçin."
+
+msgid ""
+"This mode is not available now. Check that the cable is plugged in, or "
+"choose another mode."
+msgstr ""
+"Bu kip şu anda kullanılamıyor. Kablonun takılı olduğunu denetleyin ya da "
+"başka bir kip seçin."
+
+msgid "Wireless sound quality (codec)"
+msgstr "Kablosuz ses kalitesi (kodek)"
+
+msgid "When a program asks for it. Music loses quality while it records"
+msgstr "Bir program istediğinde. Kayıt sürerken müziğin kalitesi düşer"
+
+msgid ""
+"When a program asks for it, on every Bluetooth headset. Music loses quality "
+"while it records"
+msgstr ""
+"Bir program istediğinde, her Bluetooth mikrofonlu kulaklıkta. Kayıt sürerken"
+" müziğin kalitesi düşer"
+
+msgid "Connect Bluetooth headphones…"
+msgstr "Bluetooth kulaklık bağla…"
+
+msgid "Opens the system's Bluetooth"
+msgstr "Sistemin Bluetooth ayarlarını açar"
+
+msgid "Could not open the Bluetooth settings"
+msgstr "Bluetooth ayarları açılamadı"
+
+msgid "No sound device"
+msgstr "Ses aygıtı yok"
+
+msgid ""
+"The computer found no sound card, speaker or headphones. Connect speakers, "
+"headphones or Bluetooth headphones."
+msgstr ""
+"Bilgisayar hiçbir ses kartı, hoparlör ya da kulaklık bulamadı. Hoparlör, "
+"kulaklık ya da Bluetooth kulaklık bağlayın."
+
+msgid "None connected"
+msgstr "Hiçbiri bağlı değil"
+
+#, rust-format
+msgid "{count} connected"
+msgid_plural "{count} connected"
+msgstr[0] "{count} bağlı"
+
+msgid "All outputs in mono"
+msgstr "Tüm çıkışlar mono"
+
+msgid ""
+"Both sides play the same sound; useful for whoever hears with one ear only"
+msgstr ""
+"İki taraf da aynı sesi çalar; yalnızca tek kulağıyla duyanlar için "
+"yararlıdır"
+
+msgid "Turn on the headset's microphone by itself"
+msgstr "Kulaklığın mikrofonunu kendiliğinden aç"
+
+msgid "The sound service is not answering. BigSound tries again on its own."
+msgstr "Ses hizmeti yanıt vermiyor. BigSound kendiliğinden yeniden deniyor."
+
+# === State ===
+msgid "Reading BigSound's settings"
+msgstr "BigSound ayarları okunuyor"
+
+msgid "Could not read BigSound's settings"
+msgstr "BigSound ayarları okunamadı"
+
+msgid "BigSound could not read its settings."
+msgstr "BigSound kendi ayarlarını okuyamadı."
+
+msgid "BigSound reads its settings and the sound service to adjust the sound."
+msgstr "BigSound, sesi ayarlamak için kendi ayarlarını ve ses hizmetini okur."
+
+msgid "Try again"
+msgstr "Yeniden dene"
+
+msgid "BigSound has not finished the earlier changes. Try again once it does."
+msgstr ""
+"BigSound önceki değişiklikleri henüz bitirmedi. Bitirdiğinde yeniden "
+"deneyin."
+
+msgid ""
+"No sound card or Bluetooth device is in use: the system output is something "
+"else, so nothing changed."
+msgstr ""
+"Kullanımda hiçbir ses kartı ya da Bluetooth aygıtı yok: sistem çıkışı başka "
+"bir şey, bu yüzden hiçbir şey değişmedi."
+
+msgid ""
+"The sound service is not running BigSound's configuration, so nothing "
+"changed. Restart the sound service to load it."
+msgstr ""
+"Ses hizmeti BigSound yapılandırmasını çalıştırmıyor, bu yüzden hiçbir şey "
+"değişmedi. Yüklemek için ses hizmetini yeniden başlatın."
+
+msgid ""
+"{file} was saved by a newer BigSound, which this one does not change, so "
+"nothing changed."
+msgstr ""
+"{file} daha yeni bir BigSound tarafından kaydedilmiş ve bu sürüm onu "
+"değiştirmiyor, bu yüzden hiçbir şey değişmedi."
+
+msgid ""
+"Another program has been changing BigSound's settings for {seconds} seconds,"
+" so nothing changed. Try again."
+msgstr ""
+"Başka bir program {seconds} saniyedir BigSound ayarlarını değiştiriyor, bu "
+"yüzden hiçbir şey değişmedi. Yeniden deneyin."
+
+msgid "Could not put the output back after the hearing test"
+msgstr "İşitme testinden sonra çıkış eski haline getirilemedi"
+
+msgid "No voice was heard while it listened"
+msgstr "Dinleme sırasında hiç konuşma duyulmadı"
+
+msgid "playing it back ended unexpectedly"
+msgstr "geri çalma beklenmedik biçimde sona erdi"
+
+msgid "The change is saved, but the microphones do not follow it yet."
+msgstr "Değişiklik kaydedildi, ancak mikrofonlar henüz buna uymuyor."
+
+msgid "Stopped"
+msgstr "Durdu"
+
+msgid ""
+"The sound service has not loaded BigSound's configuration, so no device is "
+"processed."
+msgstr ""
+"Ses hizmeti BigSound yapılandırmasını yüklemedi, bu yüzden hiçbir aygıt "
+"işlenmiyor."
+
+msgid "{modules} stopped working on a device: its sound plays without them."
+msgstr ""
+"{modules} bir aygıtta çalışmayı durdurdu: aygıtın sesi bunlar olmadan "
+"çalıyor."
+
+msgid ""
+"Bass stopped working on a device: its sound plays without the recreated "
+"bass."
+msgstr ""
+"Bas bir aygıtta çalışmayı durdurdu: aygıtın sesi yeniden oluşturulan bas "
+"olmadan çalıyor."
+
+msgid ""
+"Clarity stopped working on a device: its sound plays without the added "
+"brightness."
+msgstr ""
+"Netlik bir aygıtta çalışmayı durdurdu: aygıtın sesi eklenen parlaklık "
+"olmadan çalıyor."
+
+msgid ""
+"Stereo width stopped working on a device: its sound plays without widening."
+msgstr ""
+"Stereo genişliği bir aygıtta çalışmayı durdurdu: aygıtın sesi "
+"genişletilmeden çalıyor."
+
+msgid "Depth stopped working on a device: its sound plays without depth."
+msgstr ""
+"Derinlik bir aygıtta çalışmayı durdurdu: aygıtın sesi derinlik olmadan "
+"çalıyor."
+
+msgid ""
+"The equalizer stopped working on a device: its sound plays without "
+"equalization."
+msgstr ""
+"Ekolayzır bir aygıtta çalışmayı durdurdu: aygıtın sesi ekolayzır olmadan "
+"çalıyor."
+
+msgid ""
+"Clipping protection stopped working on a device: its sound plays without "
+"protection."
+msgstr ""
+"Kırpılma koruması bir aygıtta çalışmayı durdurdu: aygıtın sesi koruma "
+"olmadan çalıyor."
+
+msgid ""
+"An enhancement stopped working on a device: its sound plays without it."
+msgstr ""
+"Bir iyileştirme bir aygıtta çalışmayı durdurdu: aygıtın sesi o olmadan "
+"çalıyor."
+
+msgid ""
+"The noise filter stopped working on a microphone: it records without noise "
+"reduction."
+msgstr ""
+"Gürültü filtresi bir mikrofonda çalışmayı durdurdu: mikrofon gürültü azaltma"
+" olmadan kaydediyor."
+
+msgid ""
+"Only my voice stopped working on a microphone: it records other voices too."
+msgstr ""
+"“Yalnızca benim sesim” bir mikrofonda çalışmayı durdurdu: mikrofon başka "
+"sesleri de kaydediyor."
+
+msgid ""
+"The microphone's clipping protection stopped working: the microphone records"
+" without protection."
+msgstr ""
+"Mikrofonun kırpılma koruması çalışmayı durdurdu: mikrofon koruma olmadan "
+"kaydediyor."
+
+msgid "Echo removal stopped working: the microphone records with its echo."
+msgstr ""
+"Yankı giderme çalışmayı durdurdu: mikrofon yankısıyla birlikte kaydediyor."
+
+msgid ""
+"Softening harsh S sounds stopped working: the microphone records without it."
+msgstr ""
+"Sert S seslerini yumuşatma çalışmayı durdurdu: mikrofon bu olmadan "
+"kaydediyor."
+
+msgid "Noise filter"
+msgstr "Gürültü filtresi"
+
+msgid "Microphone's clipping protection"
+msgstr "Mikrofonun kırpılma koruması"
+
+msgid "Echo removal"
+msgstr "Yankı giderme"
+
+msgid "One of the enhancements"
+msgstr "İyileştirmelerden biri"
+
+msgid ""
+"{module} stopped working, so the device in use plays without BigSound's "
+"enhancements until you try again."
+msgstr ""
+"{module} çalışmayı durdurdu, bu yüzden kullanımdaki aygıt siz yeniden "
+"deneyene kadar BigSound iyileştirmeleri olmadan çalıyor."
+
+msgid ""
+"Only my voice stopped working, perhaps because this computer lacks the "
+"processing power for it, so the microphone records without its filters until"
+" you try again."
+msgstr ""
+"“Yalnızca benim sesim” çalışmayı durdurdu; bu bilgisayarın işlem gücü buna "
+"yetmiyor olabilir. Bu yüzden mikrofon siz yeniden deneyene kadar filtreleri "
+"olmadan kaydediyor."
+
+msgid ""
+"Echo removal stopped working, so the microphone records with its echo until "
+"you try again."
+msgstr ""
+"Yankı giderme çalışmayı durdurdu, bu yüzden mikrofon siz yeniden deneyene "
+"kadar yankısıyla birlikte kaydediyor."
+
+msgid ""
+"{module} stopped working, so the microphone records without its filters "
+"until you try again."
+msgstr ""
+"{module} çalışmayı durdurdu, bu yüzden mikrofon siz yeniden deneyene kadar "
+"filtreleri olmadan kaydediyor."
+
+msgid "hertz"
+msgstr "hertz"
+
+msgid "kilohertz"
+msgstr "kilohertz"
+
+msgid "times"
+msgstr "kat"
+
+msgid "decibels"
+msgstr "desibel"
+
+msgid "milliseconds"
+msgstr "milisaniye"
+
+msgid "percent"
+msgstr "yüzde"
+
+msgctxt "decimal separator"
+msgid "."
+msgstr ","
+
+msgid "{title}: {value} of 100"
+msgstr "{title}: 100 üzerinden {value}"
+
+msgid "Optimization value: {value}"
+msgstr "Optimizasyon değeri: {value}"
+
+msgid "{title}, in {unit}: {value}"
+msgstr "{title}, {unit} cinsinden: {value}"
+
+msgid "The maximum is {max}"
+msgstr "En yüksek değer {max}"
+
+msgid "The minimum is {min}"
+msgstr "En düşük değer {min}"
+
+msgid "From {min} to {max}"
+msgstr "{min} ile {max} arası"
+
+msgid "Click to type"
+msgstr "Yazmak için tıklayın"
+
+msgid "Less"
+msgstr "Daha az"
+
+msgid "More"
+msgstr "Daha çok"
+
+msgid "Bluetooth headphone microphone"
+msgstr "Bluetooth kulaklık mikrofonu"
+
+msgid "BT headphones"
+msgstr "BT kulaklık"
+
+msgid "BT speaker"
+msgstr "BT hoparlör"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "USB headset microphone"
+msgstr "USB kulaklık mikrofonu"
+
+msgid "USB headphones"
+msgstr "USB kulaklık"
+
+msgid "Webcam microphone"
+msgstr "Web kamerası mikrofonu"
+
+msgid "USB mic."
+msgstr "USB mikrofon"
+
+msgid "Headphones on the microphone"
+msgstr "Mikrofona takılı kulaklık"
+
+msgid "Microphone jack"
+msgstr "Mikrofonun kulaklık girişi"
+
+msgid "USB sound card"
+msgstr "USB ses kartı"
+
+msgid "USB"
+msgstr "USB"
+
+msgid "USB input"
+msgstr "USB girişi"
+
+msgid "TV"
+msgstr "TV"
+
+msgid "Laptop speakers"
+msgstr "Dizüstü hoparlörleri"
+
+msgid "Laptop"
+msgstr "Dizüstü"
+
+msgid "Headphones"
+msgstr "Kulaklık"
+
+msgid "Speakers"
+msgstr "Hoparlörler"
+
+msgid "Internal microphone"
+msgstr "Dahili mikrofon"
+
+msgid "Internal mic."
+msgstr "Dahili mikrofon"
+
+msgid "Microphone"
+msgstr "Mikrofon"
+
+msgid "More settings"
+msgstr "Diğer ayarlar"
+
+msgid "Connector"
+msgstr "Bağlantı noktası"
+
+msgid "Decrease the delay"
+msgstr "Gecikmeyi azalt"
+
+msgid "Increase the delay"
+msgstr "Gecikmeyi artır"
+
+msgid "Sync with the picture"
+msgstr "Görüntüyle eşitle"
+
+msgid "Delays or advances the sound to match the picture"
+msgstr "Sesi görüntüye uydurmak için geciktirir ya da öne alır"
+
+msgid "Regular sound (PCM) always passes"
+msgstr "Normal ses (PCM) her zaman geçer"
+
+msgid "Formats the receiver decodes"
+msgstr "Alıcının çözdüğü biçimler"
+
+msgid "They pass straight to the receiver, without conversion"
+msgstr "Dönüştürülmeden doğrudan alıcıya geçerler"
+
+msgid "Looks like headphones?"
+msgstr "Kulaklık gibi mi görünüyor?"
+
+msgid "Optimize for headphones"
+msgstr "Kulaklık için optimize et"
+
+msgid "{device}: optimized for headphones"
+msgstr "{device}: kulaklık için optimize edildi"
+
+msgid "Use {device}"
+msgstr "{device} aygıtını kullan"
+
+msgid "{connector} (nothing plugged in)"
+msgstr "{connector} (hiçbir şey takılı değil)"
+
+msgid "Sync {device} with the picture, in milliseconds: {value}"
+msgstr "{device} aygıtını görüntüyle eşitle, milisaniye cinsinden: {value}"
+
+msgid "Formats {device} decodes"
+msgstr "{device} aygıtının çözdüğü biçimler"
+
+msgid "More settings of {device}"
+msgstr "{device} için diğer ayarlar"
+
+msgid "{device} was recognized as a Bluetooth speaker."
+msgstr "{device}, Bluetooth hoparlör olarak tanındı."
+
+msgid "Optimize {device} for headphones"
+msgstr "{device} aygıtını kulaklık için optimize et"
+
+msgid "Dismiss: {device} is not headphones"
+msgstr "Yoksay: {device} bir kulaklık değil"
+
+msgid "Choose it as the input of a program in Programs"
+msgstr "Bunu “Programlar” sayfasında bir programın girişi olarak seçin"
+
+msgid "Recorded now by {programs}"
+msgstr "Şu anda kaydeden: {programs}"
+
+msgid "What plays on {device}"
+msgstr "{device} aygıtında çalınanlar"
+
+msgid "Play on"
+msgstr "Çalınacak yer"
+
+msgid "Record from"
+msgstr "Kayıt kaynağı"
+
+msgid "Output in use"
+msgstr "Kullanımdaki çıkış"
+
+msgid ""
+"Programs play on the device in use, unless you choose another in Programs"
+msgstr ""
+"Programlar, “Programlar” sayfasında başka bir aygıt seçmediğiniz sürece "
+"kullanımdaki aygıtta çalar"
+
+msgid ""
+"Programs record from the device in use, unless you choose another in "
+"Programs"
+msgstr ""
+"Programlar, “Programlar” sayfasında başka bir aygıt seçmediğiniz sürece "
+"kullanımdaki aygıttan kaydeder"
+
+msgid "The sound that plays, for recording"
+msgstr "Kayıt için, çalınan ses"
+
+msgid "To record it, choose the program's input in Programs"
+msgstr "Bunu kaydetmek için programın girişini “Programlar” sayfasında seçin"
+
+msgid ""
+"Programs such as OBS can record what plays on each output. Mute an output "
+"here so they record silence."
+msgstr ""
+"OBS gibi programlar her çıkışta çalınanı kaydedebilir. Sessizlik "
+"kaydetmeleri için bir çıkışı burada sessize alın."
+
+msgid "No sound output"
+msgstr "Ses çıkışı yok"
+
+msgid "No sound input"
+msgstr "Ses girişi yok"
+
+msgid "No output"
+msgstr "Çıkış yok"
+
+msgid "No input"
+msgstr "Giriş yok"
+
+msgid "{device} · muted"
+msgstr "{device} · sessize alındı"
+
+msgid "Programs"
+msgstr "Programlar"
+
+msgid "Devices"
+msgstr "Aygıtlar"
+
+# === Error messages ===
+msgid "Close"
+msgstr "Kapat"
+
+msgid "Could not apply the change"
+msgstr "Değişiklik uygulanamadı"
+
+msgid "Could not optimize for headphones"
+msgstr "Kulaklık için optimize edilemedi"
+
+msgid "{uri} is not a file on this computer."
+msgstr "{uri} bu bilgisayardaki bir dosya değil."
+
+msgid "Could not save the profile"
+msgstr "Profil kaydedilemedi"
+
+msgid "Could not rename the profile"
+msgstr "Profil yeniden adlandırılamadı"
+
+msgid "Delete “{name}”?"
+msgstr "“{name}” silinsin mi?"
+
+msgid "Its settings are lost."
+msgstr "Profilin ayarları kaybolur."
+
+msgid "Could not delete the profile"
+msgstr "Profil silinemedi"
+
+msgid "Could not read “{file}”."
+msgstr "“{file}” okunamadı."
+
+msgid "The name cannot have line breaks or tabs"
+msgstr "Ad satır sonu ya da sekme içeremez"
+
+msgid "“{file}” is not a profile BigSound can use."
+msgstr "“{file}”, BigSound'un kullanabileceği bir profil değil."
+
+msgid "The file is damaged or is not a BigSound profile."
+msgstr "Dosya bozuk ya da bir BigSound profili değil."
+
+msgid "The file was saved by a newer BigSound. Update BigSound to import it."
+msgstr ""
+"Dosya daha yeni bir BigSound tarafından kaydedilmiş. İçe aktarmak için "
+"BigSound'u güncelleyin."
+
+msgid "The file is larger than a BigSound profile can be."
+msgstr "Dosya, bir BigSound profilinin olabileceğinden daha büyük."
+
+msgid "The file holds settings this BigSound cannot use."
+msgstr "Dosya, bu BigSound sürümünün kullanamadığı ayarlar içeriyor."
+
+msgid "Could not import the profile"
+msgstr "Profil içe aktarılamadı"
+
+msgid "Could not export the profile"
+msgstr "Profil dışa aktarılamadı"
+
+msgid "“{file}” is not a head measurements file (SOFA) BigSound can use."
+msgstr ""
+"“{file}”, BigSound'un kullanabileceği bir kafa ölçümleri dosyası (SOFA) "
+"değil."
+
+msgid "Could not load the head measurements"
+msgstr "Kafa ölçümleri yüklenemedi"
+
+msgid ""
+"The sound service has not loaded BigSound's configuration, so the voice "
+"cannot be highlighted."
+msgstr ""
+"Ses hizmeti BigSound yapılandırmasını yüklemedi, bu yüzden ses öne "
+"çıkarılamıyor."
+
+msgid ""
+"System-wide audio processing for BigCommunity. A Rust DSP chain runs inside "
+"the output device in use: bass and treble harmonics, stereo width, depth for"
+" speakers and headphones, a six-band equalizer and a peak limiter, tuned for"
+" laptop speakers, headphones, Bluetooth, TV and desktop speakers. It also "
+"cleans the voices of the programs you choose."
+msgstr ""
+"BigCommunity için sistem genelinde ses işleme. Kullanımdaki çıkış aygıtının "
+"içinde Rust ile yazılmış bir DSP zinciri çalışır: bas ve tiz harmonikleri, "
+"stereo genişliği, hoparlörler ve kulaklıklar için derinlik, altı bantlı bir "
+"ekolayzır ve bir tepe sınırlayıcı; dizüstü hoparlörleri, kulaklıklar, "
+"Bluetooth, TV ve masaüstü hoparlörleri için ayarlanmıştır. Ayrıca seçtiğiniz"
+" programlardaki sesleri de temizler."
+
+# === About dialog credit section titles ===
+msgid "Sound processing techniques (DSP)"
+msgstr "Ses işleme teknikleri (DSP)"
+
+msgid "Built on"
+msgstr "Kullanılan altyapı"
+
+msgid "Translation"
+msgstr "Çeviri"
+
+msgid "Main menu"
+msgstr "Ana menü"
+
+msgid "Advanced settings"
+msgstr "Gelişmiş ayarlar"
+
+msgctxt "processing"
+msgid "Off"
+msgstr "Kapalı"
+
+#, rust-format
+msgid "{count} playing"
+msgid_plural "{count} playing"
+msgstr[0] "{count} çalıyor"
+
+msgid "Left"
+msgstr "Sol"
+
+msgid "Right"
+msgstr "Sağ"
+
+msgid "Front left"
+msgstr "Ön sol"
+
+msgid "Front right"
+msgstr "Ön sağ"
+
+msgid "Center"
+msgstr "Merkez"
+
+msgid "Subwoofer"
+msgstr "Subwoofer"
+
+msgid "Rear left"
+msgstr "Arka sol"
+
+msgid "Rear right"
+msgstr "Arka sağ"
+
+msgid "Rear center"
+msgstr "Arka merkez"
+
+msgid "Side left"
+msgstr "Yan sol"
+
+msgid "Side right"
+msgstr "Yan sağ"
+
+msgid "Mono"
+msgstr "Mono"
+
+msgid "Channel {number}"
+msgstr "Kanal {number}"
+
+msgid "Click to type · {decibels}"
+msgstr "Yazmak için tıklayın · {decibels}"
+
+msgid "In use"
+msgstr "Kullanımda"
+
+msgid "Each side"
+msgstr "Her taraf"
+
+msgid "Volume of each side"
+msgstr "Her tarafın ses düzeyi"
+
+msgid "Mute"
+msgstr "Sessize al"
+
+msgid "One volume for each channel"
+msgstr "Her kanal için bir ses düzeyi"
+
+msgid "Above 100%, the sound may distort."
+msgstr "%100'ün üstünde ses bozulabilir."
+
+msgid "Mute {name}"
+msgstr "Sessize al: {name}"
+
+msgid "Volume of each side of {name}"
+msgstr "{name} için her tarafın ses düzeyi"
+
+msgid "Channels of {name}"
+msgstr "{name} kanalları"
+
+msgid "Volume of {name}"
+msgstr "{name} ses düzeyi"
+
+msgid "Volume"
+msgstr "Ses düzeyi"
+
+msgid "Volume, in percent"
+msgstr "Ses düzeyi, yüzde olarak"
+
+msgid "Test"
+msgstr "Sına"
+
+msgid "Playing…"
+msgstr "Çalıyor…"
+
+msgid "Play a test sound on this channel only"
+msgstr "Yalnızca bu kanalda bir test sesi çal"
+
+msgid "{channel}: {name}"
+msgstr "{channel}: {name}"
+
+msgid "Test {channel} on {name}"
+msgstr "{name} üzerinde {channel} kanalını sına"
+
+msgid "Playing on {channel}"
+msgstr "{channel} kanalında çalıyor"
+
+msgid "Rename…"
+msgstr "Yeniden adlandır…"
+
+msgid "Export…"
+msgstr "Dışa aktar…"
+
+msgid "Delete"
+msgstr "Sil"
+
+msgid "Import profile…"
+msgstr "Profil içe aktar…"
+
+msgid "Export profile…"
+msgstr "Profil dışa aktar…"
+
+# === Slider subtitles ===
+# === Tooltips ===
+msgid "About BigSound"
+msgstr "BigSound Hakkında"
+
+msgid "Give the profile a name"
+msgstr "Profile bir ad verin"
+
+msgid "A profile with this name already exists"
+msgstr "Bu adda bir profil zaten var"
+
+msgid "My profile {number}"
+msgstr "Profilim {number}"
+
+msgid "Profile name"
+msgstr "Profil adı"
+
+msgid "Cancel"
+msgstr "İptal"
+
+msgid "Save as profile"
+msgstr "Profil olarak kaydet"
+
+msgid ""
+"Keeps the optimization, the depth, the quick and advanced settings, the "
+"equalizer and the depth simulation. Volumes and devices are left out."
+msgstr ""
+"Optimizasyonu, derinliği, hızlı ve gelişmiş ayarları, ekolayzırı ve derinlik"
+" simülasyonunu saklar. Ses düzeyleri ve aygıtlar dahil edilmez."
+
+msgid "Save"
+msgstr "Kaydet"
+
+msgid "Profile “{name}” saved and in use on {device}"
+msgstr "“{name}” profili kaydedildi ve {device} üzerinde kullanımda"
+
+msgid "Rename profile"
+msgstr "Profili yeniden adlandır"
+
+msgid "Rename"
+msgstr "Yeniden adlandır"
+
+msgid "BigSound profiles"
+msgstr "BigSound profilleri"
+
+msgid "Import profile"
+msgstr "Profil içe aktar"
+
+msgid "“{name}” imported to My profiles"
+msgstr "“{name}”, “Profillerim” bölümüne içe aktarıldı"
+
+msgid "Choose another"
+msgstr "Başkasını seç"
+
+msgid "Open on the Speak page"
+msgstr "“Konuş” sayfasında aç"
+
+msgid "Export profile"
+msgstr "Profil dışa aktar"
+
+msgid "What to export"
+msgstr "Dışa aktarılacak olan"
+
+msgid "Current settings"
+msgstr "Geçerli ayarlar"
+
+msgid "Export"
+msgstr "Dışa aktar"
+
+msgid "“{file}” exported to {folder}"
+msgstr "“{file}”, {folder} klasörüne dışa aktarıldı"
+
+msgctxt "depth"
+msgid "Off"
+msgstr "Kapalı"
+
+msgid "Sound as it was recorded"
+msgstr "Kaydedildiği gibi ses"
+
+msgid "Soft"
+msgstr "Yumuşak"
+
+msgid "Natural"
+msgstr "Doğal"
+
+msgid "Like two speakers in front of you"
+msgstr "Önünüzde iki hoparlör varmış gibi"
+
+msgid "Intense"
+msgstr "Yoğun"
+
+msgid "The sound seems to come from the front, more open"
+msgstr "Ses önden geliyor gibi, daha açık"
+
+msgid "Fuller sound from the front, each side in its place"
+msgstr "Önden daha dolgun ses, her taraf kendi yerinde"
+
+msgid "Automatic choice"
+msgstr "Otomatik seçim"
+
+msgid "Reload"
+msgstr "Yeniden yükle"
+
+msgid "You changed these settings."
+msgstr "Bu ayarları siz değiştirdiniz."
+
+msgid ""
+"Bluetooth: the maximum volume is limited and the sound arrives a little "
+"late. To play or record live, use a cable."
+msgstr ""
+"Bluetooth: en yüksek ses düzeyi sınırlıdır ve ses biraz gecikmeli gelir. "
+"Canlı çalmak ya da kaydetmek için kablo kullanın."
+
+msgid "Recognized as a Bluetooth speaker"
+msgstr "Bluetooth hoparlör olarak tanındı"
+
+msgid ""
+"Turn on Improve the sound to choose the optimization and the other settings."
+msgstr ""
+"Optimizasyonu ve diğer ayarları seçmek için “Sesi iyileştir” seçeneğini "
+"açın."
+
+msgid "Automatic"
+msgstr "Otomatik"
+
+msgid "Choose"
+msgstr "Seç"
+
+msgid "How to choose the optimization"
+msgstr "Optimizasyon nasıl seçilsin"
+
+msgid "Remembered for each device"
+msgstr "Her aygıt için hatırlanır"
+
+msgid "Optimized for"
+msgstr "Optimizasyon hedefi"
+
+msgid "My profiles"
+msgstr "Profillerim"
+
+msgid "Enveloping sound"
+msgstr "Saran ses"
+
+msgid "Amount"
+msgstr "Miktar"
+
+msgid ""
+"How far the sound moves out of your head: the direct sound mixed with the "
+"virtual speakers"
+msgstr ""
+"Sesin başınızın ne kadar dışına taşındığı: doğrudan ses, sanal hoparlörlerle"
+" karıştırılır"
+
+msgid "Amount of depth"
+msgstr "Derinlik miktarı"
+
+msgid "Quick adjustments"
+msgstr "Hızlı ayarlar"
+
+# === Slider titles ===
+msgid "Bass"
+msgstr "Bas"
+
+msgid "Fuller bass on small speakers"
+msgstr "Küçük hoparlörlerde daha dolgun bas"
+
+msgid "Clearer voices and details"
+msgstr "Daha net sesler ve ayrıntılar"
+
+msgid "Even volume"
+msgstr "Dengeli ses düzeyi"
+
+msgid "A compressor: keeps ads and loud scenes from shouting"
+msgstr "Bir kompresör: reklamların ve gürültülü sahnelerin bağırmasını önler"
+
+msgid "Options of {preset}"
+msgstr "{preset} seçenekleri"
+
+msgid "Profile saved by you"
+msgstr "Sizin kaydettiğiniz profil"
+
+msgid ""
+"The system output is not a sound card or Bluetooth device. Choose one in the"
+" system sound menu."
+msgstr ""
+"Sistem çıkışı bir ses kartı ya da Bluetooth aygıtı değil. Sistem ses "
+"menüsünden birini seçin."
+
+msgid "Back to the default of {target}"
+msgstr "{target} varsayılanına dön"
+
+msgid "Stronger bass and steady volume for small speakers"
+msgstr "Küçük hoparlörler için daha güçlü bas ve dengeli ses düzeyi"
+
+msgid "Sound in front of you, as from speakers"
+msgstr "Hoparlörlerden geliyormuş gibi önünüzde bir ses"
+
+msgid "More bass and treble, without distortion at full volume"
+msgstr "Tam ses düzeyinde bozulma olmadan daha çok bas ve tiz"
+
+msgid "Light enhancement that leaves a soundbar or receiver alone"
+msgstr "Ses çubuğunun ya da alıcının işine karışmayan hafif iyileştirme"
+
+msgid "Balanced enhancement for desktop, USB and other speakers"
+msgstr "Masaüstü, USB ve diğer hoparlörler için dengeli iyileştirme"
+
+msgid "Original sound (no enhancements)"
+msgstr "Özgün ses (iyileştirme yok)"
+
+msgid "BigSound leaves the sound of this device alone; no delay"
+msgstr "BigSound bu aygıtın sesine dokunmaz; gecikme yok"
+
+msgid "No enhancements; only Bluetooth's protection against distortion stays"
+msgstr "İyileştirme yok; yalnızca Bluetooth'un bozulmaya karşı koruması kalır"
+
+msgid "No enhancements on this device, by your choice."
+msgstr "Seçiminiz üzerine bu aygıtta iyileştirme yok."
+
+msgid "This device plays the original sound."
+msgstr "Bu aygıt özgün sesi çalıyor."
+
+msgid "In use · Original sound"
+msgstr "Kullanımda · Özgün ses"
+
+msgid "Intensity"
+msgstr "Yoğunluk"
+
+msgid "Always the device in use (now {device})"
+msgstr "Her zaman kullanımdaki aygıt (şu anda {device})"
+
+msgid "Microphones"
+msgstr "Mikrofonlar"
+
+msgid "What plays"
+msgstr "Çalınan ses"
+
+msgid "Clearer voice"
+msgstr "Daha net konuşma"
+
+msgid "Quality"
+msgstr "Kalite"
+
+msgid "Light"
+msgstr "Hafif"
+
+msgid "Uses less processing"
+msgstr "Daha az işlem gücü kullanır"
+
+msgid "High quality"
+msgstr "Yüksek kalite"
+
+msgid "Cleans the voice better"
+msgstr "Konuşmayı daha iyi temizler"
+
+msgid "Quality of the voice highlighting of the programs"
+msgstr "Programlardaki konuşmayı öne çıkarma kalitesi"
+
+msgid "Joins both sides into one and uses half the processing"
+msgstr ""
+"İki tarafı tek bir tarafta birleştirir ve işlem gücünün yarısını kullanır"
+
+msgid "Join both sides in the filter"
+msgstr "Filtrede iki tarafı birleştir"
+
+msgid "Intensity of the voice highlighting of the programs"
+msgstr "Programlardaki konuşmayı öne çıkarma yoğunluğu"
+
+msgid "Settings of the voice highlighting of the programs"
+msgstr "Programlardaki konuşmayı öne çıkarma ayarları"
+
+msgid "Unknown program"
+msgstr "Bilinmeyen program"
+
+msgid "{program} – audio {number}"
+msgstr "{program} – ses {number}"
+
+msgid "The voice filter stopped working, so the voice cannot be highlighted."
+msgstr ""
+"Konuşma filtresi çalışmayı durdurdu, bu yüzden konuşma öne çıkarılamıyor."
+
+msgid "The voice filter did not start, so the voice cannot be highlighted."
+msgstr "Konuşma filtresi başlamadı, bu yüzden konuşma öne çıkarılamıyor."
+
+msgid "Starting the voice filter"
+msgstr "Konuşma filtresi başlatılıyor"
+
+msgid "Reduces noise and background sounds in {programs}"
+msgstr "{programs} içindeki gürültüyü ve arka plan seslerini azaltır"
+
+msgid "Voice"
+msgstr "Konuşma"
+
+msgid "{media} · Paused"
+msgstr "{media} · Duraklatıldı"
+
+msgid "recording of {program}"
+msgstr "{program} kaydı"
+
+msgid "Pause {program}"
+msgstr "Duraklat: {program}"
+
+msgid "Previous track in {program}"
+msgstr "{program} içinde önceki parça"
+
+msgid "Next track in {program}"
+msgstr "{program} içinde sonraki parça"
+
+msgid "Cover of {media}"
+msgstr "{media} kapağı"
+
+msgid "Play {program}"
+msgstr "Oynat: {program}"
+
+msgid "Clearer voice in {program}"
+msgstr "{program} içinde daha net konuşma"
+
+msgid "Turn on the clearer voice every time in every tab of {program}"
+msgstr "{program} programının her sekmesinde daha net konuşmayı her zaman aç"
+
+msgid "Clears the voice in every tab of {program}, now and next time"
+msgstr ""
+"{program} programının her sekmesinde konuşmayı şimdi ve sonraki seferlerde "
+"netleştirir"
+
+msgid "Turn on the clearer voice every time in {program}"
+msgstr "{program} içinde daha net konuşmayı her zaman aç"
+
+msgid "None"
+msgstr "Hiçbiri"
+
+msgid "Cards to check"
+msgstr "Denetlenecek kartlar"
+
+msgid "Every mode of each card, in Devices"
+msgstr "“Aygıtlar” sayfasında her kartın tüm kipleri"
+
+msgid "Use {profile}"
+msgstr "{profile} kipini kullan"
+
+msgid "Puts {card} on {profile}. Change it back in Devices at any time."
+msgstr ""
+"{card} kartını {profile} kipine alır. “Aygıtlar” sayfasından istediğiniz "
+"zaman geri değiştirebilirsiniz."
+
+msgid ""
+"Puts {card} on {profile}, without the microphone. Change it back in Devices "
+"at any time."
+msgstr ""
+"{card} kartını mikrofonsuz olarak {profile} kipine alır. “Aygıtlar” "
+"sayfasından istediğiniz zaman geri değiştirebilirsiniz."
+
+msgid "This sound output is off."
+msgstr "Bu ses çıkışı kapalı."
+
+msgid "It only records now, so it plays no sound."
+msgstr "Şu anda yalnızca kayıt yapıyor, bu yüzden ses çalmıyor."
+
+msgid "It only plays now, so it records no sound."
+msgstr "Şu anda yalnızca çalıyor, bu yüzden ses kaydetmiyor."
+
+msgid "It is set for conversation, so the sound is simpler."
+msgstr "Görüşme için ayarlı, bu yüzden ses daha yalın."
+
+msgid "Nothing is plugged in where it plays now."
+msgstr "Şu anda çaldığı yere hiçbir şey takılı değil."
+
+msgid "What is happening?…"
+msgstr "Neler oluyor?…"
+
+msgid "Support report…"
+msgstr "Destek raporu…"
+
+msgid "Copy"
+msgstr "Kopyala"
+
+msgid "Copied"
+msgstr "Kopyalandı"
+
+msgid "Checking the sound installation…"
+msgstr "Ses kurulumu denetleniyor…"
+
+msgid "All good with the sound"
+msgstr "Seste her şey yolunda"
+
+msgid "{count} point to check"
+msgid_plural "{count} points to check"
+msgstr[0] "Denetlenecek {count} nokta"
+
+msgid "Points to check"
+msgstr "Denetlenecek noktalar"
+
+msgid "Check again"
+msgstr "Yeniden denetle"
+
+msgid ""
+"Your home folder is not set, so your own copies of the configuration were "
+"not checked."
+msgstr ""
+"Ev klasörünüz ayarlı değil, bu yüzden yapılandırmanın kendi kopyalarınız "
+"denetlenmedi."
+
+msgid "BigSound's configuration is not installed."
+msgstr "BigSound yapılandırması kurulu değil."
+
+msgid "BigSound's script {file} is not installed."
+msgstr "BigSound'un {file} betiği kurulu değil."
+
+msgid "An old copy of BigSound's script {file} hides the current one."
+msgstr "BigSound'un {file} betiğinin eski bir kopyası güncel olanı gizliyor."
+
+msgid "The script that highlights the voice is not installed."
+msgstr "Konuşmayı öne çıkaran betik kurulu değil."
+
+msgid ""
+"An old copy of the script that highlights the voice hides the current one."
+msgstr "Konuşmayı öne çıkaran betiğin eski bir kopyası güncel olanı gizliyor."
+
+msgid "An old copy of BigSound's configuration hides the current one."
+msgstr "BigSound yapılandırmasının eski bir kopyası güncel olanı gizliyor."
+
+msgid "The sound service did not answer."
+msgstr "Ses hizmeti yanıt vermedi."
+
+msgid "Part of BigSound's enhancements do not load."
+msgstr "BigSound iyileştirmelerinin bir kısmı yüklenmiyor."
+
+msgid "The sound service does not find part of BigSound's enhancements."
+msgstr "Ses hizmeti BigSound iyileştirmelerinin bir kısmını bulamıyor."
+
+msgid "The pipewire-audio package is missing, so no device is processed."
+msgstr "pipewire-audio paketi eksik, bu yüzden hiçbir aygıt işlenmiyor."
+
+msgid ""
+"One of the enhancements stopped working, and the sound plays without it."
+msgstr "İyileştirmelerden biri çalışmayı durdurdu ve ses o olmadan çalıyor."
+
+msgid "The device in use plays without BigSound's enhancements."
+msgstr "Kullanımdaki aygıt BigSound iyileştirmeleri olmadan çalıyor."
+
+msgid "Some settings did not reach a sound device."
+msgstr "Bazı ayarlar bir ses aygıtına ulaşmadı."
+
+msgid "Whether the device in use plays through BigSound could not be checked."
+msgstr ""
+"Kullanımdaki aygıtın BigSound üzerinden çalıp çalmadığı denetlenemedi."
+
+msgid ""
+"The device in use plays the original sound, yet BigSound's enhancements "
+"still run on it."
+msgstr ""
+"Kullanımdaki aygıt özgün sesi çalıyor, ancak BigSound iyileştirmeleri hâlâ "
+"üzerinde çalışıyor."
+
+msgid "Whether the sound breaks up could not be measured."
+msgstr "Sesin kesilip kesilmediği ölçülemedi."
+
+msgid "The sound of a device breaks up now."
+msgstr "Bir aygıtın sesi şu anda kesik kesik geliyor."
+
+msgid "The diagnostic did not run: {cause}"
+msgstr "Tanılama çalışmadı: {cause}"
+
+msgid "it ended with status {status}"
+msgstr "{status} durum koduyla sona erdi"
+
+msgid "it was stopped before it finished"
+msgstr "bitmeden durduruldu"
+
+msgid "Format in use"
+msgstr "Kullanımdaki biçim"
+
+msgid "{count} channel"
+msgid_plural "{count} channels"
+msgstr[0] "{count} kanal"
+
+msgid "Format in use on {device}: {format}"
+msgstr "{device} üzerinde kullanımdaki biçim: {format}"
+
+msgid "Listening to {microphone}"
+msgstr "Dinlenen: {microphone}"
+
+msgid "Recording what plays on {device}"
+msgstr "{device} üzerinde çalınan kaydediliyor"
+
+msgid "What plays on {device} (without BigSound's enhancements)"
+msgstr "{device} üzerinde çalınan (BigSound iyileştirmeleri olmadan)"
+
+msgid "without BigSound's enhancements"
+msgstr "BigSound iyileştirmeleri olmadan"
+
+msgid "Brings quiet speech and loud scenes to a similar volume"
+msgstr "Sessiz konuşmaları ve gürültülü sahneleri benzer ses düzeyine getirir"
+
+msgid "none, nothing playing"
+msgstr "yok, hiçbir şey çalmıyor"
+
+msgid "One volume for each side"
+msgstr "Her taraf için bir ses düzeyi"
+
+msgid "Volume of each speaker"
+msgstr "Her hoparlörün ses düzeyi"
+
+msgid "Each speaker"
+msgstr "Her hoparlör"
+
+msgid "Volume of each speaker of {name}"
+msgstr "{name} için her hoparlörün ses düzeyi"
+
+msgid "One volume for each speaker"
+msgstr "Her hoparlör için bir ses düzeyi"
+
+msgid "Volume of each channel"
+msgstr "Her kanalın ses düzeyi"
+
+msgid "Each channel"
+msgstr "Her kanal"
+
+msgid "Volume of each channel of {name}"
+msgstr "{name} için her kanalın ses düzeyi"
+
+msgid "This sound input is off."
+msgstr "Bu ses girişi kapalı."
+
+msgid "Nothing is plugged in where it records now."
+msgstr "Şu anda kayıt yaptığı yere hiçbir şey takılı değil."
+
+msgid "Turn on"
+msgstr "Aç"
+
+msgid "Turn on {card}"
+msgstr "{card} kartını aç"
+
+msgid "Listening and speaking"
+msgstr "Dinleme ve konuşma"
+
+msgid "Listening only"
+msgstr "Yalnızca dinleme"
+
+msgctxt "card mode"
+msgid "microphone"
+msgstr "mikrofon"
+
+msgctxt "card mode"
+msgid "digital input"
+msgstr "dijital giriş"
+
+msgid "{output} and {input}"
+msgstr "{output} ve {input}"
+
+msgid "Sound only, no microphone"
+msgstr "Yalnızca ses, mikrofon yok"
+
+msgid "Headphones only, no microphone"
+msgstr "Yalnızca kulaklık, mikrofon yok"
+
+msgid "Only {input}, nothing plays"
+msgstr "Yalnızca {input}, hiçbir şey çalmıyor"
+
+msgctxt "bluetooth codec"
+msgid "High quality"
+msgstr "Yüksek kalite"
+
+msgctxt "bluetooth codec"
+msgid "Standard: works with every headphone"
+msgstr "Standart: her kulaklıkla çalışır"
+
+msgctxt "bluetooth codec"
+msgid "Good quality"
+msgstr "İyi kalite"
+
+msgctxt "bluetooth codec"
+msgid "Good quality, uses little battery"
+msgstr "İyi kalite, az pil kullanır"
+
+msgid "{channels} speakers"
+msgstr "{channels} hoparlör"
+
+msgid "Off so the music plays better"
+msgstr "Müzik daha iyi çalsın diye kapalı"
+
+msgid "Use this microphone"
+msgstr "Bu mikrofonu kullan"
+
+msgid "Microphone of {device}"
+msgstr "{device} mikrofonu"
+
+msgid "Use the microphone of {device}"
+msgstr "{device} mikrofonunu kullan"
+
+msgid "Join both sides"
+msgstr "İki tarafı birleştir"
+
+msgid "With the clearer voice, it plays on the device in use"
+msgstr "Daha net konuşmayla, kullanımdaki aygıtta çalar"
+
+msgid "Do you record or stream with this device?"
+msgstr "Bu aygıtla kayıt ya da canlı yayın yapıyor musunuz?"
+
+msgid "Recognized as a USB device"
+msgstr "USB aygıtı olarak tanındı"
+
+msgid "Use the original sound"
+msgstr "Özgün sesi kullan"
+
+msgid "Use the original sound on {device}"
+msgstr "{device} üzerinde özgün sesi kullan"
+
+msgid "Dismiss: {device} is not for recording or streaming"
+msgstr "Yoksay: {device} kayıt ya da canlı yayın için değil"
+
+msgid "{device}: plays the original sound"
+msgstr "{device}: özgün sesi çalıyor"
+
+msgid "Could not use the original sound"
+msgstr "Özgün ses kullanılamadı"
+
+msgid "Unmute"
+msgstr "Sesi aç"
+
+msgid "Unmute {name}"
+msgstr "Sesi aç: {name}"
+
+msgid "No sound device found"
+msgstr "Ses aygıtı bulunamadı"
+
+msgid "See the devices"
+msgstr "Aygıtları gör"
+
+msgid "No sound: the sound card {card} is off"
+msgstr "Ses yok: {card} ses kartı kapalı"
+
+msgid "No sound: the sound card {card} only records now"
+msgstr "Ses yok: {card} ses kartı şu anda yalnızca kayıt yapıyor"
+
+msgid "No sound: nothing is plugged in where {device} plays"
+msgstr "Ses yok: {device} aygıtının çaldığı yere hiçbir şey takılı değil"
+
+msgid "No sound: {device} is muted"
+msgstr "Ses yok: {device} sessize alındı"
+
+msgid "No sound: the volume is at 0%"
+msgstr "Ses yok: ses düzeyi %0"
+
+msgid "{program} is muted"
+msgstr "{program} sessize alındı"
+
+msgid "Test the sound"
+msgstr "Sesi sına"
+
+msgid "Test the sound on {device}"
+msgstr "{device} üzerinde sesi sına"
+
+msgid "Plays a short sound, at a moderate volume"
+msgstr "Orta bir ses düzeyinde kısa bir ses çalar"
+
+msgid "Did you hear the sound?"
+msgstr "Sesi duydunuz mu?"
+
+msgid "Yes"
+msgstr "Evet"
+
+msgid "No"
+msgstr "Hayır"
+
+msgid "Yes, I heard the sound"
+msgstr "Evet, sesi duydum"
+
+msgid "No, I did not hear the sound"
+msgstr "Hayır, sesi duymadım"
+
+msgid "Playing a short sound on {device}"
+msgstr "{device} üzerinde kısa bir ses çalınıyor"
+
+msgid ""
+"The computer is playing on {device} at {percent}%. Check that the TV, the "
+"speaker or the headphones are on and their volume is up."
+msgstr ""
+"Bilgisayar {device} üzerinde %{percent} ses düzeyinde çalıyor. TV'nin, "
+"hoparlörün ya da kulaklığın açık ve ses düzeyinin yüksek olduğunu "
+"denetleyin."
+
+msgid "Try another device"
+msgstr "Başka bir aygıt dene"
+
+msgid "The test sound did not play on {device}."
+msgstr "Test sesi {device} üzerinde çalmadı."
+
+msgid "Peak: {level} dBFS"
+msgstr "Tepe: {level} dBFS"
+
+msgid "No sound"
+msgstr "Ses yok"
+
+msgid "Good level"
+msgstr "İyi seviye"
+
+msgid "Too loud"
+msgstr "Fazla yüksek"
+
+msgid "Too loud on {device}"
+msgstr "{device} üzerinde fazla yüksek"
+
+msgid "The sound is distorting; turn the volume down"
+msgstr "Ses bozuluyor; ses düzeyini kısın"
+
+msgid "Filters of this microphone"
+msgstr "Bu mikrofonun filtreleri"
+
+msgid "Filters of {device}"
+msgstr "{device} filtreleri"
+
+msgid "Follow the filters of every microphone again"
+msgstr "Yeniden tüm mikrofonların filtrelerini izle"
+
+msgid "Follows the filters of every microphone"
+msgstr "Tüm mikrofonların filtrelerini izler"
+
+msgid "This microphone's own settings"
+msgstr "Bu mikrofonun kendi ayarları"
+
+msgid "BigSound's filters do not reach this microphone"
+msgstr "BigSound filtreleri bu mikrofona ulaşmıyor"
+
+msgid "Could not read the settings."
+msgstr "Ayarlar okunamadı."
+
+msgid "Reading the settings"
+msgstr "Ayarlar okunuyor"
+
+msgid "The filters run after echo cancellation"
+msgstr "Filtreler yankı gidermeden sonra çalışır"
+
+msgid "Records without filters"
+msgstr "Filtresiz kaydeder"
+
+msgid "Takes the noise around your voice out"
+msgstr "Sesinizin çevresindeki gürültüyü temizler"
+
+msgid "More filters"
+msgstr "Diğer filtreler"
+
+msgid "Even out speech, soften harsh S sounds and equalizer"
+msgstr "Konuşmayı dengeleme, sert S seslerini yumuşatma ve ekolayzır"
+
+msgid "Compressor"
+msgstr "Kompresör"
+
+msgid "How much to even out (compressor)"
+msgstr "Dengeleme miktarı (kompresör)"
+
+msgid "Soften harsh S sounds"
+msgstr "Sert S seslerini yumuşat"
+
+msgid "De-esser"
+msgstr "De-esser"
+
+msgid "How much to soften (de-esser)"
+msgstr "Yumuşatma miktarı (de-esser)"
+
+msgid "Raises or lowers each band of the voice"
+msgstr "Sesin her bandını yükseltir ya da alçaltır"
+
+msgid "Microphones without filters of their own follow these"
+msgstr "Kendi filtresi olmayan mikrofonlar bunları izler"
+
+msgid "No microphone follows these filters now."
+msgstr "Şu anda hiçbir mikrofon bu filtreleri izlemiyor."
+
+msgid "{count} microphone follows these filters now."
+msgid_plural "{count} microphones follow these filters now."
+msgstr[0] "{count} mikrofon şu anda bu filtreleri izliyor."
+
+msgid "{count} microphone has filters of its own."
+msgid_plural "{count} microphones have filters of their own."
+msgstr[0] "{count} mikrofonun kendi filtreleri var."
+
+msgid "Voice sound"
+msgstr "Ses tınısı"
+
+msgid "Values set on the command line replace the recommended ones for DFN3."
+msgstr ""
+"Komut satırında ayarlanan değerler, DFN3 için önerilenlerin yerini alır."
+
+msgid "Mutes leftover noise while you are not talking."
+msgstr "Siz konuşmazken kalan gürültüyü susturur."
+
+msgid "Voice detection"
+msgstr "Konuşma algılama"
+
+msgid ""
+"Sensitive keeps quiet voices and lets more noise through; strict mutes more "
+"noise and may cut faint words."
+msgstr ""
+"“Hassas” sessiz konuşmaları korur ve daha çok gürültü geçirir; “Katı” daha "
+"çok gürültüyü susturur ve zayıf sözcükleri kesebilir."
+
+msgid "Very sensitive"
+msgstr "Çok hassas"
+
+msgid "Sensitive"
+msgstr "Hassas"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Strict"
+msgstr "Katı"
+
+msgid "Very strict"
+msgstr "Çok katı"
+
+msgid "Podcast"
+msgstr "Podcast"
+
+msgid "Always"
+msgstr "Her zaman"
+
+msgid "Checking"
+msgstr "Denetleniyor"
+
+msgid "People on the call do not hear their own voice back"
+msgstr "Görüşmedeki kişiler kendi seslerini geri duymaz"
+
+msgid "Off with headphones"
+msgstr "Kulaklıkla kapalı"
+
+msgid "Not running: no microphone in use"
+msgstr "Çalışmıyor: kullanımda mikrofon yok"
+
+msgid "Could not start"
+msgstr "Başlatılamadı"
+
+msgid "Not running"
+msgstr "Çalışmıyor"
+
+msgid "Off while the microphone filters are off"
+msgstr "Mikrofon filtreleri kapalıyken kapalı"
+
+msgctxt "echo cancellation"
+msgid "Off"
+msgstr "Kapalı"
+
+msgid "Microphone filters"
+msgstr "Mikrofon filtreleri"
+
+msgid ""
+"Turns the filters of every microphone on or off, their own and echo "
+"cancellation included"
+msgstr ""
+"Tüm mikrofonların filtrelerini, kendi filtreleri ve yankı giderme dahil, "
+"açar ya da kapatır"
+
+# === Entrada: volume for the voice ===
+msgid "Volume for your voice"
+msgstr "Sesinize göre ses düzeyi"
+
+msgid "Adjust volume"
+msgstr "Ses düzeyini ayarla"
+
+msgid "Adjust the volume of {device}"
+msgstr "{device} ses düzeyini ayarla"
+
+msgid "Unmute the microphone to adjust its volume"
+msgstr "Ses düzeyini ayarlamak için mikrofonun sesini açın"
+
+msgid "Adjusted for your voice"
+msgstr "Sesinize göre ayarlandı"
+
+msgid "Not adjusted yet: measure once for this microphone"
+msgstr "Henüz ayarlanmadı: bu mikrofon için bir kez ölçün"
+
+msgid "Adjust the volume for your voice"
+msgstr "Ses düzeyini sesinize göre ayarlayın"
+
+msgid ""
+"Talk normally, and keep talking until the bar fills. The program will set "
+"the volume for this microphone."
+msgstr ""
+"Normal konuşun ve çubuk dolana kadar konuşmaya devam edin. Program bu "
+"mikrofonun ses düzeyini ayarlayacak."
+
+msgid ""
+"Speak at the volume and distance you normally use in calls and recordings."
+msgstr ""
+"Görüşmelerde ve kayıtlarda genellikle kullandığınız ses yüksekliğinde ve "
+"uzaklıkta konuşun."
+
+msgid "Start"
+msgstr "Başla"
+
+msgid "Listening to your voice"
+msgstr "Sesiniz dinleniyor"
+
+msgid "Speak at the volume and distance you normally use."
+msgstr "Genellikle kullandığınız ses yüksekliğinde ve uzaklıkta konuşun."
+
+msgid "Cancelling…"
+msgstr "İptal ediliyor…"
+
+msgid "Your microphone is adjusted"
+msgstr "Mikrofonunuz ayarlandı"
+
+msgid "The volume was set for your voice and this microphone."
+msgstr "Ses düzeyi sesinize ve bu mikrofona göre ayarlandı."
+
+msgid "Ready to use"
+msgstr "Kullanıma hazır"
+
+msgid "You can test your voice or finish now."
+msgstr "Sesinizi sınayabilir ya da şimdi bitirebilirsiniz."
+
+msgid "Done"
+msgstr "Bitti"
+
+msgid "Adjust again"
+msgstr "Yeniden ayarla"
+
+msgid "I could not adjust the microphone"
+msgstr "Mikrofonu ayarlayamadım"
+
+msgid ""
+"Check that the right microphone is selected and try again while speaking "
+"normally."
+msgstr ""
+"Doğru mikrofonun seçili olduğunu denetleyin ve normal konuşarak yeniden "
+"deneyin."
+
+msgid "The microphone app stopped without saying why"
+msgstr "Mikrofon uygulaması nedenini söylemeden durdu"
+
+msgid "The microphone sent no sound"
+msgstr "Mikrofon hiç ses göndermedi"
+
+msgid "The microphone's sound stopped for 3 seconds"
+msgstr "Mikrofonun sesi 3 saniye kesildi"
+
+msgid "The microphone changed while it listened"
+msgstr "Mikrofon, dinleme sırasında değişti"
+
+msgid "The microphone app could not adjust the volume"
+msgstr "Mikrofon uygulaması ses düzeyini ayarlayamadı"
+
+msgid "The microphone app refused the change."
+msgstr "Mikrofon uygulaması değişikliği reddetti."
+
+msgid "the microphone app did not answer"
+msgstr "mikrofon uygulaması yanıt vermedi"
+
+msgid "No voice is recorded"
+msgstr "Kayıtlı ses yok"
+
+msgid ""
+"{file} cannot be read, so nothing changed: fix the file or move it away."
+msgstr ""
+"{file} okunamıyor, bu yüzden hiçbir şey değişmedi: dosyayı düzeltin ya da "
+"başka bir yere taşıyın."
+
+msgid "The microphone app printed no result"
+msgstr "Mikrofon uygulaması hiçbir sonuç vermedi"
+
+msgid "Follow my voice"
+msgstr "Sesimi izle"
+
+msgid "Minimum volume (%)"
+msgstr "En düşük ses düzeyi (%)"
+
+msgid "Maximum volume (%)"
+msgstr "En yüksek ses düzeyi (%)"
+
+msgid "Apply volume limits"
+msgstr "Ses düzeyi sınırlarını uygula"
+
+msgid "Moves the volume with your voice, between two limits"
+msgstr "Ses düzeyini, iki sınır arasında sesinize göre ayarlar"
+
+msgid "Adjust the volume first"
+msgstr "Önce ses düzeyini ayarlayın"
+
+msgid "Follows your voice between {low}% and {high}%"
+msgstr "Sesinizi %{low} ile %{high} arasında izler"
+
+msgid "Follows your voice between {low}% and {high}% while in use"
+msgstr "Kullanımdayken sesinizi %{low} ile %{high} arasında izler"
+
+msgid "Automatic, {low}–{high}%"
+msgstr "Otomatik, %{low}–{high}"
+
+msgid "Listen to the microphone"
+msgstr "Mikrofonu dinle"
+
+msgid ""
+"Plays it 2 s later through the output in use. Use headphones: on speakers "
+"the sound goes back into the microphone."
+msgstr ""
+"Sesi 2 sn sonra kullanımdaki çıkıştan çalar. Kulaklık kullanın: "
+"hoparlörlerde ses yeniden mikrofona girer."
+
+msgid "Listen to {device}"
+msgstr "{device} aygıtını dinle"
+
+msgid "Stopped: {cause}"
+msgstr "Durdu: {cause}"
+
+msgid ""
+"Latency is an estimate of processing only; it excludes your device and "
+"applications."
+msgstr ""
+"Gecikme yalnızca işlemenin bir tahminidir; aygıtınızı ve uygulamalarınızı "
+"kapsamaz."
+
+msgid "Noise filter quality chosen"
+msgstr "Seçilen gürültü filtresi kalitesi"
+
+msgid "Noise filter quality in use"
+msgstr "Kullanımdaki gürültü filtresi kalitesi"
+
+msgid "Estimated latency"
+msgstr "Tahmini gecikme"
+
+msgid "Unknown"
+msgstr "Bilinmiyor"
+
+msgid "{name} is taking longer than the time available"
+msgstr "{name}, kendisine ayrılan süreden uzun sürüyor"
+
+msgid "{name} did not finish {count} block of sound in time"
+msgid_plural "{name} did not finish {count} blocks of sound in time"
+msgstr[0] "{name}, {count} ses bloğunu zamanında bitiremedi"
+
+msgid ""
+"Each block of sound has {period} to be ready, and at its worst this one used"
+" {share} of that. It missed {count} block during the test, and a block that "
+"arrives late arrives as a gap."
+msgid_plural ""
+"Each block of sound has {period} to be ready, and at its worst this one used"
+" {share} of that. It missed {count} blocks during the test, and a block that"
+" arrives late arrives as a gap."
+msgstr[0] ""
+"Her ses bloğunun hazır olmak için {period} süresi var ve bu, en kötü anında "
+"bu sürenin {share} kadarını kullandı. Test sırasında {count} bloğu kaçırdı "
+"ve geç gelen bir blok boşluk olarak gelir."
+
+msgid "The connection to {name} is unsteady"
+msgstr "{name} bağlantısı kararsız"
+
+msgid ""
+"Sound arrived late {count} time during the test. Bluetooth shares its band "
+"with Wi-Fi and microwave ovens, so distance and walls change this a lot."
+msgid_plural ""
+"Sound arrived late {count} times during the test. Bluetooth shares its band "
+"with Wi-Fi and microwave ovens, so distance and walls change this a lot."
+msgstr[0] ""
+"Test sırasında ses {count} kez geç geldi. Bluetooth, bandını Wi-Fi ve "
+"mikrodalga fırınlarla paylaşır; bu yüzden uzaklık ve duvarlar bunu çok "
+"değiştirir."
+
+msgid "{name} is delivering some blocks late"
+msgstr "{name} bazı blokları geç teslim ediyor"
+
+msgid ""
+"The device missed its moment {count} time during the test. Giving it a "
+"larger head start costs a little delay and usually stops the clicks."
+msgid_plural ""
+"The device missed its moment {count} times during the test. Giving it a "
+"larger head start costs a little delay and usually stops the clicks."
+msgstr[0] ""
+"Aygıt test sırasında {count} kez zamanını kaçırdı. Ona daha uzun bir "
+"hazırlık payı vermek biraz gecikmeye mal olur ve genellikle tıkırtıları "
+"durdurur."
+
+msgid "Nothing was interrupted while we watched"
+msgstr "İzlediğimiz sürece hiçbir şey kesilmedi"
+
+msgid ""
+"But this computer's sound chip is allowed to power down after {seconds} "
+"seconds of quiet, and waking it up costs the start of the next sound. That "
+"fits clicks you hear when something begins, and not clicks in the middle."
+msgstr ""
+"Ancak bu bilgisayarın ses yongasının {seconds} saniyelik sessizlikten sonra "
+"kapanmasına izin veriliyor ve onu uyandırmak bir sonraki sesin başlangıcına "
+"mal oluyor. Bu, bir şey başlarken duyduğunuz tıkırtılara uyar, ortadaki "
+"tıkırtılara uymaz."
+
+msgid "The sound was interrupted, and nothing here says by what"
+msgstr "Ses kesildi ve buradaki hiçbir şey neden kesildiğini söylemiyor"
+
+msgid ""
+"{count} interruption during the test, and no single program or device was "
+"behind it. That usually means the whole computer was busy: another program "
+"holding the processor, or a disk that stopped answering."
+msgid_plural ""
+"{count} interruptions during the test, and no single program or device was "
+"behind them. That usually means the whole computer was busy: another program"
+" holding the processor, or a disk that stopped answering."
+msgstr[0] ""
+"Test sırasında {count} kesinti oldu ve arkasında tek bir program ya da aygıt"
+" yoktu. Bu genellikle tüm bilgisayarın meşgul olduğu anlamına gelir: "
+"işlemciyi tutan başka bir program ya da yanıt vermeyi kesen bir disk."
+
+msgid "The sound played without a single interruption"
+msgstr "Ses tek bir kesinti olmadan çaldı"
+
+msgid ""
+"Nothing was late during the test. If you hear it happen, run this again "
+"while it is happening: a few seconds of the problem is what this needs to "
+"see it."
+msgstr ""
+"Test sırasında hiçbir şey gecikmedi. Sorunun olduğunu duyarsanız, sorun "
+"sürerken bunu yeniden çalıştırın: sorunu görebilmesi için sorunun yaşandığı "
+"birkaç saniye yeterlidir."
+
+msgid "Listening to the sound service…"
+msgstr "Ses hizmeti dinleniyor…"
+
+msgid "Five seconds. Play something while this runs, if you can."
+msgstr "Beş saniye. Mümkünse bu çalışırken bir şey çalın."
+
+msgid "This computer cannot report its sound timings"
+msgstr "Bu bilgisayar ses zamanlamalarını bildiremiyor"
+
+msgid ""
+"The sound service is not publishing them, so there is nothing to measure: "
+"{cause}."
+msgstr ""
+"Ses hizmeti bunları yayımlamıyor, bu yüzden ölçülecek bir şey yok: {cause}."
+
+msgid "Measure again"
+msgstr "Yeniden ölç"
+
+msgid "Nothing played during the test"
+msgstr "Test sırasında hiçbir şey çalmadı"
+
+msgid ""
+"The sound service runs no cycles while nothing plays, so there was nothing "
+"to time. Play something and measure again."
+msgstr ""
+"Ses hizmeti hiçbir şey çalmazken döngü çalıştırmaz, bu yüzden zamanlanacak "
+"bir şey yoktu. Bir şey çalın ve yeniden ölçün."
+
+msgid "Where the sound goes"
+msgstr "Sesin gittiği yol"
+
+msgid "What you hear"
+msgstr "Duyduğunuz ses"
+
+msgid ""
+"Sound travels left to right. Anything between the two ends is on the way."
+msgstr "Ses soldan sağa ilerler. İki uç arasındaki her şey yol üzerindedir."
+
+msgid "What is heard from you"
+msgstr "Sizden duyulan ses"
+
+msgid "The names the sound service uses"
+msgstr "Ses hizmetinin kullandığı adlar"
+
+msgid "Refresh"
+msgstr "Yenile"
+
+msgid "The sound service did not answer"
+msgstr "Ses hizmeti yanıt vermedi"
+
+msgid "There is nothing to draw until it does."
+msgstr "Yanıt verene kadar çizilecek bir şey yok."
+
+msgid "{count} thing is connected to it"
+msgid_plural "{count} things are connected to it"
+msgstr[0] "Buna {count} şey bağlı"
+
+msgid "Nothing is listening"
+msgstr "Hiçbir şey dinlemiyor"
+
+msgid "Nothing is playing"
+msgstr "Hiçbir şey çalmıyor"
+
+msgid "Paths appear here while something is using the sound."
+msgstr "Bir şey sesi kullanırken yollar burada görünür."
+
+msgid "No output is in use"
+msgstr "Kullanımda çıkış yok"
+
+msgid "The sound goes to {name}, which is not a sound card"
+msgstr "Ses, bir ses kartı olmayan {name} aygıtına gidiyor"
+
+msgid ""
+"Whether it plays from there is up to {name}. Where the sound goes shows the "
+"whole path."
+msgstr ""
+"Oradan çalıp çalmayacağı {name} aygıtına bağlı. Yolun tamamını “Sesin "
+"gittiği yol” gösterir."
+
+msgid "{name} is playing and turned up"
+msgstr "{name} çalıyor ve sesi açık"
+
+msgid ""
+"The output is fine, so the silence is further in: the program's own volume, "
+"or its own choice of where to play. Programs has a row for each."
+msgstr ""
+"Çıkışta sorun yok, yani sessizlik daha içeride: programın kendi ses "
+"düzeyinde ya da nerede çalacağına dair kendi seçiminde. “Programlar” "
+"sayfasında her biri için bir satır var."
+
+msgid "Open Speak"
+msgstr "“Konuş” sayfasını aç"
+
+msgid "Open Microphones"
+msgstr "“Mikrofonlar” bölümünü aç"
+
+msgid "This computer has no microphone"
+msgstr "Bu bilgisayarda mikrofon yok"
+
+msgid ""
+"Nothing is offering to record. A headset microphone needs the headset "
+"connected and its card in a mode that records."
+msgstr ""
+"Kayıt sunan hiçbir şey yok. Mikrofonlu kulaklığın mikrofonu için kulaklığın "
+"bağlı ve kartının kayıt yapan bir kipte olması gerekir."
+
+msgid ""
+"{card} can record, and the mode it is in does not. Microphones offers the "
+"mode that does."
+msgstr ""
+"{card} kayıt yapabilir, ancak içinde bulunduğu kip yapamaz. Kayıt yapan kip "
+"“Mikrofonlar” bölümünde sunulur."
+
+msgid "No microphone is in use"
+msgstr "Kullanımda mikrofon yok"
+
+msgid "Microphones exist, but none is chosen. Choose one in Speak."
+msgstr ""
+"Mikrofonlar var, ancak hiçbiri seçili değil. “Konuş” sayfasından birini "
+"seçin."
+
+msgid "{name} is muted"
+msgstr "{name} sessize alındı"
+
+msgid ""
+"Programs are given this microphone and hear nothing from it. They are not "
+"told it is muted, so they show no error either."
+msgstr ""
+"Programlara bu mikrofon verilir ve ondan hiçbir şey duymazlar. Sessize "
+"alındığı onlara bildirilmez, bu yüzden hata da göstermezler."
+
+msgid "The level of {name} is at 0%"
+msgstr "{name} seviyesi %0"
+
+msgid "Not muted, but turned all the way down. Its slider is in Speak."
+msgstr ""
+"Sessize alınmadı, ancak sonuna kadar kısıldı. Kaydırıcısı “Konuş” "
+"sayfasında."
+
+msgid "{name} is listening"
+msgstr "{name} dinliyor"
+
+msgid "If you meant {card}, it is in a mode with no microphone."
+msgstr "{card} kartını kastettiyseniz, o mikrofonsuz bir kipte."
+
+msgid ""
+"The microphone is fine here, so the problem is in the program: many ask for "
+"permission the first time, and a browser that was refused once stays "
+"refused."
+msgstr ""
+"Mikrofonda burada sorun yok, yani sorun programda: birçoğu ilk seferde izin "
+"ister ve bir kez reddedilen tarayıcı reddedilmiş olarak kalır."
+
+msgid "There is no level to be wrong until one is chosen."
+msgstr "Biri seçilene kadar yanlış olabilecek bir seviye yok."
+
+msgid "This microphone does not say what its own level should be"
+msgstr "Bu mikrofon kendi seviyesinin ne olması gerektiğini söylemiyor"
+
+msgid ""
+"Without it there is no way to tell a quiet setting from a quiet microphone. "
+"The level is in Speak if you want to move it by hand."
+msgstr ""
+"Bu bilgi olmadan düşük bir ayarı sessiz bir mikrofondan ayırmanın yolu yok. "
+"Elle değiştirmek isterseniz seviye “Konuş” sayfasında."
+
+msgid "Set it to what the card was built for"
+msgstr "Kartın tasarlandığı seviyeye getir"
+
+msgid "The microphone's own level is turned well down"
+msgstr "Mikrofonun kendi seviyesi oldukça kısık"
+
+msgid ""
+"It is at {now}% where this card expects {base}%, so everything it picks up "
+"arrives faint, and the noise filter has less to work with."
+msgstr ""
+"Bu kart %{base} beklerken seviye %{now}, bu yüzden aldığı her şey zayıf "
+"geliyor ve gürültü filtresinin üzerinde çalışacağı daha az şey oluyor."
+
+msgid "The microphone is amplified past what the card does cleanly"
+msgstr "Mikrofon, kartın temiz verebileceğinin ötesinde yükseltilmiş"
+
+msgid ""
+"It is at {now}% where this card expects {base}%. Past that point the extra "
+"is added afterwards, and what it adds is hiss and crackle rather than voice."
+msgstr ""
+"Bu kart %{base} beklerken seviye %{now}. Bu noktanın ötesinde fazlası "
+"sonradan eklenir ve eklenen şey ses değil, cızırtı ve çıtırtıdır."
+
+msgid "The microphone's level is where this card wants it"
+msgstr "Mikrofonun seviyesi bu kartın istediği yerde"
+
+msgid ""
+"So a voice that still comes through faint is the microphone itself, how far "
+"away it is, or a filter taking volume with the noise."
+msgstr ""
+"Yani hâlâ zayıf gelen bir ses; mikrofonun kendisinden, ne kadar uzakta "
+"olduğundan ya da gürültüyle birlikte ses düzeyini de alan bir filtreden "
+"kaynaklanır."
+
+msgid "I cannot hear any sound"
+msgstr "Hiç ses duyamıyorum"
+
+msgid "The sound comes out of the wrong place"
+msgstr "Ses yanlış yerden çıkıyor"
+
+msgid "What each program is playing to"
+msgstr "Her programın nereye çaldığı"
+
+msgid "One program has no sound"
+msgstr "Bir programın sesi yok"
+
+msgid "My microphone does not work"
+msgstr "Mikrofonum çalışmıyor"
+
+msgid "My microphone is too quiet, or it distorts"
+msgstr "Mikrofonumun sesi çok düşük ya da bozuk"
+
+msgid "The volume is too low even at 100%"
+msgstr "Ses düzeyi %100'de bile çok düşük"
+
+msgid "The volume of the device in use"
+msgstr "Kullanımdaki aygıtın ses düzeyi"
+
+msgid "What is happening?"
+msgstr "Neler oluyor?"
+
+msgid "Looking at this computer…"
+msgstr "Bu bilgisayara bakılıyor…"
+
+msgid "Nothing about this computer's sound can be checked until it does."
+msgstr ""
+"O yanıt verene kadar bu bilgisayarın sesiyle ilgili hiçbir şey denetlenemez."
+
+msgid ""
+"BigSound writes a rule for {device} in the sound service's settings, then "
+"restarts the sound service to use it. The sound stops for a moment: finish "
+"calls and recordings first. You can remove the rule here or from the support"
+" report."
+msgstr ""
+"BigSound, ses hizmetinin ayarlarına {device} için bir kural yazar, ardından "
+"kuralı kullanmak için ses hizmetini yeniden başlatır. Ses bir anlığına "
+"kesilir: önce görüşmeleri ve kayıtları bitirin. Kuralı buradan ya da destek "
+"raporundan kaldırabilirsiniz."
+
+msgid "Write and restart"
+msgstr "Yaz ve yeniden başlat"
+
+msgid ""
+"BigSound removes its rule for {device} from the sound service's settings, "
+"then restarts the sound service. The sound stops for a moment: finish calls "
+"and recordings first."
+msgstr ""
+"BigSound, {device} için yazdığı kuralı ses hizmetinin ayarlarından kaldırır,"
+" ardından ses hizmetini yeniden başlatır. Ses bir anlığına kesilir: önce "
+"görüşmeleri ve kayıtları bitirin."
+
+msgid "Remove and restart"
+msgstr "Kaldır ve yeniden başlat"
+
+msgid "Restart the sound service?"
+msgstr "Ses hizmeti yeniden başlatılsın mı?"
+
+msgid "Could not change the rule"
+msgstr "Kural değiştirilemedi"
+
+msgid ""
+"The change is saved and takes effect when the sound service next starts: "
+"{cause}"
+msgstr ""
+"Değişiklik kaydedildi ve ses hizmeti bir sonraki başlatılışında etkili "
+"olacak: {cause}"
+
+msgid "Rules BigSound wrote"
+msgstr "BigSound'un yazdığı kurallar"
+
+msgid ""
+"The sound service applies these to the device each names. Removing one "
+"undoes it."
+msgstr ""
+"Ses hizmeti bunları her birinin adını verdiği aygıta uygular. Birini "
+"kaldırmak onu geri alır."
+
+msgid "The rules BigSound wrote could not be read"
+msgstr "BigSound'un yazdığı kurallar okunamadı"
+
+msgid "Remove"
+msgstr "Kaldır"
+
+msgid "Remove the rule for {device}"
+msgstr "{device} için kuralı kaldır"
+
+msgid "Checking…"
+msgstr "Denetleniyor…"
+
+msgid "Undo"
+msgstr "Geri al"
+
+msgid "Try it"
+msgstr "Dene"
+
+msgid "Could not check"
+msgstr "Denetlenemedi"
+
+msgid "The rule's file could not be read: {cause}"
+msgstr "Kuralın dosyası okunamadı: {cause}"
+
+msgid "The rule is removed, and the sound service restarted."
+msgstr "Kural kaldırıldı ve ses hizmeti yeniden başlatıldı."
+
+msgid ""
+"The rule is written, and the sound service restarted. Measure again to "
+"compare."
+msgstr ""
+"Kural yazıldı ve ses hizmeti yeniden başlatıldı. Karşılaştırmak için yeniden"
+" ölçün."
+
+msgid ""
+"Import the ParametricEQ.txt file that autoeq.app makes for your headphone "
+"model"
+msgstr ""
+"autoeq.app sitesinin kulaklık modeliniz için hazırladığı ParametricEQ.txt "
+"dosyasını içe aktarın"
+
+msgid "Correction for {name} kept, turned off"
+msgstr "{name} için düzeltme saklandı, kapalı"
+
+msgid "Correction for {name} applied · {count} filter"
+msgid_plural "Correction for {name} applied · {count} filters"
+msgstr[0] "{name} için düzeltme uygulandı · {count} filtre"
+
+msgid "Correct my headphones"
+msgstr "Kulaklığımı düzelt"
+
+msgid "Remove the correction"
+msgstr "Düzeltmeyi kaldır"
+
+msgid "Import…"
+msgstr "İçe aktar…"
+
+msgid "Replace…"
+msgstr "Değiştir…"
+
+msgid ""
+"Original sound plays no correction; choose another optimization to use one"
+msgstr ""
+"“Özgün ses” düzeltme çalmaz; düzeltme kullanmak için başka bir optimizasyon "
+"seçin"
+
+msgid "Import a headphone correction for {device}"
+msgstr "{device} için bir kulaklık düzeltmesi içe aktar"
+
+msgid "Play the headphone correction on {device}"
+msgstr "Kulaklık düzeltmesini {device} üzerinde çal"
+
+msgid "Remove the headphone correction of {device}"
+msgstr "{device} kulaklık düzeltmesini kaldır"
+
+msgid "Headphone corrections (Equalizer APO)"
+msgstr "Kulaklık düzeltmeleri (Equalizer APO)"
+
+msgid "Import a headphone correction"
+msgstr "Kulaklık düzeltmesi içe aktar"
+
+msgid "Headphone correction applied on {device}"
+msgstr "Kulaklık düzeltmesi {device} üzerinde uygulandı"
+
+msgid "Could not import the headphone correction"
+msgstr "Kulaklık düzeltmesi içe aktarılamadı"
+
+msgid "“{file}” is not an Equalizer APO correction BigSound can play."
+msgstr ""
+"“{file}”, BigSound'un çalabileceği bir Equalizer APO düzeltmesi değil."
+
+msgid "Adjust to my hearing"
+msgstr "İşitmeme göre ayarla"
+
+msgid "Remove the hearing adjustment"
+msgstr "İşitme ayarını kaldır"
+
+msgid "Start…"
+msgstr "Başla…"
+
+msgid ""
+"The volume, the output or its socket changed, so the levels found no longer "
+"compare. Start again with them as they are."
+msgstr ""
+"Ses düzeyi, çıkış ya da çıkışın soketi değişti, bu yüzden bulunan seviyeler "
+"artık karşılaştırılamaz. Bunları şimdiki halleriyle yeniden başlayın."
+
+msgid "The test needs an output with a left and a right channel"
+msgstr "Testin sol ve sağ kanalı olan bir çıkışa ihtiyacı var"
+
+msgid ""
+"With headphones, find the quietest tone each ear hears; BigSound evens out "
+"the rest"
+msgstr ""
+"Kulaklıkla, her kulağın duyduğu en sessiz tonu bulun; gerisini BigSound "
+"dengeler"
+
+msgid "Test again…"
+msgstr "Yeniden sına…"
+
+msgid "Test my hearing with {device}"
+msgstr "İşitmemi {device} ile sına"
+
+msgid "Remove the hearing adjustment of {device}"
+msgstr "{device} işitme ayarını kaldır"
+
+msgid ""
+"Put on the headphones and pause other sound. Keep the volume, the output and"
+" its socket as they are: changing them stops the test. Each tone starts "
+"quiet; raise it until you just hear it."
+msgstr ""
+"Kulaklığı takın ve diğer sesleri duraklatın. Ses düzeyini, çıkışı ve "
+"soketini olduğu gibi bırakın: bunları değiştirmek testi durdurur. Her ton "
+"sessiz başlar; ancak duyabildiğiniz noktaya kadar yükseltin."
+
+msgid "Start the test"
+msgstr "Testi başlat"
+
+msgid ""
+"This is the loudest the test plays. If you do not hear it, cancel the test."
+msgstr ""
+"Testin çaldığı en yüksek ses budur. Bunu duymuyorsanız testi iptal edin."
+
+msgid "Quieter"
+msgstr "Daha sessiz"
+
+msgid "Louder"
+msgstr "Daha yüksek"
+
+msgid "Play again"
+msgstr "Yeniden çal"
+
+msgid "I hear it"
+msgstr "Duyuyorum"
+
+msgid ""
+"This is not a medical exam: it evens out what each ear hears through these "
+"headphones, and does not measure your hearing."
+msgstr ""
+"Bu tıbbi bir muayene değildir: her kulağın bu kulaklıktan duyduğunu "
+"dengeler, işitmenizi ölçmez."
+
+msgid "Left ear · {frequency}"
+msgstr "Sol kulak · {frequency}"
+
+msgid "Right ear · {frequency}"
+msgstr "Sağ kulak · {frequency}"
+
+msgid "Tone {number} of {count}"
+msgstr "Ton {number} / {count}"
+
+msgid "Tone level: {level}"
+msgstr "Ton seviyesi: {level}"
+
+msgid "Adjusted to your hearing"
+msgstr "İşitmenize göre ayarlandı"
+
+msgid "The hearing test stopped"
+msgstr "İşitme testi durdu"
+
+msgid ""
+"Adjusted to your hearing · up to {left} on the left, {right} on the right"
+msgstr "İşitmenize göre ayarlandı · solda en çok {left}, sağda en çok {right}"
+
+msgid "Play on more than one place at once…"
+msgstr "Aynı anda birden çok yerde çal…"
+
+msgid "Fix the sync"
+msgstr "Eşzamanlamayı düzelt"
+
+msgid ""
+"Positive plays the other places later; negative plays the output in use "
+"later"
+msgstr ""
+"Pozitif değer diğer yerleri geciktirir; negatif değer kullanımdaki çıkışı "
+"geciktirir"
+
+msgid "Back to one place only"
+msgstr "Yalnızca tek bir yere dön"
+
+msgid ""
+"The sound may be a little out of sync between them; adjust it in Fix the "
+"sync"
+msgstr ""
+"Aralarında ses biraz eşzamansız olabilir; bunu “Eşzamanlamayı düzelt” ile "
+"ayarlayın"
+
+msgid "Choose 2 places or more"
+msgstr "2 ya da daha çok yer seçin"
+
+msgid "{ms} ms"
+msgstr "{ms} ms"
+
+msgid "Low"
+msgstr "Düşük"
+
+msgid "Almost too loud"
+msgstr "Neredeyse fazla yüksek"
+
+msgid "Home"
+msgstr "Ana sayfa"
+
+msgid "Sound service stopped"
+msgstr "Ses hizmeti durdu"
+
+msgid "Enhancements not loaded"
+msgstr "İyileştirmeler yüklenmedi"
+
+msgid "Voice enhancements stopped"
+msgstr "Konuşma iyileştirmeleri durdu"
+
+msgid "Enhancements stopped"
+msgstr "İyileştirmeler durdu"
+
+msgid "No sound: muted"
+msgstr "Ses yok: sessize alındı"
+
+msgid "All good"
+msgstr "Her şey yolunda"
+
+msgid "{program} is playing, but nothing comes out"
+msgstr "{program} çalıyor, ancak hiçbir şey çıkmıyor"
+
+msgid "The sound service stopped"
+msgstr "Ses hizmeti durdu"
+
+msgid ""
+"Nothing carries the sound from programs to the speakers and headphones now, "
+"so nothing plays or records."
+msgstr ""
+"Şu anda sesi programlardan hoparlörlere ve kulaklıklara taşıyan hiçbir şey "
+"yok, bu yüzden hiçbir şey çalmıyor ya da kaydedilmiyor."
+
+msgid "Restart the sound service"
+msgstr "Ses hizmetini yeniden başlat"
+
+msgid "Restarting the sound service…"
+msgstr "Ses hizmeti yeniden başlatılıyor…"
+
+msgid "Could not restart the sound service"
+msgstr "Ses hizmeti yeniden başlatılamadı"
+
+msgid "systemd did not finish within {seconds} seconds"
+msgstr "systemd {seconds} saniye içinde bitirmedi"
+
+msgid "Restart again"
+msgstr "Yeniden başlatmayı tekrarla"
+
+msgid "Sound service unstable"
+msgstr "Ses hizmeti kararsız"
+
+msgid "The sound service keeps restarting"
+msgstr "Ses hizmeti sürekli yeniden başlıyor"
+
+msgid ""
+"The sound service went down {count} time in the last minute. The sound may "
+"cut out or disappear."
+msgid_plural ""
+"The sound service went down {count} times in the last minute. The sound may "
+"cut out or disappear."
+msgstr[0] ""
+"Ses hizmeti son bir dakikada {count} kez çöktü. Ses kesilebilir ya da "
+"tamamen gidebilir."
+
+msgid "Restarting did not help"
+msgstr "Yeniden başlatmak işe yaramadı"
+
+msgid ""
+"The sound service keeps going down after restarting. Ask for help: BigSound "
+"prepares a summary without personal data."
+msgstr ""
+"Ses hizmeti yeniden başlatıldıktan sonra da çökmeye devam ediyor. Yardım "
+"isteyin: BigSound kişisel veri içermeyen bir özet hazırlar."
+
+msgid "Unstable"
+msgstr "Kararsız"
+
+msgid "{device} · unstable"
+msgstr "{device} · kararsız"
+
+msgid "The enhancements were not loaded"
+msgstr "İyileştirmeler yüklenmedi"
+
+msgid ""
+"The sound service started without BigSound's configuration. The sound plays "
+"without enhancements and voices cannot be highlighted."
+msgstr ""
+"Ses hizmeti BigSound yapılandırması olmadan başladı. Ses iyileştirmeler "
+"olmadan çalıyor ve konuşma öne çıkarılamıyor."
+
+msgid "The sound enhancements stopped"
+msgstr "Ses iyileştirmeleri durdu"
+
+msgid "The sound goes on without them"
+msgstr "Ses onlar olmadan devam ediyor"
+
+msgid "The voice enhancements stopped"
+msgstr "Konuşma iyileştirmeleri durdu"
+
+msgid "Your microphone keeps working without them"
+msgstr "Mikrofonunuz onlar olmadan çalışmaya devam ediyor"
+
+msgid "Listen"
+msgstr "Dinle"
+
+msgid "Speak"
+msgstr "Konuş"
+
+msgid "Change where the sound plays"
+msgstr "Sesin çaldığı yeri değiştir"
+
+msgid "Change the microphone"
+msgstr "Mikrofonu değiştir"
+
+msgid "Speak through"
+msgstr "Konuşulacak mikrofon"
+
+msgid "Nothing playing"
+msgstr "Hiçbir şey çalmıyor"
+
+msgid "Microphone not in use now"
+msgstr "Mikrofon şu anda kullanımda değil"
+
+msgid "Muted"
+msgstr "Sessize alındı"
+
+msgid "No sound service"
+msgstr "Ses hizmeti yok"
+
+msgid "Sound level of {device}"
+msgstr "{device} ses seviyesi"
+
+msgid "Improve the sound"
+msgstr "Sesi iyileştir"
+
+msgid "Automatic: tuned for laptop speakers"
+msgstr "Otomatik: dizüstü hoparlörleri için ayarlı"
+
+msgid "Automatic: tuned for headphones"
+msgstr "Otomatik: kulaklık için ayarlı"
+
+msgid "Automatic: tuned for a Bluetooth speaker"
+msgstr "Otomatik: Bluetooth hoparlör için ayarlı"
+
+msgid "Automatic: tuned for a TV or monitor"
+msgstr "Otomatik: TV ya da monitör için ayarlı"
+
+msgid "Automatic: tuned for speakers"
+msgstr "Otomatik: hoparlörler için ayarlı"
+
+msgid "Automatic: original sound"
+msgstr "Otomatik: özgün ses"
+
+msgid "Remove background noise"
+msgstr "Arka plan gürültüsünü kaldır"
+
+msgid "Removes fan, keyboard and other noises."
+msgstr "Fan, klavye ve diğer gürültüleri kaldırır."
+
+msgid "Hear my voice"
+msgstr "Sesimi duy"
+
+msgid "Stop listening"
+msgstr "Dinlemeyi durdur"
+
+msgid "Something wrong with the sound?"
+msgstr "Seste bir sorun mu var?"
+
+msgid "Say what happens and see what to do"
+msgstr "Ne olduğunu söyleyin ve ne yapacağınızı görün"
+
+msgid "The sound arrives a little late, and the maximum volume is limited"
+msgstr "Ses biraz gecikmeli gelir ve en yüksek ses düzeyi sınırlıdır"
+
+msgid "The sound may be a little out of sync between them."
+msgstr "Aralarında ses biraz eşzamansız olabilir."
+
+msgid "Play on {count}"
+msgid_plural "Play on {count}"
+msgstr[0] "{count} yerde çal"
+
+msgid "Playing on:"
+msgstr "Çalınan yerler:"
+
+msgid "Details"
+msgstr "Ayrıntılar"
+
+msgid "Show the analyzer's details: dB, ruler and frequencies"
+msgstr "Çözümleyicinin ayrıntılarını göster: dB, cetvel ve frekanslar"
+
+msgid "Hide the analyzer's details"
+msgstr "Çözümleyicinin ayrıntılarını gizle"
+
+msgid "Too loud: it may distort."
+msgstr "Fazla yüksek: bozulabilir."
+
+msgid "Turn it down here and up on the receiver or the speaker."
+msgstr "Sesi burada kısın, alıcıda ya da hoparlörde açın."
+
+msgid "{list} and {last}"
+msgstr "{list} ve {last}"
+
+msgid "Where the sound plays"
+msgstr "Sesin çaldığı yer"
+
+msgid "Playing on {count} place"
+msgid_plural "Playing on {count} places"
+msgstr[0] "{count} yerde çalıyor"
+
+msgid "{places}, at the same time"
+msgstr "{places}, aynı anda"
+
+msgid "Now / Peak"
+msgstr "Şimdi / Tepe"
+
+msgid "Now {now} dB, peak {peak} dB"
+msgstr "Şimdi {now} dB, tepe {peak} dB"
+
+msgid "Show the volume"
+msgstr "Ses düzeyini göster"
+
+msgid "Check the sound card"
+msgstr "Ses kartını denetle"
+
+msgid "Receiver formats and speaker test, in Sound outputs"
+msgstr "Alıcı biçimleri ve hoparlör testi, “Ses çıkışları” bölümünde"
+
+msgid "Type of sound"
+msgstr "Ses türü"
+
+msgid "Adjust to my taste"
+msgstr "Zevkime göre ayarla"
+
+msgid "Sound outputs"
+msgstr "Ses çıkışları"
+
+msgid "{count} place"
+msgid_plural "{count} places"
+msgstr[0] "{count} yer"
+
+msgid "More bass, clear voices and steady volume"
+msgstr "Daha çok bas, net sesler ve dengeli ses düzeyi"
+
+msgid "Bass, clarity, equalizer, profiles and more options"
+msgstr "Bas, netlik, ekolayzır, profiller ve daha fazla seçenek"
+
+msgid "Six points, from 100 Hz to 12 kHz"
+msgstr "100 Hz ile 12 kHz arasında altı nokta"
+
+msgid "Bass boost, clarity, stereo, depth and protection"
+msgstr "Bas güçlendirme, netlik, stereo, derinlik ve koruma"
+
+msgid ""
+"Each side's volume, connector, sync with the picture, formats, and the "
+"corrections of headphones and hearing"
+msgstr ""
+"Her tarafın ses düzeyi, bağlantı noktası, görüntüyle eşitleme, biçimler ve "
+"kulaklık ile işitme düzeltmeleri"
+
+msgid "More options"
+msgstr "Diğer seçenekler"
+
+msgid "Echo removal could not start."
+msgstr "Yankı giderme başlatılamadı."
+
+msgid "Stopped working: use Try again above"
+msgstr "Çalışmayı durdurdu: yukarıdaki “Yeniden dene” düğmesini kullanın"
+
+msgid "Choose the type: speakers, headphones, TV…"
+msgstr "Türü seçin: hoparlör, kulaklık, TV…"
+
+msgid ""
+"Devices exist, but none is chosen, so a program asking for the speakers is "
+"given nothing. Choose one in Listen."
+msgstr ""
+"Aygıtlar var, ancak hiçbiri seçili değil, bu yüzden hoparlörleri isteyen bir"
+" programa hiçbir şey verilmiyor. “Dinle” sayfasından birini seçin."
+
+msgid "Choose an output"
+msgstr "Bir çıkış seçin"
+
+msgid ""
+"A program remembers where it was last playing, even after that device is "
+"gone. Listen sets the usual device; Programs sets the exception."
+msgstr ""
+"Bir program, o aygıt artık olmasa bile en son nerede çaldığını hatırlar. "
+"“Dinle” olağan aygıtı belirler; “Programlar” istisnayı belirler."
+
+msgid ""
+"Some recordings are simply quiet, and some devices are. The volume in Listen"
+" goes past 100% for those, at the cost of distortion at the top."
+msgstr ""
+"Bazı kayıtların sesi doğal olarak düşüktür, bazı aygıtların da öyle. Bunlar "
+"için “Dinle” sayfasındaki ses düzeyi %100'ün üstüne çıkar, ama en üstte "
+"bozulma pahasına."
+
+msgid "Analyzer of the sound that plays"
+msgstr "Çalınan sesin çözümleyicisi"
+
+# === Falar ===
+msgid "You speak through this microphone"
+msgstr "Bu mikrofonla konuşuyorsunuz"
+
+msgid "You speak through this microphone · {model}"
+msgstr "Bu mikrofonla konuşuyorsunuz · {model}"
+
+msgid "Adjust each microphone…"
+msgstr "Her mikrofonu ayarla…"
+
+msgid "Microphone in use"
+msgstr "Kullanımdaki mikrofon"
+
+msgid "Analyzer of the microphone's sound"
+msgstr "Mikrofon sesinin çözümleyicisi"
+
+msgid "Adjust volume for my voice"
+msgstr "Ses düzeyini sesime göre ayarla"
+
+msgid "Voice cleaning"
+msgstr "Ses temizleme"
+
+msgid "Noise filter quality"
+msgstr "Gürültü filtresi kalitesi"
+
+msgid "Noise filter intensity"
+msgstr "Gürültü filtresi yoğunluğu"
+
+msgid "Which to choose?"
+msgstr "Hangisini seçmeli?"
+
+msgid "fast, removes common noise."
+msgstr "hızlıdır, yaygın gürültüleri kaldırır."
+
+msgid "removes more, uses more of the computer."
+msgstr "daha çok kaldırır, bilgisayarı daha çok kullanır."
+
+msgid "Technical details"
+msgstr "Teknik ayrıntılar"
+
+msgid "Remove echo"
+msgstr "Yankıyı gider"
+
+msgid "Only for {device}, which has filters of its own"
+msgstr "Yalnızca kendi filtreleri olan {device} için"
+
+msgid ""
+"When to remove the echo, silence when I'm not speaking, even out loud and "
+"quiet speech, and each microphone"
+msgstr ""
+"Yankının ne zaman giderileceği, konuşmadığımda sessizlik, yüksek ve alçak "
+"sesli konuşmanın dengelenmesi ve her mikrofon"
+
+msgid "Your voice as it is"
+msgstr "Sesiniz olduğu gibi"
+
+msgid "More body and brightness, as on the radio"
+msgstr "Radyodaki gibi daha dolgun ve parlak"
+
+msgid "Adjusted by you in the bands below"
+msgstr "Aşağıdaki bantlarda sizin ayarladığınız"
+
+msgid "Even out loud and quiet speech"
+msgstr "Yüksek ve alçak sesli konuşmayı dengele"
+
+msgid "Silence when I'm not speaking"
+msgstr "Konuşmadığımda sessizlik"
+
+msgid "When to remove the echo"
+msgstr "Yankı ne zaman giderilsin"
+
+msgid ""
+"Automatic removes it when the microphone can hear the speakers, not with "
+"headphones"
+msgstr ""
+"“Otomatik”, mikrofon hoparlörleri duyabildiğinde yankıyı giderir; kulaklıkla"
+" gidermez"
+
+msgid "Every microphone"
+msgstr "Tüm mikrofonlar"
+
+msgid ""
+"Each microphone's volume, connector, volume for your voice and own filters, "
+"and the sound that plays, for recording"
+msgstr ""
+"Her mikrofonun ses düzeyi, bağlantı noktası, sesinize göre ses düzeyi ve "
+"kendi filtreleri; ayrıca kayıt için çalınan ses"
+
+msgid "Playing"
+msgstr "Çalıyor"
+
+msgid "Recording"
+msgstr "Kaydediyor"
+
+msgid "Silent"
+msgstr "Sessiz"
+
+msgid "Computer alerts"
+msgstr "Bilgisayar uyarıları"
+
+msgid "Alerts and notifications"
+msgstr "Uyarılar ve bildirimler"
+
+msgid "Open: {name}"
+msgstr "Genişlet: {name}"
+
+msgid "Collapse: {name}"
+msgstr "Daralt: {name}"
+
+msgid "Playing on: {device}"
+msgstr "Çaldığı yer: {device}"
+
+msgid "Change where {program} plays"
+msgstr "{program} programının çaldığı yeri değiştir"
+
+msgid "Removes noise and background music · Voice filter"
+msgstr "Gürültüyü ve arka plan müziğini kaldırır · Konuşma filtresi"
+
+msgid "Turn on every time in this program"
+msgstr "Bu programda her zaman aç"
+
+msgid "Clears the voice every time it plays"
+msgstr "Her çaldığında konuşmayı netleştirir"
+
+msgid "Record from: {device}"
+msgstr "Kayıt kaynağı: {device}"
+
+msgid "Volume of this recording · How much {program} hears of what plays"
+msgstr ""
+"Bu kaydın ses düzeyi · {program} programının çalınan sesi ne kadar duyduğu"
+
+msgid "Volume of this recording · How much {program} hears of you"
+msgstr "Bu kaydın ses düzeyi · {program} programının sizi ne kadar duyduğu"
+
+msgid ""
+"Programs show here when they play or record sound, each with its volume and "
+"where it plays."
+msgstr ""
+"Programlar ses çaldığında ya da kaydettiğinde, her biri kendi ses düzeyi ve "
+"çaldığı yerle burada görünür."
+
+#, rust-format
+msgid "{count} recording"
+msgid_plural "{count} recording"
+msgstr[0] "{count} kaydediyor"
+
+msgid "Only my voice"
+msgstr "Yalnızca benim sesim"
+
+msgid "experimental"
+msgstr "deneysel"
+
+msgid "Keeps only your voice: other voices near you and the TV are removed."
+msgstr ""
+"Yalnızca sizin sesinizi tutar: yakınınızdaki diğer sesler ve TV kaldırılır."
+
+msgid "Record again"
+msgstr "Yeniden kaydet"
+
+msgid "Record your voice again"
+msgstr "Sesinizi yeniden kaydet"
+
+msgid "Delete my voice"
+msgstr "Sesimi sil"
+
+msgid "Delete the recording of your voice"
+msgstr "Sesinizin kaydını sil"
+
+msgid "The check stopped unexpectedly"
+msgstr "Denetim beklenmedik biçimde durdu"
+
+msgid "Could not check this computer: {cause}"
+msgstr "Bu bilgisayar denetlenemedi: {cause}"
+
+msgid "Not installed"
+msgstr "Kurulu değil"
+
+msgid "Could not measure this computer: {error}"
+msgstr "Bu bilgisayar ölçülemedi: {error}"
+
+msgid "This computer cannot use this without delaying the sound"
+msgstr "Bu bilgisayar bunu sesi geciktirmeden kullanamaz"
+
+msgid "Only my voice: {reason}."
+msgstr "Yalnızca benim sesim: {reason}."
+
+msgid "Could not use Only my voice"
+msgstr "“Yalnızca benim sesim” kullanılamadı"
+
+msgid "Record your voice"
+msgstr "Sesinizi kaydet"
+
+msgid ""
+"BigSound learns your voice to remove the others. Read aloud, alone, for "
+"about 8 seconds."
+msgstr ""
+"BigSound, diğer sesleri kaldırmak için sizin sesinizi öğrenir. Yalnızken "
+"yaklaşık 8 saniye boyunca sesli okuyun."
+
+msgid ""
+"“Today is a beautiful day. I will read this text calmly, in my usual voice, "
+"so the computer learns how I speak.”"
+msgstr ""
+"“Bugün çok güzel bir gün. Bu metni sakince, her zamanki sesimle okuyacağım; "
+"böylece bilgisayar nasıl konuştuğumu öğrenecek.”"
+
+msgid "Waiting for your voice"
+msgstr "Sesiniz bekleniyor"
+
+msgid "Level of your voice"
+msgstr "Sesinizin seviyesi"
+
+msgid "Recorded voice"
+msgstr "Kaydedilen ses"
+
+msgid "Getting the microphone ready…"
+msgstr "Mikrofon hazırlanıyor…"
+
+msgid "Your voice was recorded"
+msgstr "Sesiniz kaydedildi"
+
+msgid ""
+"From now on, only your voice gets through. The recording stays on this "
+"computer only."
+msgstr ""
+"Bundan sonra yalnızca sizin sesiniz geçer. Kayıt yalnızca bu bilgisayarda "
+"kalır."
+
+msgid "Use"
+msgstr "Kullan"
+
+msgid "Use Only my voice"
+msgstr "“Yalnızca benim sesim” özelliğini kullan"
+
+msgid "Your voice was not recorded"
+msgstr "Sesiniz kaydedilmedi"
+
+msgid "Speak a little louder"
+msgstr "Biraz daha yüksek sesle konuşun"
+
+msgid "Listening to your voice…"
+msgstr "Sesiniz dinleniyor…"
+
+msgid ""
+"BigSound heard too little of your voice. Read the text aloud, close to the "
+"microphone, and try again."
+msgstr ""
+"BigSound sesinizi çok az duydu. Metni mikrofona yakın durarak sesli okuyun "
+"ve yeniden deneyin."
+
+msgid "Something went wrong while recording your voice."
+msgstr "Sesiniz kaydedilirken bir sorun oluştu."
+
+msgid "Delete your voice?"
+msgstr "Sesiniz silinsin mi?"
+
+msgid "Only my voice turns off. To use it again, record your voice once more."
+msgstr ""
+"“Yalnızca benim sesim” kapanır. Yeniden kullanmak için sesinizi bir kez daha"
+" kaydedin."
+
+msgid "The deletion stopped unexpectedly"
+msgstr "Silme işlemi beklenmedik biçimde durdu"
+
+msgid "Could not delete your voice"
+msgstr "Sesiniz silinemedi"
+
+msgctxt "voice print"
+msgid "Delete"
+msgstr "Sil"
+
+msgid "Other voices get through: no voice is recorded for Only my voice."
+msgstr "Diğer sesler geçiyor: “Yalnızca benim sesim” için kayıtlı ses yok."
+
+msgid ""
+"Other voices get through: Only my voice is not installed (the voxlock-native"
+" package)."
+msgstr ""
+"Diğer sesler geçiyor: “Yalnızca benim sesim” kurulu değil (voxlock-native "
+"paketi)."
+
+msgid "Other voices get through: {reason}"
+msgstr "Diğer sesler geçiyor: {reason}"
+
+msgctxt "thousands separator"
+msgid ","
+msgstr "."
+
+msgid "[IP removed]"
+msgstr "[IP kaldırıldı]"
+
+msgid "[MAC removed]"
+msgstr "[MAC kaldırıldı]"
+
+msgid "[computer]"
+msgstr "[bilgisayar]"
+
+msgid "[user]"
+msgstr "[kullanıcı]"
+
+msgid "[serial number removed]"
+msgstr "[seri numarası kaldırıldı]"
+
+msgid "Devices: the sound service did not answer"
+msgstr "Aygıtlar: ses hizmeti yanıt vermedi"
+
+msgid "none"
+msgstr "yok"
+
+msgid "Default output: {device}"
+msgstr "Varsayılan çıkış: {device}"
+
+msgid "Default input: {device}"
+msgstr "Varsayılan giriş: {device}"
+
+msgid "{card}, mode \"{mode}\""
+msgstr "{card}, kip “{mode}”"
+
+msgid "Rate {rate} Hz, quantum {quantum}"
+msgstr "Örnekleme hızı {rate} Hz, kuantum {quantum}"
+
+msgid "unknown"
+msgstr "bilinmiyor"
+
+msgid "System"
+msgstr "Sistem"
+
+msgid "{system}, kernel {kernel}"
+msgstr "{system}, çekirdek {kernel}"
+
+msgid "Points with a problem: none"
+msgstr "Sorunlu noktalar: yok"
+
+msgid "Points with a problem"
+msgstr "Sorunlu noktalar"
+
+msgid "Units"
+msgstr "Birimler"
+
+msgid "Units: systemd did not say"
+msgstr "Birimler: systemd bilgi vermedi"
+
+msgid "Units: could not be read ({cause})"
+msgstr "Birimler: okunamadı ({cause})"
+
+msgid "BigSound plugin faults: none"
+msgstr "BigSound eklenti hataları: yok"
+
+msgid "BigSound plugin faults"
+msgstr "BigSound eklenti hataları"
+
+msgid "This session's journal: no warning or error"
+msgstr "Bu oturumun günlüğü: uyarı ya da hata yok"
+
+msgid "This session's journal: could not be read ({cause})"
+msgstr "Bu oturumun günlüğü: okunamadı ({cause})"
+
+msgid ""
+"Analyze this and suggest solutions step by step. I am not technical: say "
+"what to click or type at each step."
+msgstr ""
+"Bunu çözümle ve adım adım çözümler öner. Teknik biri değilim: her adımda "
+"neye tıklamam ya da ne yazmam gerektiğini söyle."
+
+msgid "What I notice: {symptom}."
+msgstr "Fark ettiğim: {symptom}."
+
+msgid "Preparing the text…"
+msgstr "Metin hazırlanıyor…"
+
+msgid "Text for the AI assistant"
+msgstr "Yapay zekâ asistanı için metin"
+
+msgid ""
+"Paste this text into an AI site to get suggestions. Check it first: this is "
+"exactly what will be copied."
+msgstr ""
+"Öneriler almak için bu metni bir yapay zekâ sitesine yapıştırın. Önce gözden"
+" geçirin: kopyalanacak olan tam olarak budur."
+
+msgid ""
+"Removed: IP and MAC addresses, the computer's and the user's name, the home "
+"folder (it became ~), serial numbers."
+msgstr ""
+"Kaldırılanlar: IP ve MAC adresleri, bilgisayarın ve kullanıcının adı, ev "
+"klasörü (~ oldu), seri numaraları."
+
+msgid "it did not answer in time"
+msgstr "zamanında yanıt vermedi"
+
+msgid "The text could not be prepared."
+msgstr "Metin hazırlanamadı."
+
+msgid "Copy for an AI assistant"
+msgstr "Yapay zekâ asistanı için kopyala"
+
+msgid "This session's journal, warnings and errors (last {count} line)"
+msgid_plural ""
+"This session's journal, warnings and errors (last {count} lines)"
+msgstr[0] "Bu oturumun günlüğü, uyarılar ve hatalar (son {count} satır)"
+
+msgid "{count} character · fits in a conversation"
+msgid_plural "{count} characters · fits in a conversation"
+msgstr[0] "{count} karakter · bir sohbete sığar"
+
+msgid "The sound stutters or takes a moment to start"
+msgstr "Ses takılıyor ya da başlaması biraz sürüyor"
+
+msgid "I hear from one side only"
+msgstr "Yalnızca bir taraftan duyuyorum"
+
+msgid "The Bluetooth headphones sound bad"
+msgstr "Bluetooth kulaklığın sesi kötü"
+
+msgid "The TV or the monitor (HDMI) does not appear"
+msgstr "TV ya da monitör (HDMI) görünmüyor"
+
+msgid "The sound stopped after suspending the computer"
+msgstr "Bilgisayar askıya alındıktan sonra ses kesildi"
+
+msgid "See where the sound plays and the volume"
+msgstr "Sesin nerede çaldığını ve ses düzeyini gör"
+
+msgid "Opens Listen: the place, the volume and the mute"
+msgstr "“Dinle” sayfasını açar: yer, ses düzeyi ve sessize alma"
+
+msgid "See the microphone in Speak"
+msgstr "Mikrofonu “Konuş” sayfasında gör"
+
+msgid "Which microphone is in use, the volume and the mute"
+msgstr "Hangi mikrofonun kullanımda olduğu, ses düzeyi ve sessize alma"
+
+msgid "Play the same sound on both sides"
+msgstr "İki tarafta aynı sesi çal"
+
+msgid "Opens Devices at that setting"
+msgstr "“Aygıtlar” sayfasını bu ayarda açar"
+
+msgid "See the program in Programs"
+msgstr "Programı “Programlar” sayfasında gör"
+
+msgid "Opens its row, with the volume and where it plays"
+msgstr "Ses düzeyi ve çaldığı yerle birlikte satırını açar"
+
+msgid "See the headphones' mode in Devices"
+msgstr "Kulaklığın kipini “Aygıtlar” sayfasında gör"
+
+msgid "Listening only has the best sound"
+msgstr "En iyi ses “Yalnızca dinleme” kipindedir"
+
+msgid "See the card's mode in Devices"
+msgstr "Kartın kipini “Aygıtlar” sayfasında gör"
+
+msgid "The TV needs a mode with HDMI"
+msgstr "TV için HDMI içeren bir kip gerekir"
+
+msgid "Restart"
+msgstr "Yeniden başlat"
+
+msgid "Restarted"
+msgstr "Yeniden başlatıldı"
+
+msgid "The sound service restarted"
+msgstr "Ses hizmeti yeniden başlatıldı"
+
+msgid "Programs stop playing for a moment"
+msgstr "Programlar bir anlığına çalmayı bırakır"
+
+msgid "Use headphones"
+msgstr "Kulaklık kullanın"
+
+msgid "Adjust"
+msgstr "Ayarla"
+
+msgid "BigSound listens to you and sets the microphone's volume"
+msgstr "BigSound sizi dinler ve mikrofonun ses düzeyini ayarlar"
+
+msgid "Plays a short sound on {device}"
+msgstr "{device} üzerinde kısa bir ses çalar"
+
+msgid "None of this solved it?"
+msgstr "Bunların hiçbiri sorunu çözmedi mi?"
+
+msgid "Ask an AI for help"
+msgstr "Bir yapay zekâdan yardım iste"
+
+msgid "BigSound saw WirePlumber go down {count} time in the last minute."
+msgid_plural ""
+"BigSound saw WirePlumber go down {count} times in the last minute."
+msgstr[0] ""
+"BigSound, WirePlumber'ın son bir dakikada {count} kez çöktüğünü gördü."
+
+msgid ""
+"Pick what you notice. What BigSound detects by itself already shows on Home."
+msgstr ""
+"Fark ettiğinizi seçin. BigSound'un kendi algıladıkları zaten “Ana sayfa” "
+"üzerinde görünür."
+
+msgid "Leave what usually fails playing. BigSound measures for 5 seconds."
+msgstr ""
+"Genellikle sorun çıkaranı çalar durumda bırakın. BigSound 5 saniye ölçer."
+
+msgid "Measure 5 seconds"
+msgstr "5 saniye ölç"
+
+msgid "Make the sound steadier (with a little delay)"
+msgstr "Sesi daha kararlı yap (biraz gecikmeyle)"
+
+msgid "More buffer"
+msgstr "Daha büyük arabellek"
+
+msgid "Do not let the speaker switch itself off"
+msgstr "Hoparlörün kendiliğinden kapanmasına izin verme"
+
+msgid "Keeps {device} on between one sound and the next"
+msgstr "{device} aygıtını bir sesle diğeri arasında açık tutar"
+
+msgid "Support report"
+msgstr "Destek raporu"
+
+msgid "Copy the report"
+msgstr "Raporu kopyala"
+
+msgid ""
+"Copy it and send it to whoever is helping you. Addresses, names and serial "
+"numbers leave before it is copied."
+msgstr ""
+"Kopyalayın ve size yardım eden kişiye gönderin. Adresler, adlar ve seri "
+"numaraları kopyalanmadan önce çıkarılır."
+
+msgid "Each path, from the program to the speaker or the headphones"
+msgstr "Programdan hoparlöre ya da kulaklığa her yol"
+
+msgid "None now"
+msgstr "Şu anda yok"
+
+msgid "Versions, modules and original messages"
+msgstr "Sürümler, modüller ve özgün iletiler"
+
+msgid "No one to help right now?"
+msgstr "Şu anda yardım edecek kimse yok mu?"
+
+msgid "Ask an AI for help, with a summary without personal data"
+msgstr "Kişisel veri içermeyen bir özetle bir yapay zekâdan yardım isteyin"
+
+msgid "Text of the support report"
+msgstr "Destek raporunun metni"
+
+msgid "this session could not be read"
+msgstr "bu oturum okunamadı"
+
+msgid "{count} rule"
+msgid_plural "{count} rules"
+msgstr[0] "{count} kural"
+
+msgid "Remove noise, Light"
+msgstr "Gürültüyü kaldır, Hafif"
+
+msgid "Remove noise, High quality"
+msgstr "Gürültüyü kaldır, Yüksek kalite"
+
+msgid "localai-org; GTCRN architecture by Xiaobin Rong and colleagues"
+msgstr "localai-org; GTCRN mimarisi: Xiaobin Rong ve meslektaşları"
+
+msgid "Only my voice, when its optional package is installed"
+msgstr "“Yalnızca benim sesim”, isteğe bağlı paketi kuruluysa"
+
+msgid "Engines that run the models"
+msgstr "Modelleri çalıştıran motorlar"
+
+msgid "Psychoacoustic bass synthesis (BigBass)"
+msgstr "Psikoakustik bas sentezi (BigBass)"
+
+msgid "Exciter topology (BigClarity)"
+msgstr "Exciter topolojisi (BigClarity)"
+
+msgid "Stereo crossfeed (BigCross)"
+msgstr "Stereo çapraz besleme (BigCross)"
+
+msgid "RBJ biquad cookbook (all filters)"
+msgstr "RBJ biquad cookbook (tüm filtreler)"
+
+msgid ""
+"The voice cleaning uses models created and published by the projects in the "
+"credits. Thank you to those who made them."
+msgstr ""
+"Ses temizleme, emeği geçenler listesindeki projelerin oluşturup yayımladığı "
+"modelleri kullanır. Bunları yapanlara teşekkürler."
+
+msgid "Voice filters"
+msgstr "Konuşma filtreleri"
+
+msgid "Head measurements"
+msgstr "Kafa ölçümleri"
+
+msgid "Sound server"
+msgstr "Ses sunucusu"
+
+msgid "Transforms"
+msgstr "Dönüşümler"
+
+msgctxt "card mode"
+msgid "Off"
+msgstr "Kapalı"
+
+msgctxt "card mode"
+msgid "Headphones"
+msgstr "Kulaklık"
+
+msgctxt "card mode"
+msgid "Sound"
+msgstr "Ses"
+
+msgctxt "card mode"
+msgid "Stereo"
+msgstr "Stereo"
+
+msgid "Stereo, output {number}"
+msgstr "Stereo, çıkış {number}"
+
+msgid "{channels} surround"
+msgstr "{channels} surround"
+
+msgid "{channels} surround, output {number}"
+msgstr "{channels} surround, çıkış {number}"
+
+msgid "{channels} surround for a receiver"
+msgstr "Alıcı için {channels} surround"
+
+msgid "{channels} surround for a receiver, other format"
+msgstr "Alıcı için {channels} surround, diğer biçim"
+
+msgid "{channels} surround for a receiver, other format, output {number}"
+msgstr "Alıcı için {channels} surround, diğer biçim, çıkış {number}"
+
+msgid "Digital stereo output"
+msgstr "Dijital stereo çıkış"
+
+msgid "Separate channels (advanced)"
+msgstr "Ayrı kanallar (gelişmiş)"
+
+msgid "For calls; the sound loses quality"
+msgstr "Görüşmeler için; ses kalite kaybeder"
+
+msgid "This mode has no microphone: your voice does not reach calls."
+msgstr "Bu kipte mikrofon yok: sesiniz görüşmelere ulaşmaz."
+
+msgctxt "bluetooth codec"
+msgid "Best quality near the headphones; uses more battery"
+msgstr "Kulaklığa yakınken en iyi kalite; daha çok pil kullanır"
+
+msgctxt "bluetooth codec"
+msgid "Little delay, for games and videos"
+msgstr "Az gecikme, oyunlar ve videolar için"
+
+msgctxt "bluetooth codec"
+msgid "Little delay, plain sound"
+msgstr "Az gecikme, sade ses"
+
+msgctxt "bluetooth codec"
+msgid "Better than the standard one; some headphones fail"
+msgstr "Standarttan daha iyi; bazı kulaklıklarda sorun çıkarır"
+
+msgctxt "bluetooth codec"
+msgid "Voice in calls, good"
+msgstr "Görüşmelerde ses, iyi"
+
+msgctxt "bluetooth codec"
+msgid "Voice in calls, better"
+msgstr "Görüşmelerde ses, daha iyi"
+
+msgctxt "bluetooth codec"
+msgid "Voice in calls, basic"
+msgstr "Görüşmelerde ses, temel"
+
+msgid "Keep talking"
+msgstr "Konuşmaya devam edin"
+
+msgid ""
+"The bar fills while you talk. Only your voice counts: the noise filter and "
+"the voice detector are on while the volume is set."
+msgstr ""
+"Çubuk siz konuştukça dolar. Yalnızca sesiniz sayılır: ses düzeyi "
+"ayarlanırken gürültü filtresi ve konuşma algılayıcı açıktır."
+
+msgid "Voice heard"
+msgstr "Konuşma duyuldu"
+
+msgid "Setting the volume…"
+msgstr "Ses düzeyi ayarlanıyor…"
+
+msgctxt "volume"
+msgid "Muted"
+msgstr "Sessize alındı"
+
+msgid "Volume of {name}, in percent"
+msgstr "{name} ses düzeyi, yüzde olarak"
+
+msgid "Fix the sync, in milliseconds"
+msgstr "Eşzamanlamayı düzelt, milisaniye cinsinden"
+
+msgid "degrees"
+msgstr "derece"
+
+msgid "What Light and High quality are"
+msgstr "“Hafif” ve “Yüksek kalite” nedir"
+
+msgid ""
+"Light uses DeepFilterNet3 (about 40 ms of delay). High quality uses "
+"DPDFNet-2 at 48 kHz (about 60 ms; some 5 times the processing)."
+msgstr ""
+"“Hafif”, DeepFilterNet3 kullanır (yaklaşık 40 ms gecikme). “Yüksek kalite”, "
+"48 kHz'de DPDFNet-2 kullanır (yaklaşık 60 ms; kabaca 5 kat işlem gücü)."
+
+msgid "{program} is running"
+msgstr "{program} çalışıyor"
+
+msgid ""
+"{program} also changes the sound of the system, so its effects add up with "
+"BigSound's and BigSound may not sound as you set it. Turn {program} off "
+"while you use BigSound, or remove it from the system."
+msgstr ""
+"{program} uygulaması da sistemin sesini değiştiriyor; bu yüzden etkileri "
+"BigSound'unkilerle üst üste biner ve BigSound ayarladığınız gibi "
+"duyulmayabilir. BigSound'u kullanırken {program} uygulamasını kapatın ya da "
+"sistemden kaldırın."
+
+msgid ""
+"{program} also changes the sound of the system, so its effects add up with "
+"BigSound's and BigSound may not sound as you set it. Turn {program} off "
+"while you use BigSound."
+msgstr ""
+"{program} uygulaması da sistemin sesini değiştiriyor; bu yüzden etkileri "
+"BigSound'unkilerle üst üste biner ve BigSound ayarladığınız gibi "
+"duyulmayabilir. BigSound'u kullanırken {program} uygulamasını kapatın."
+
+msgid "Don't warn again"
+msgstr "Bir daha uyarma"
+
+msgid "Remove {program}"
+msgstr "{program} uygulamasını kaldır"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Enhance the sound of your speakers and headphones"
+msgstr "Hoparlörlerinizin ve kulaklıklarınızın sesini iyileştirin"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "BigSound improves the sound of the speakers or headphones chosen in the system sound menu and cleans the microphone: richer bass on small speakers, clearer treble, a wider or more natural stereo image, steadier playback, and a voice without background noise or echo before any program records it. Each kind of output device gets a profile tuned for it when you switch to it."
+msgstr "BigSound, sistem ses menüsünde seçilen hoparlörlerin ya da kulaklıkların sesini iyileştirir ve mikrofonu temizler: küçük hoparlörlerde daha zengin bas, daha net tizler, daha geniş ya da daha doğal bir stereo görüntü, daha dengeli bir çalma ve herhangi bir program kaydetmeden önce arka plan gürültüsünden ve yankıdan arındırılmış bir ses. Her çıkış aygıtı türü, ona geçtiğinizde kendisi için ayarlanmış bir profil alır."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Features:"
+msgstr "Özellikler:"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A home page that says whether the sound works and offers the fix when it does not"
+msgstr "Sesin çalışıp çalışmadığını söyleyen ve çalışmadığında çözümü sunan bir ana sayfa"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Psychoacoustic bass, a treble exciter, stereo widening, headphone crossfeed and HRTF spatialization"
+msgstr "Psikoakustik bas, tiz uyarıcı (exciter), stereo genişletme, kulaklık çapraz beslemesi ve HRTF uzamsallaştırma"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A six-band equalizer, headphone correction and a compressor with a true-peak limiter"
+msgstr "Altı bantlı ekolayzır, kulaklık düzeltmesi ve gerçek tepe sınırlayıcılı bir kompresör"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "An automatic profile for laptop speakers, headphones, Bluetooth, TV and desktop speakers, or one you choose per device, and presets of your own"
+msgstr "Dizüstü hoparlörleri, kulaklıklar, Bluetooth, TV ve masaüstü hoparlörleri için otomatik profil ya da her aygıt için sizin seçtiğiniz bir profil ve kendi profilleriniz"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Microphone noise removal and echo cancellation, and an optional filter that lets through only your recorded voice"
+msgstr "Mikrofon gürültü giderme ve yankı giderme, ayrıca yalnızca kaydedilmiş sesinizin geçmesine izin veren isteğe bağlı bir filtre"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Volume, output and voice cleanup for each program and browser tab"
+msgstr "Her program ve tarayıcı sekmesi için ses düzeyi, çıkış ve konuşma temizleme"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A symptom guide and a summary without personal data to paste into an AI assistant"
+msgstr "Belirti rehberi ve bir yapay zekâ asistanına yapıştırmak için kişisel veri içermeyen bir özet"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Whether the sound works, with the output and the microphone in use"
+msgstr "Sesin çalışıp çalışmadığı, kullanımdaki çıkış ve mikrofonla birlikte"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Listening: the output in use, its profile and quick adjustments"
+msgstr "Dinleme: kullanımdaki çıkış, profili ve hızlı ayarlar"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Speaking: the microphone, its noise removal and echo cancellation"
+msgstr "Konuşma: mikrofon, gürültü giderme ve yankı giderme"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Programs playing and recording, each with its volume, device and voice highlighting"
+msgstr "Ses çalan ve kaydeden programlar, her biri ses düzeyi, aygıtı ve konuşmayı öne çıkarma ile"
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A new window and a new icon, and no service of its own: WirePlumber loads the processing into each output."
+msgstr "Yeni bir pencere ve yeni bir simge; ayrı bir hizmet yok: WirePlumber işlemeyi her çıkışa yükler."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Pages for listening, speaking, programs and devices, with a status card that says why there is no sound and how to fix it."
+msgstr "Dinleme, konuşma, programlar ve aygıtlar için sayfalar ve sesin neden gelmediğini ve nasıl düzeltileceğini söyleyen bir durum kartı."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Natural depth places the sound in front while keeping each side in its place; it is the default."
+msgstr "“Doğal” derinlik, her tarafı kendi yerinde tutarak sesi önünüze yerleştirir; varsayılan budur."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Each microphone runs its own filters: noise reduction, a voice print that keeps only your voice, a de-esser and echo cancellation."
+msgstr "Her mikrofon kendi filtrelerini çalıştırır: gürültü giderme, yalnızca sizin sesinizi tutan bir ses izi, bir de-esser ve yankı giderme."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Headphone correction adjusted to each ear, or imported from an Equalizer APO file."
+msgstr "Her kulağa göre ayarlanmış ya da bir Equalizer APO dosyasından içe aktarılmış kulaklık düzeltmesi."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Head models loaded from SOFA files, and sound played on several outputs at once."
+msgstr "SOFA dosyalarından yüklenen kafa ölçümleri ve aynı anda birden çok çıkışta çalınan ses."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "A support report in plain words, with fixes and a text ready for an AI assistant."
+msgstr "Sade bir dille yazılmış, çözümler ve bir yapay zekâ asistanı için hazır bir metin içeren destek raporu."
+
+#. AppStream listing: com.bigcommunity.BigSound.metainfo.xml
+msgid "Processing follows the system when it switches outputs, and the daemon starts at login and on demand."
+msgstr "Sistem çıkış değiştirdiğinde işleme de onu izler; arka plan süreci oturum açılışında ve gerektiğinde başlar."

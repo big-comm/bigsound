@@ -12,23 +12,22 @@ msgstr ""
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:53
 msgid "The change is saved, but the microphones do not follow it yet."
-msgstr ""
+msgstr "De wijziging is opgeslagen, maar de microfoons volgen die nog niet."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:54
 msgid ""
 "The change could not be applied. Your previous choices have been kept where "
 "possible. Open settings for details."
 msgstr ""
-"De wijziging kon niet worden toegepast. Je eerdere keuzes zijn waar mogelijk "
-"behouden. Open de instellingen voor details."
+"De wijziging kon niet worden toegepast. Uw eerdere keuzes zijn waar mogelijk"
+" behouden. Open de instellingen voor details."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:72
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:89
-#, fuzzy
 msgid "Could not read the microphone status. Open settings for details."
 msgstr ""
-"Kan de audiostatus niet lezen. Open de instellingen om de verbinding te "
-"controleren."
+"Kon de status van de microfoon niet lezen. Open de instellingen voor "
+"details."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:123
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:146
@@ -55,26 +54,26 @@ msgstr ""
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:148
 msgid "Turning this off pauses the effects without erasing your preferences."
-msgstr "Uitschakelen pauzeert de effecten zonder je voorkeuren te wissen."
+msgstr "Uitschakelen pauzeert de effecten zonder uw voorkeuren te wissen."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:155
 msgid "Cleans your voice for calls and recordings"
-msgstr "Maakt je stem schoon voor gesprekken en opnamen"
+msgstr "Reinigt uw stem voor gesprekken en opnamen"
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:160
 msgid "Sound you hear"
-msgstr "Geluid dat je hoort"
+msgstr "Geluid dat u hoort"
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:166
 msgid "Choose the programs and browser tabs to clean in BigSound."
 msgstr ""
-"Kies in BigSound de programma's en browsertabbladen die schoongemaakt worden."
+"Kies in BigSound de programma's en browsertabbladen die gereinigd worden."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:167
 msgid "Install BigSound to choose the programs and browser tabs to clean."
 msgstr ""
 "Installeer BigSound om de programma's en browsertabbladen te kiezen die "
-"schoongemaakt worden."
+"gereinigd worden."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:174
 msgid "Open settings…"

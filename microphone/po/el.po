@@ -12,7 +12,7 @@ msgstr ""
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:53
 msgid "The change is saved, but the microphones do not follow it yet."
-msgstr ""
+msgstr "Η αλλαγή αποθηκεύτηκε, αλλά τα μικρόφωνα δεν την ακολουθούν ακόμη."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:54
 msgid ""
@@ -24,11 +24,10 @@ msgstr ""
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:72
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:89
-#, fuzzy
 msgid "Could not read the microphone status. Open settings for details."
 msgstr ""
-"Δεν ήταν δυνατή η ανάγνωση της κατάστασης του ήχου. Ανοίξτε τις ρυθμίσεις "
-"για να ελέγξετε τη σύνδεση."
+"Δεν ήταν δυνατή η ανάγνωση της κατάστασης του μικροφώνου. Ανοίξτε τις "
+"ρυθμίσεις για λεπτομέρειες."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:123
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:146
@@ -69,14 +68,14 @@ msgstr "Ο ήχος που ακούτε"
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:166
 msgid "Choose the programs and browser tabs to clean in BigSound."
 msgstr ""
-"Επιλέξτε στο BigSound τα προγράμματα και τις καρτέλες του περιηγητή για "
-"καθαρισμό."
+"Επιλέξτε στο BigSound τα προγράμματα και τις καρτέλες του προγράμματος "
+"περιήγησης για καθαρισμό."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:167
 msgid "Install BigSound to choose the programs and browser tabs to clean."
 msgstr ""
 "Εγκαταστήστε το BigSound για να επιλέξετε τα προγράμματα και τις καρτέλες "
-"του περιηγητή για καθαρισμό."
+"του προγράμματος περιήγησης για καθαρισμό."
 
 #: applet/br.com.biglinux.micnoise/contents/ui/main.qml:174
 msgid "Open settings…"
